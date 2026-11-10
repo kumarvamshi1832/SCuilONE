@@ -6,8 +6,8 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
-
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
@@ -305,6 +305,10 @@ def _issue_portal_invitation(
     return invitation, raw_token
 
 
+# ==============================================================================
+# 1. STAFF INVITATION & PORTAL USER MANAGEMENT ENDPOINTS
+# ==============================================================================
+
 @router.post(
     "/invitations",
     response_model=PortalInviteResponse,
@@ -575,6 +579,10 @@ def update_portal_user_status(
     return {"id": str(portal_user.id), "status": portal_user.status}
 
 
+# ==============================================================================
+# 2. CUSTOMER PORTAL AUTHENTICATION & PASSWORD LIFECYCLE
+# ==============================================================================
+
 @router.post("/auth/activate", status_code=200)
 @limiter.limit("5/minute")
 def activate_customer_portal(
@@ -646,7 +654,7 @@ def customer_portal_login(
         CustomerPortalUser.status == "Active",
         Tenant.status == ACTIVE_TENANT_STATUS,
     )
-    candidates = query.all()  
+    candidates = query.all()  # all workspaces for this email; tenant_id only picks the target
     matched_users = [
         u for u in candidates
         if u.password_hash and verify_password(payload.password, u.password_hash)
@@ -1041,6 +1049,10 @@ def customer_portal_change_password(
     db.commit()
     return {"message": "Password changed successfully. Please sign in again."}
 
+
+# ==============================================================================
+# 3. CUSTOMER PORTAL PROFILE & UNIFIED DASHBOARD
+# ==============================================================================
 
 @router.get("/me")
 def customer_portal_me(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
