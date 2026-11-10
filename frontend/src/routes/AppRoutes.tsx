@@ -87,6 +87,7 @@ import CustomerPortalTickets from "../pages/portal/CustomerPortalTickets";
 import CustomerPortalTicketDetails from "../pages/portal/CustomerPortalTicketDetails";
 import CustomerPortalRealEstate from "../pages/portal/CustomerPortalRealEstate";
 import CustomerPortalProfile from "../pages/portal/CustomerPortalProfile";
+import CustomerPortalNotificationsPage from "../pages/portal/CustomerPortalNotificationsPage";
 
 function DashboardResolver() {
   const { industry } = useParams();
@@ -317,6 +318,7 @@ export default function AppRoutes() {
             <Route path="site-visits" element={<CustomerPortalRealEstate initialTab="visits" />} />
             <Route path="real-estate" element={<CustomerPortalRealEstate />} />
             <Route path="profile" element={<CustomerPortalProfile />} />
+            <Route path="notifications" element={<CustomerPortalNotificationsPage />} />
           </Route>
         </Route>
 
@@ -337,6 +339,7 @@ export default function AppRoutes() {
             <Route path="site-visits" element={<CustomerPortalRealEstate initialTab="visits" />} />
             <Route path="real-estate" element={<CustomerPortalRealEstate />} />
             <Route path="profile" element={<CustomerPortalProfile />} />
+            <Route path="notifications" element={<CustomerPortalNotificationsPage />} />
           </Route>
         </Route>
         <Route path="/customer_portal" element={<CustomerPortalProtectedRoute />}>
@@ -355,6 +358,7 @@ export default function AppRoutes() {
             <Route path="site-visits" element={<CustomerPortalRealEstate initialTab="visits" />} />
             <Route path="real-estate" element={<CustomerPortalRealEstate />} />
             <Route path="profile" element={<CustomerPortalProfile />} />
+            <Route path="notifications" element={<CustomerPortalNotificationsPage />} />
           </Route>
         </Route>
 

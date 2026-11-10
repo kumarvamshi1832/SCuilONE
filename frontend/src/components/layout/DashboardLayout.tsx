@@ -1,6 +1,7 @@
 import { ReactNode, useState, useEffect, useCallback, useRef, useMemo } from "react";
 
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { motion, AnimatePresence, useReducedMotion, MotionConfig } from "motion/react";
 
 import { useTheme } from "../../context/ThemeContext";
 
@@ -217,10 +218,22 @@ export default function DashboardLayout({
   const basePath = `/${currentIndustry}`;
 
   const isSoftware = currentIndustry === "software-company" || currentIndustry === "software_company";
+  const prefersReduced = useReducedMotion();
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isBellRinging, setIsBellRinging] = useState(false);
+  const prevUnreadCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (prevUnreadCountRef.current !== null && unreadCount > prevUnreadCountRef.current) {
+      setIsBellRinging(true);
+      const timer = setTimeout(() => setIsBellRinging(false), 850);
+      return () => clearTimeout(timer);
+    }
+    prevUnreadCountRef.current = unreadCount;
+  }, [unreadCount]);
 
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isNotificationLoading, setIsNotificationLoading] = useState(false);
@@ -1410,12 +1423,9 @@ export default function DashboardLayout({
     });
   }, [navItems, menuGroups, isSoftware]);
 
-  // Collapsible dropdown state - auto-expanded for the active group
+  // Collapsible dropdown state - auto-expanded only for the active group
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {
-      "sales-crm": true,
-      "software-delivery": true,
-    };
+    const initial: Record<string, boolean> = {};
     menuGroups.forEach((group) => {
       const hasActive = group.routes.some(
         (r) =>
@@ -1522,39 +1532,52 @@ const renderGroupSection = (group: MenuGroupConfig, items: NavItem[]) => {
         )}
       </button>
 
-      {isOpen && (
-        <div className="nav-group-children">
-          {items.map((item) => {
-            const active = isActiveNavItem(item.path);
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`nav-subitem ${active ? "active" : ""}`}
-                onClick={() => setIsSidebarOpen(false)}
-              >
-                <svg
-                  className="nav-subitem-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            className="nav-group-children"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{
+              duration: prefersReduced ? 0 : 0.22,
+              ease: [0.16, 1, 0.3, 1],
+            }}
+            style={{ overflow: "hidden" }}
+          >
+            {items.map((item) => {
+              const active = isActiveNavItem(item.path);
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={`nav-subitem ${active ? "active" : ""}`}
+                  onClick={() => setIsSidebarOpen(false)}
                 >
-                  <path d={item.icon} />
-                </svg>
-                <span className="nav-subitem-label">{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
+                  <svg
+                    className="nav-subitem-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={item.icon} />
+                  </svg>
+                  <span className="nav-subitem-label">{item.label}</span>
+                </Link>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
 
 return (
+  <MotionConfig reducedMotion="never">
     <div className={`dashboard-wrapper ${theme}`}>
 
       {isSidebarOpen && (
@@ -1914,7 +1937,7 @@ return (
             <div className="notification-wrapper" ref={notificationWrapperRef}>
               <button
                 type="button"
-                className="notification-btn"
+                className={`notification-btn ${isBellRinging ? "bell-ringing" : ""}`}
                 aria-label={`Notifications${
                   unreadCount ? `, ${unreadCount} unread` : ""
                 }`}
@@ -1946,12 +1969,17 @@ return (
                 )}
               </button>
 
-              {isNotificationOpen && (
-                <div
-                  className="notification-panel"
-                  role="dialog"
-                  aria-label="Notifications panel"
-                >
+              <AnimatePresence>
+                {isNotificationOpen && (
+                  <motion.div
+                    className="notification-panel"
+                    role="dialog"
+                    aria-label="Notifications panel"
+                    initial={{ opacity: 0, y: prefersReduced ? 0 : -10, scale: prefersReduced ? 1 : 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: prefersReduced ? 0 : -8, scale: prefersReduced ? 1 : 0.97 }}
+                    transition={{ duration: prefersReduced ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  >
                   <div className="notification-panel-header">
                     <div className="notification-header-row">
                       <h3 className="notification-heading">Notifications</h3>
@@ -2058,8 +2086,9 @@ return (
                       ))}
                     </div>
                   )}
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             <button
@@ -2107,10 +2136,21 @@ return (
           </div>
         </header>
 
-        <div className="dashboard-content">{children}</div>
+        <div className="dashboard-content">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: prefersReduced ? 0 : 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: prefersReduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="dashboard-page-transition-wrapper"
+            style={{ width: "100%", minWidth: 0 }}
+          >
+            {children}
+          </motion.div>
+        </div>
       </main>
     </div >
-
-  );
+  </MotionConfig>
+);
 
 }
