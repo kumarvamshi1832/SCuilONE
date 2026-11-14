@@ -451,3 +451,23 @@ export const FilterIcon: React.FC<IconProps> = ({ size = 16, color = "currentCol
   </svg>
 );
 
+export const CoinsIcon: React.FC<IconProps> = ({ size = 18, color = "currentColor", className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+    <ellipse cx="12" cy="6" rx="8" ry="3" />
+    <path d="M4 6v4c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
+    <path d="M4 10v4c0 1.66 3.58 3 8 3s8-1.34 8-3v-4" />
+    <path d="M4 14v4c0 1.66 3.58 3 8 3s8-1.34 8-3v-4" />
+  </svg>
+);
+
+export const TrendingUpIcon: React.FC<IconProps> = ({ size = 18, color = "currentColor", className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>
+    <path d="M4 20h16" />
+    <path d="M6 20v-4" />
+    <path d="M11 20v-7" />
+    <path d="M16 20v-10" />
+    <polyline points="4 11 10 6 14 9 20 3" />
+    <polyline points="16 3 20 3 20 7" />
+  </svg>
+);
+
