@@ -31,6 +31,7 @@ import { getIndustryDisplayName } from "../../utils/industryUtils";
 import { useVerifiedAuth } from "./ProtectedRoute";
 import { signOutAndRedirect } from "../../services/authSession";
 import { classifyCrmRole } from "../../utils/authRouting";
+import { roleFallbackAllows } from "../../utils/modulePermissions";
 import GlobalSearch from "../search/GlobalSearch";
 
 interface DashboardLayoutProps {
@@ -826,7 +827,7 @@ export default function DashboardLayout({
     } else if (Array.isArray(sourceUser.role_permissions)) {
       permissions = sourceUser.role_permissions;
     }
-    return permissions.some((item) => {
+    const explicitMatch = permissions.some((item) => {
       const pName = typeof item === "string" ? item : item?.name || "";
       const lower = pName.toLowerCase().trim();
       const target = permission.toLowerCase().trim();
@@ -837,6 +838,15 @@ export default function DashboardLayout({
         lower.startsWith(target.split(".")[0] + ".*")
       );
     });
+    if (explicitMatch) return true;
+
+    // The verified CRM session carries the role but no permission list. For Accounts/Deals,
+    // use the same role-based fallback as the pages so the sidebar and page checks agree.
+    if (permissions.length === 0) {
+      const fallback = roleFallbackAllows(permission, authoritativeRole);
+      if (fallback !== null) return fallback;
+    }
+    return false;
   };
 
   const getNavItems = (): NavItem[] => {

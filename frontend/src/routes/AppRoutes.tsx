@@ -101,6 +101,7 @@ import PlatformProtectedRoute from "../components/platform/PlatformProtectedRout
 import PlatformLayout from "../components/platform/PlatformLayout";
 import PlatformLogin from "../pages/platform/PlatformLogin";
 import PlatformDashboardPage from "../pages/platform/PlatformDashboardPage";
+import PlatformDashboardRoute from "../pages/platform/PlatformDashboardRoute";
 import PlatformTenantsPage from "../pages/platform/PlatformTenantsPage";
 import PlatformEmployeesTeamsPage from "../pages/platform/PlatformEmployeesTeamsPage";
 import PlatformRolesPermissionsPage from "../pages/platform/PlatformRolesPermissionsPage";
@@ -427,7 +428,7 @@ export default function AppRoutes() {
         <Route path="/platform" element={<PlatformProtectedRoute />}>
           <Route element={<PlatformLayout />}>
             <Route index element={<Navigate to="/platform/dashboard" replace />} />
-            <Route path="dashboard" element={<PlatformDashboardPage />} />
+            <Route path="dashboard" element={<PlatformDashboardRoute />} />
             <Route
               path="dashboards/:scope/:roleKey/:industryKey?"
               element={<PlatformDashboardPage />}

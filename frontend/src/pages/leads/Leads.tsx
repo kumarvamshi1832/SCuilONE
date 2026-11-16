@@ -11,6 +11,7 @@ import LeadDeleteConfirm from "../../components/leads/LeadDeleteConfirm";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import { Pagination } from "../../components/common/Pagination";
 import { formatDateTime } from "../../utils/dateFormatter";
+import { getLeadStatusLabel } from "../../utils/leadStatus";
 import "../users/Users.css";
 import "./Leads.css";
 
@@ -334,7 +335,7 @@ export default function Leads() {
         >
           <option value="">All Statuses</option>
           {LEAD_STATUSES.map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <option key={s} value={s}>{getLeadStatusLabel(s)}</option>
           ))}
         </select>
 
@@ -471,7 +472,7 @@ export default function Leads() {
                         </td>
                         <td>
                           <span className={`lead-status-badge ${getStatusClass(lead.status)}`}>
-                            {lead.status}
+                            {getLeadStatusLabel(lead.status)}
                           </span>
                         </td>
                         <td>
