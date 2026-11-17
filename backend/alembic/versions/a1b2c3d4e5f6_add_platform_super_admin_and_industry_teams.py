@@ -20,14 +20,22 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "tenants",
-        sa.Column("status", sa.String(length=30), server_default="Active", nullable=False),
-    )
-    op.add_column(
-        "tenants",
-        sa.Column("is_platform", sa.Boolean(), server_default="false", nullable=False),
-    )
+    existing_columns = {
+        column["name"]
+        for column in sa.inspect(op.get_bind()).get_columns("tenants")
+    }
+
+    if "status" not in existing_columns:
+        op.add_column(
+            "tenants",
+            sa.Column("status", sa.String(length=30), server_default="Active", nullable=False),
+        )
+
+    if "is_platform" not in existing_columns:
+        op.add_column(
+            "tenants",
+            sa.Column("is_platform", sa.Boolean(), server_default="false", nullable=False),
+        )
 
     op.create_table(
         "platform_industry_teams",
@@ -436,5 +444,4 @@ def downgrade() -> None:
     op.drop_table("platform_employees")
     op.drop_index("ix_platform_industry_teams_industry_key", table_name="platform_industry_teams")
     op.drop_table("platform_industry_teams")
-    op.drop_column("tenants", "is_platform")
-    op.drop_column("tenants", "status")
+

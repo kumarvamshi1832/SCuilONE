@@ -470,4 +470,3 @@ export const TrendingUpIcon: React.FC<IconProps> = ({ size = 18, color = "curren
     <polyline points="16 3 20 3 20 7" />
   </svg>
 );
-

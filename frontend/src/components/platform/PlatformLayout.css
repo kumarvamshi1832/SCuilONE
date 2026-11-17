@@ -21,6 +21,10 @@
   --plat-topbar-bg: rgba(248, 250, 254, 0.82);
   --plat-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 26px -14px rgba(15, 23, 42, 0.12);
   --plat-shadow-hover: 0 12px 28px -10px rgba(15, 23, 42, 0.14), 0 18px 36px -14px rgba(79, 70, 229, 0.2);
+  --plat-shell-backdrop: radial-gradient(ellipse 75% 48% at 15% -2%, rgba(99, 102, 241, 0.11), transparent 56%),
+    radial-gradient(ellipse 60% 42% at 88% 4%, rgba(14, 165, 233, 0.09), transparent 52%),
+    linear-gradient(180deg, #f3f7fd 0%, #ecf2fa 100%);
+  --plat-grid-dot: rgba(71, 85, 105, 0.085);
 }
 
 body.dark {
@@ -46,6 +50,11 @@ body.dark {
   --plat-topbar-bg: rgba(7, 12, 30, 0.84);
   --plat-shadow: 0 2px 4px rgba(2, 6, 23, 0.55), 0 16px 34px -18px rgba(2, 6, 23, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --plat-shadow-hover: 0 10px 26px rgba(2, 6, 23, 0.72), 0 18px 40px -14px rgba(124, 58, 237, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --plat-shell-backdrop: radial-gradient(ellipse 68% 48% at 14% -4%, rgba(124, 58, 237, 0.18), transparent 58%),
+    radial-gradient(ellipse 56% 42% at 88% 4%, rgba(14, 165, 233, 0.13), transparent 54%),
+    radial-gradient(ellipse 52% 40% at 52% 96%, rgba(109, 40, 217, 0.12), transparent 60%),
+    linear-gradient(180deg, #070d1f 0%, #050a18 52%, #040813 100%);
+  --plat-grid-dot: rgba(148, 163, 184, 0.065);
 }
 
 html:has(.platform-shell),
@@ -72,6 +81,8 @@ body:has(.platform-auth-screen) {
   overflow-x: clip;
   overflow-y: visible;
   background-color: var(--plat-bg);
+  background-image: var(--plat-shell-backdrop);
+  background-attachment: fixed;
   color: var(--plat-text);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -697,6 +708,8 @@ body.dark .platform-icon-btn.danger {
   min-width: 0;
   width: 100%;
   overflow: visible;
+  background-image: radial-gradient(var(--plat-grid-dot) 1px, transparent 1px);
+  background-size: 26px 26px;
 }
 
 .platform-backdrop {
