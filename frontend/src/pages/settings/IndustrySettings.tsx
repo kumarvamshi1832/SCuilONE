@@ -282,42 +282,45 @@ export default function IndustrySettings() {
   const renderModuleCard = (mod: IndustryModuleInfo, showPreview: boolean) => {
     const isChecked = enabledModules.includes(mod.key);
     const customLabel = customLabels[mod.key] ?? "";
+    const displayName = customLabel.trim() || mod.label;
     return (
       <div
         className={`module-toggle-card${canUpdate ? "" : " is-readonly"}`}
         key={mod.key}
       >
-        <div className="module-info">
-          <h4>{customLabel.trim() || mod.label}</h4>
-          <span>{mod.key}</span>
-          {showPreview && !mod.api_available && (
-            <div style={{ fontSize: "0.7rem", color: "#f59e0b", marginTop: "2px" }}>
-              (API in Preview)
-            </div>
-          )}
-          {canUpdate && (
+        <div className="module-card-head">
+          <div className="module-info">
+            <h4 title={displayName}>{displayName}</h4>
+            <span className="module-key" title={mod.key}>
+              {mod.key}
+            </span>
+            {showPreview && !mod.api_available && (
+              <div className="module-preview-note">(API in Preview)</div>
+            )}
+          </div>
+          <label className="switch">
             <input
-              type="text"
-              className="module-label-input"
-              value={customLabel}
-              maxLength={80}
-              placeholder={`Custom label (default: ${mod.label})`}
-              aria-label={`Custom label for ${mod.label}`}
-              disabled={saving}
-              onChange={(e) => handleLabelChange(mod.key, e.target.value)}
+              type="checkbox"
+              checked={isChecked}
+              disabled={!canUpdate || saving}
+              aria-label={`Enable ${displayName}`}
+              onChange={() => handleToggleModule(mod.key)}
             />
-          )}
+            <span className="slider"></span>
+          </label>
         </div>
-        <label className="switch">
+        {canUpdate && (
           <input
-            type="checkbox"
-            checked={isChecked}
-            disabled={!canUpdate || saving}
-            aria-label={`Enable ${customLabel.trim() || mod.label}`}
-            onChange={() => handleToggleModule(mod.key)}
+            type="text"
+            className="module-label-input"
+            value={customLabel}
+            maxLength={80}
+            placeholder={`Custom label (default: ${mod.label})`}
+            aria-label={`Custom label for ${mod.label}`}
+            disabled={saving}
+            onChange={(e) => handleLabelChange(mod.key, e.target.value)}
           />
-          <span className="slider"></span>
-        </label>
+        )}
       </div>
     );
   };
@@ -418,44 +421,31 @@ export default function IndustrySettings() {
       <div className="settings-meta-grid">
         <div className="settings-meta-card">
           <div className="settings-meta-label">Tenant Industry</div>
-          <div className="settings-meta-value" style={{ textTransform: "capitalize" }}>
+          <div className="settings-meta-value is-capitalized">
             {config.industry ? config.industry.replace(/_/g, " ") : "Software Company"}
           </div>
         </div>
 
         <div className="settings-meta-card">
           <div className="settings-meta-label">Active Industry Pack</div>
-          <div className="settings-meta-value">
-            {getPackName(config.industry_pack)}
+          <div className="settings-meta-value settings-meta-pack">
+            <span className="settings-meta-pack-name">{getPackName(config.industry_pack)}</span>
             {getPackVersion(config.industry_pack) && (
-              <span
-                style={{
-                  marginLeft: "8px",
-                  fontSize: "0.75rem",
-                  padding: "2px 8px",
-                  borderRadius: "9999px",
-                  background: "rgba(14, 165, 233, 0.15)",
-                  color: "#38bdf8",
-                  fontWeight: 600,
-                  display: "inline-block",
-                }}
-              >
-                v{getPackVersion(config.industry_pack)}
-              </span>
+              <span className="settings-version-badge">v{getPackVersion(config.industry_pack)}</span>
             )}
           </div>
         </div>
 
         <div className="settings-meta-card">
           <div className="settings-meta-label">Enabled Modules</div>
-          <div className="settings-meta-value" style={{ color: "#10b981" }}>
+          <div className="settings-meta-value is-success">
             {enabledModules.length} Active
           </div>
         </div>
 
         <div className="settings-meta-card">
           <div className="settings-meta-label">Total Available Modules</div>
-          <div className="settings-meta-value" style={{ color: "#64748b" }}>
+          <div className="settings-meta-value is-muted">
             {config.modules?.length || (commonMods.length + industryMods.length)} Modules
           </div>
         </div>

@@ -31,13 +31,14 @@ export interface ModulePermissions {
   delete: boolean;
 }
 
-export type PermissionModule = "account" | "deal";
+export type PermissionModule = "account" | "deal" | "building" | "property" | "site_visit";
 
 const ALL: ModuleAction[] = ["view", "create", "update", "delete"];
 const CRU: ModuleAction[] = ["view", "create", "update"];
+const VC: ModuleAction[] = ["view", "create"];
 const VIEW: ModuleAction[] = ["view"];
 
-/** Mirrors backend seed_role_permissions.py for the account.* and deal.* permissions. */
+/** Mirrors backend seed_role_permissions.py for the account.*, deal.*, building.*, property.* and site_visit.* permissions. */
 const ROLE_DEFAULTS: Record<PermissionModule, Record<CrmRoleCategory, ModuleAction[]>> = {
   account: {
     TENANT_ADMIN: ALL,
@@ -55,6 +56,59 @@ const ROLE_DEFAULTS: Record<PermissionModule, Record<CrmRoleCategory, ModuleActi
     SUPPORT_USER: VIEW,
     AUDITOR: VIEW,
   },
+  building: {
+    TENANT_ADMIN: ALL,
+    MANAGER: ALL,
+    SALES_USER: CRU,
+    OPERATIONS_USER: CRU,
+    SUPPORT_USER: VIEW,
+    AUDITOR: VIEW,
+  },
+  property: {
+    TENANT_ADMIN: ALL,
+    MANAGER: ALL,
+    SALES_USER: CRU,
+    OPERATIONS_USER: CRU,
+    SUPPORT_USER: VIEW,
+    AUDITOR: VIEW,
+  },
+  // seed_role_permissions.py: Operations User holds site_visit.view + site_visit.create only.
+  site_visit: {
+    TENANT_ADMIN: ALL,
+    MANAGER: ALL,
+    SALES_USER: CRU,
+    OPERATIONS_USER: VC,
+    SUPPORT_USER: VIEW,
+    AUDITOR: VIEW,
+  },
+};
+
+/**
+ * Feature-level permissions that are not plain view/create/update/delete modules.
+ * Mirrors backend/app/database/seed_role_permissions.py (forecast.view, trash.*, pipeline.update,
+ * lead.view, lead.update). Used only for showing/hiding UI; the backend re-checks every request.
+ */
+const ALL_ROLES: CrmRoleCategory[] = [
+  "TENANT_ADMIN",
+  "MANAGER",
+  "SALES_USER",
+  "OPERATIONS_USER",
+  "SUPPORT_USER",
+  "AUDITOR",
+];
+
+const FEATURE_ROLE_DEFAULTS: Record<string, CrmRoleCategory[]> = {
+  "trash.view": ["TENANT_ADMIN", "MANAGER"],
+  "trash.restore": ["TENANT_ADMIN", "MANAGER"],
+  "trash.purge": ["TENANT_ADMIN"],
+  "forecast.view": ["TENANT_ADMIN", "MANAGER"],
+  "pipeline.update": ["TENANT_ADMIN", "MANAGER"],
+  "lead.view": ALL_ROLES,
+  "lead.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
+  // Customer booking workflow (booking.view / .create / .update in seed_role_permissions.py).
+  "booking.view": ALL_ROLES,
+  "booking.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
+  "booking.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
 };
 
 const NO_ACCESS: ModulePermissions = { view: false, create: false, update: false, delete: false };
@@ -104,6 +158,12 @@ function listAllows(names: string[], permission: string): boolean {
  * Returns null when the permission is not covered by this helper.
  */
 export function roleFallbackAllows(permission: string, rawRole?: string | null): boolean | null {
+  const featureKey = permission.trim().toLowerCase();
+  const featureRoles = FEATURE_ROLE_DEFAULTS[featureKey];
+  if (featureRoles) {
+    const featureCategory = classifyCrmRole(rawRole);
+    return featureCategory ? featureRoles.includes(featureCategory) : false;
+  }
   const [resource, action] = permission.trim().toLowerCase().split(".");
   if (resource !== "account" && resource !== "deal") return null;
   if (!ALL.includes(action as ModuleAction)) return null;
@@ -136,4 +196,20 @@ export function resolveModulePermissions(module: PermissionModule): ModulePermis
     update: granted.includes("update"),
     delete: granted.includes("delete"),
   };
+}
+
+/**
+ * Whether the signed-in CRM user holds a feature permission such as "trash.purge".
+ * An explicit permission list on the stored user is authoritative; otherwise the role's seeded
+ * grants are used. Unknown permissions are denied.
+ */
+export function hasFeaturePermission(permission: string): boolean {
+  const user = readStoredUser();
+  if (!user) return false;
+
+  const names = extractPermissionNames(user);
+  if (names.length > 0) return listAllows(names, permission);
+
+  const allowed = roleFallbackAllows(permission, extractRawRole(user));
+  return allowed === true;
 }
