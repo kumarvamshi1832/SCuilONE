@@ -254,6 +254,10 @@ class CustomerPropertyServiceRequest(Base):
             "priority IN ('Low', 'Medium', 'High', 'Urgent')",
             name="ck_customer_property_service_priority",
         ),
+        CheckConstraint(
+            "responsible_entity_type IN ('company', 'agency', 'owner', 'platform')",
+            name="ck_service_req_responsible_entity",
+        ),
         Index(
             "ix_customer_property_service_tenant_status",
             "tenant_id",
@@ -270,10 +274,10 @@ class CustomerPropertyServiceRequest(Base):
         ForeignKey("tenants.id", ondelete="CASCADE"),
         nullable=False,
     )
-    portal_user_id: Mapped[uuid.UUID] = mapped_column(
+    portal_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("customer_portal_users.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
     booking_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -283,6 +287,31 @@ class CustomerPropertyServiceRequest(Base):
     property_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("properties.id"), nullable=False
     )
+
+    # Agency and entity-aware support routing
+    responsible_entity_type: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="company",
+        server_default="company",
+    )
+    responsible_agency_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("agencies.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    source_agency_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("agencies.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    agency_assist_allowed: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
+
     category: Mapped[str] = mapped_column(String(60), nullable=False)
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
