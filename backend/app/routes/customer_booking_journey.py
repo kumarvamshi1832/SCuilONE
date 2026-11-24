@@ -117,7 +117,7 @@ def _expire_if_needed(db: Session, row: CustomerBookingRequest):
 def _request_payload(row: CustomerBookingRequest):
     return {
         "id": str(row.id), "status": row.status, "property_id": str(row.property_id),
-        "site_visit_id": str(row.site_visit_id), "booking_id": str(row.booking_id) if row.booking_id else None,
+        "site_visit_id": str(row.site_visit_id), "property_match_id": str(row.property_match_id) if row.property_match_id else None, "booking_id": str(row.booking_id) if row.booking_id else None,
         "hold_created_at": row.hold_created_at, "hold_expires_at": row.hold_expires_at, "extension_count": row.extension_count,
         "agreed_price": str(row.agreed_price) if row.agreed_price is not None else None,
         "booking_amount": str(row.booking_amount) if row.booking_amount is not None else None,

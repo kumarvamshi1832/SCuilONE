@@ -411,6 +411,8 @@ def test_alembic_single_head_and_migration_chain():
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
     assert len(heads) == 1
-    assert heads[0] == "e4b9c2f7a108"
+    # e4b9c2f7a108 (booking holds / walk-in handovers / rental booking requests) must stay in the chain with its original parent;
+    # later merge revisions are allowed to sit on top of it, so it is no longer required to be the head itself.
     rev = script.get_revision("e4b9c2f7a108")
     assert rev.down_revision == "a8c5d7e9f1b3"
+    assert "e4b9c2f7a108" in {r.revision for r in script.iterate_revisions(heads[0], "base")}

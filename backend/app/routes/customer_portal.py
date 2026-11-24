@@ -30,6 +30,7 @@ from app.database.connection import SessionLocal, settings
 from app.models.account import Account
 from app.models.booking import Booking
 from app.models.buyer_requirement import BuyerRequirement
+from app.models.buyer_requirement_revision import BuyerRequirementRevision
 from app.models.contact import Contact
 from app.models.customer_portal import (
     CustomerPortalInvitation,
@@ -111,6 +112,8 @@ from app.services.real_estate_lifecycle import (
 )
 from app.services.rental_calculations import add_months
 from app.services.audit_service import log_audit
+from app.services.buyer_requirement_history import customer_revision_view
+from app.routes.buyer_requirements import record_requirement_revision
 from app.services.customer_chat_service import ensure_invitation_conversation
 from app.services.email_service import (
     send_customer_portal_invitation_email,
@@ -2765,6 +2768,8 @@ def create_portal_buyer_requirement(
     try:
         db.add(requirement)
         db.flush()
+        # Revision 1 of the requirement's history (no staff user: the customer submitted it).
+        record_requirement_revision(db, requirement, None, "Requirement submitted by customer")
 
         if assigned_to:
             _notify_staff_user(
@@ -2925,6 +2930,31 @@ def get_portal_buyer_requirement(
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
+
+
+@router.get("/buyer-requirements/{requirement_id}/revisions")
+def list_portal_requirement_revisions(
+    requirement_id: UUID,
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    """Revision history of one of the logged-in customer's own requirements, newest first.
+
+    Ownership (tenant + contact) is enforced exactly like the other requirement endpoints, so another customer's
+    requirement id returns 404.  Only customer-visible fields are returned; staff identities, internal notes and
+    staff change reasons never leave the staff API.
+    """
+    _portal_buyer_requirement_or_404(db, portal, requirement_id)
+    rows = (
+        db.query(BuyerRequirementRevision)
+        .filter(
+            BuyerRequirementRevision.tenant_id == portal["tenant_id"],
+            BuyerRequirementRevision.buyer_requirement_id == requirement_id,
+        )
+        .order_by(BuyerRequirementRevision.revision_number.asc())
+        .all()
+    )
+    return customer_revision_view(rows)
 
 
 @router.get("/buyer-requirements/{requirement_id}/matches")

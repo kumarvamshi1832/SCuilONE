@@ -36,6 +36,7 @@ from app.models.rental import (
 )
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.offer_reservation import reserved_by_this_match
 from app.services.payment_allocation import IN_FLIGHT_STATUSES
 from app.services.rental_calculations import ZERO, add_months, money, period_months
 
@@ -1010,7 +1011,8 @@ def apply_offer_acceptance(
     release_expired_holds_for_property(db, tenant_id, prop.id, now=now)
     db.refresh(prop)
 
-    if prop.status != "Available":
+    # A property Reserved by this same customer's approved booking request can still have their offer accepted.
+    if prop.status != "Available" and not reserved_by_this_match(db, tenant_id, match.id, prop, now=now):
         raise HTTPException(status_code=409, detail="This property is no longer available for a new accepted offer.")
     if prop.minimum_acceptable_price is not None and money(offer.offered_price) < money(prop.minimum_acceptable_price):
         raise HTTPException(
