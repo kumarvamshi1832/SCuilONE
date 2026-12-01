@@ -1,8 +1,12 @@
 import os
+import sys
 
+from dotenv import load_dotenv
 from fastapi import Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+
+load_dotenv()
 
 
 def portal_or_ip_key(request: Request) -> str:
@@ -13,11 +17,14 @@ def portal_or_ip_key(request: Request) -> str:
     return get_remote_address(request)
 
 
-# Use Redis in production (RATE_LIMIT_STORAGE_URI=redis://...) so limits are shared across workers.
-storage_uri = os.getenv("RATE_LIMIT_STORAGE_URI", "memory://")
+if "pytest" in sys.modules:
+    storage_uri = "memory://"
+else:
+    storage_uri = os.getenv("RATE_LIMIT_STORAGE_URI", "memory://")
 
 limiter = Limiter(
     key_func=portal_or_ip_key,
     storage_uri=storage_uri,
     headers_enabled=True,
+    in_memory_fallback_enabled=True,
 )

@@ -5,6 +5,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Nu
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 
 class CustomerSiteVisitFeedback(Base):
@@ -21,8 +22,8 @@ class CustomerSiteVisitFeedback(Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     decision: Mapped[str] = mapped_column(String(30), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
 
 
 class CustomerBookingRequest(Base):
@@ -76,8 +77,8 @@ class CustomerBookingRequest(Base):
     final_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # "Customer" (confirmed in the portal) or "Staff"; NULL for requests confirmed before this was recorded.
     final_confirmed_by: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
 
 
 class CustomerPortalJourneyFile(Base):
@@ -99,4 +100,4 @@ class CustomerPortalJourneyFile(Base):
     file_size: Mapped[int] = mapped_column(nullable=False)
     storage_public_id: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
     file_url: Mapped[str] = mapped_column(Text, nullable=False)
-    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)

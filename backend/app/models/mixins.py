@@ -1,17 +1,11 @@
-"""Shared model mixins: soft delete and custom fields.
 
-Soft delete: rows are never removed by the normal delete endpoints. They get
-``deleted_at`` set and are hidden from every ORM SELECT automatically (via the
-``do_orm_execute`` hook below), so existing queries, dashboards, search and
-exports keep working without edits. To see deleted rows (trash/restore) pass
-``.execution_options(include_deleted=True)`` on the query.
-"""
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, ForeignKey, event
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, Session, mapped_column, with_loader_criteria
+from app.core.timeutils import utcnow_naive
 
 
 class SoftDeleteMixin:
@@ -45,7 +39,7 @@ def _hide_soft_deleted_rows(state) -> None:
 
 
 def soft_delete_record(obj, user_id=None) -> None:
-    obj.deleted_at = datetime.utcnow()
+    obj.deleted_at = utcnow_naive()
     obj.deleted_by = uuid.UUID(str(user_id)) if user_id else None
 
 

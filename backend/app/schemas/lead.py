@@ -1,7 +1,7 @@
 from uuid import UUID
 from datetime import date, datetime
 
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, EmailStr, ConfigDict, Field
 
 
 class LeadCreate(BaseModel):
@@ -14,7 +14,8 @@ class LeadCreate(BaseModel):
     notes: str | None = None
     override_capacity: bool = False
     override_reason: str | None = None
-
+    allow_duplicate: bool = False
+    duplicate_override_reason: str | None = None
 
 
 class LeadUpdate(BaseModel):
@@ -29,7 +30,6 @@ class LeadUpdate(BaseModel):
     override_reason: str | None = None
 
 
-
 class LeadResponse(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -41,6 +41,7 @@ class LeadResponse(BaseModel):
     account_id: UUID | None
     assigned_to: UUID | None
     notes: str | None
+    first_contacted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -56,6 +57,9 @@ class LeadConvertRequest(BaseModel):
     deal_stage: str = "New"
     expected_close_date: date | None = None
     notes: str | None = None
+    create_software_requirement: bool = False
+    software_requirement_title: str | None = None
+    software_type: str | None = None
 
 
 class LeadConvertResponse(BaseModel):
@@ -67,3 +71,15 @@ class LeadConvertResponse(BaseModel):
     account_created: bool = False
     deal_id: UUID | None = None
     deal_created: bool = False
+    software_requirement_id: UUID | None = None
+    software_requirement_created: bool = False
+
+
+class PublicLeadCaptureRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=150)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    notes: str | None = Field(default=None, max_length=2000)
+    source: str | None = Field(default="Website Form", max_length=100)
+    # Honeypot field: must remain empty for legitimate submissions
+    website_url: str | None = Field(default=None, max_length=255)

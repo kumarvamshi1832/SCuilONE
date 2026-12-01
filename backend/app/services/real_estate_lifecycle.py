@@ -1,10 +1,4 @@
-"""Shared Real Estate Lifecycle Service.
 
-Centralizes property reservation/hold locking, idempotent hold expiry for Sale/Rent/Lease,
-open-ended rental schedule extension, rental arrears (including late fees), and shared
-offer-acceptance governance so staff routes, customer portal routes, and background workers
-enforce one consistent set of business rules.
-"""
 from __future__ import annotations
 
 import calendar
@@ -38,6 +32,7 @@ from app.models.user import User
 from app.services.audit_service import log_audit
 from app.services.payment_allocation import IN_FLIGHT_STATUSES
 from app.services.rental_calculations import ZERO, add_months, money, period_months
+from app.core.timeutils import utcnow_naive
 
 ACTIVE_SALE_BOOKING_STATUSES = ("Pending", "Confirmed", "Expired - Payment Review")
 ACTIVE_PORTAL_REQUEST_STATUSES = ("Requested", "Approved", "Expired - Payment Review")
@@ -48,7 +43,7 @@ LIVE_OCCUPIED_RENTAL_STATUSES = ("Active", "Termination Requested", "Expired")
 
 def utcnow() -> datetime:
     """Return timezone-normalized naive UTC datetime consistent with SQLAlchemy DateTime columns."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def ensure_utc_naive(dt: datetime | None) -> datetime | None:

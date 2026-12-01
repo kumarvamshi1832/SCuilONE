@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -28,6 +28,7 @@ from app.services.payment_allocation import (
     sync_installment_status,
 )
 from app.services.customer_portal_notifications import notify_booking_customer
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(prefix="/api/v1/bookings/{booking_id}/payments", tags=["Booking Payments"])
@@ -208,7 +209,7 @@ def create_payment(
             if duplicate_reference:
                 raise HTTPException(409, "This transaction reference has already been recorded for another payment.")
 
-        payment_date = payload.payment_date or datetime.utcnow()
+        payment_date = payload.payment_date or utcnow_naive()
 
         payment = Payment(
             tenant_id=tenant_id,
@@ -439,14 +440,14 @@ def decide_payment(
                 journey_ready = journey is None or (
                     journey.status == "Approved"
                     and journey.hold_expires_at is not None
-                    and journey.hold_expires_at > datetime.utcnow()
+                    and journey.hold_expires_at > utcnow_naive()
                     and booking.buyer_details_submitted_at is not None
                     and journey.agreement_status == "Verified"
                     and journey.agreement_verified_at is not None
                 )
                 if journey_ready:
                     booking.status = "Confirmed"
-                    booking.updated_at = datetime.utcnow()
+                    booking.updated_at = utcnow_naive()
                     notify_booking_customer(
                         db, tenant_id, booking.id, "Booking confirmed",
                         "Your token payment has been verified and your booking is now confirmed.",
@@ -459,15 +460,15 @@ def decide_payment(
                     )
                     if journey:
                         journey.status = "Confirmed"
-                        journey.final_confirmed_at = datetime.utcnow()
+                        journey.final_confirmed_at = utcnow_naive()
                         journey.hold_expires_at = None
         if payload.status != "Under Verification":
             # Only a closing decision (Verified / Rejected / Failed) records who decided and when.
             payment.verified_by = user_id
-            payment.verified_at = datetime.utcnow()
+            payment.verified_at = utcnow_naive()
         if payload.notes is not None:
             payment.notes = payload.notes
-        payment.updated_at = datetime.utcnow()
+        payment.updated_at = utcnow_naive()
 
         if payload.status == "Verified" and payment.installment_id is not None:
             installment = db.query(PaymentPlanInstallment).filter(
@@ -479,7 +480,7 @@ def decide_payment(
                 booking_payments = db.query(Payment).filter(Payment.tenant_id == tenant_id, Payment.booking_id == booking.id).all()
                 booking_refunds = db.query(PaymentRefund).filter(PaymentRefund.tenant_id == tenant_id, PaymentRefund.booking_id == booking.id, PaymentRefund.status == "Processed").all()
                 sync_installment_status(installment, booking_payments, booking_refunds)
-                installment.updated_at = datetime.utcnow()
+                installment.updated_at = utcnow_naive()
 
         notification = {
             "Verified": ("Payment verified", f"Your payment of {payment.amount} has been verified.", "payment_verified"),

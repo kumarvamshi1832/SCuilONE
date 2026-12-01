@@ -15,6 +15,8 @@ class ContactCreate(BaseModel):
     account_id: UUID | None = None
     assigned_to: UUID | None = None
     notes: str | None = None
+    allow_duplicate: bool = False
+    duplicate_override_reason: str | None = None
 
 
 class ContactUpdate(BaseModel):

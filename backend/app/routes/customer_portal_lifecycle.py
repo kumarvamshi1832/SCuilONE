@@ -2,7 +2,8 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from app.core.rate_limiter import limiter
 from fastapi.responses import StreamingResponse
 from io import BytesIO
 from pydantic import BaseModel, Field
@@ -178,7 +179,8 @@ class RefundRequestCreate(BaseModel):
 
 # Phase 10: Customer cancellation and refund request tracking.
 @router.post("/api/v1/customer-portal/bookings/{booking_id}/cancellation-requests", status_code=201)
-def customer_create_cancellation_request(booking_id: UUID, payload: CancellationCreate,
+@limiter.limit("15/minute")
+def customer_create_cancellation_request(request: Request, response: Response, booking_id: UUID, payload: CancellationCreate,
                                          portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     journey, booking = customer_booking(db, portal, booking_id, lock=True)
     if booking.status not in ("Pending", "Confirmed"):
@@ -203,7 +205,8 @@ def customer_create_cancellation_request(booking_id: UUID, payload: Cancellation
 
 
 @router.get("/api/v1/customer-portal/cancellation-requests")
-def customer_list_cancellation_requests(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_list_cancellation_requests(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     rows = db.query(CustomerBookingCancellationRequest).filter(
         CustomerBookingCancellationRequest.tenant_id == portal["tenant_id"],
         CustomerBookingCancellationRequest.portal_user_id == portal["portal_user_id"],
@@ -212,7 +215,8 @@ def customer_list_cancellation_requests(portal: dict = Depends(require_portal_us
 
 
 @router.post("/api/v1/customer-portal/bookings/{booking_id}/refund-requests", status_code=201)
-def customer_create_refund_request(booking_id: UUID, payload: RefundRequestCreate,
+@limiter.limit("15/minute")
+def customer_create_refund_request(request: Request, response: Response, booking_id: UUID, payload: RefundRequestCreate,
                                    portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     journey, booking = customer_booking(db, portal, booking_id, lock=True)
     if booking.status == "Completed":
@@ -242,7 +246,8 @@ def customer_create_refund_request(booking_id: UUID, payload: RefundRequestCreat
 
 
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/refund-requests")
-def customer_list_refund_requests(booking_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_list_refund_requests(request: Request, response: Response, booking_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     customer_booking(db, portal, booking_id)
     rows = db.query(PaymentRefund).filter(PaymentRefund.tenant_id == portal["tenant_id"],
         PaymentRefund.booking_id == booking_id).order_by(PaymentRefund.created_at.desc()).all()
@@ -317,7 +322,8 @@ def staff_decide_cancellation_request(request_id: UUID, payload: CancellationDec
 
 # Phase 11: customer-facing notifications (kept separate from staff notifications).
 @router.get("/api/v1/customer-portal/notifications")
-def customer_notifications(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db),
+@limiter.limit("30/minute")
+def customer_notifications(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db),
                            limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0)):
     query = db.query(CustomerPortalNotification).filter(CustomerPortalNotification.tenant_id == portal["tenant_id"],
         CustomerPortalNotification.portal_user_id == portal["portal_user_id"])
@@ -329,14 +335,16 @@ def customer_notifications(portal: dict = Depends(require_portal_user), db: Sess
 
 
 @router.get("/api/v1/customer-portal/notifications/unread-count")
-def customer_notification_unread_count(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_notification_unread_count(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     count = db.query(CustomerPortalNotification).filter(CustomerPortalNotification.tenant_id == portal["tenant_id"],
         CustomerPortalNotification.portal_user_id == portal["portal_user_id"], CustomerPortalNotification.is_read.is_(False)).count()
     return {"unread_count": count}
 
 
 @router.patch("/api/v1/customer-portal/notifications/{notification_id}/read")
-def customer_mark_notification_read(notification_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("15/minute")
+def customer_mark_notification_read(request: Request, response: Response, notification_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     row = db.query(CustomerPortalNotification).filter(CustomerPortalNotification.id == notification_id,
         CustomerPortalNotification.tenant_id == portal["tenant_id"], CustomerPortalNotification.portal_user_id == portal["portal_user_id"]).first()
     if not row:
@@ -347,7 +355,8 @@ def customer_mark_notification_read(notification_id: UUID, portal: dict = Depend
 
 
 @router.patch("/api/v1/customer-portal/notifications/read-all")
-def customer_mark_all_notifications_read(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("15/minute")
+def customer_mark_all_notifications_read(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     count = db.query(CustomerPortalNotification).filter(CustomerPortalNotification.tenant_id == portal["tenant_id"],
         CustomerPortalNotification.portal_user_id == portal["portal_user_id"], CustomerPortalNotification.is_read.is_(False)).update(
             {CustomerPortalNotification.is_read: True}, synchronize_session=False)
@@ -357,7 +366,8 @@ def customer_mark_all_notifications_read(portal: dict = Depends(require_portal_u
 
 # Phase 12: booking-specific agreements/payment proof index and verified receipts.
 @router.get("/api/v1/customer-portal/booking-requests/{request_id}/files")
-def customer_list_booking_files(request_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_list_booking_files(request: Request, response: Response, request_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     journey = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.id == request_id,
         CustomerBookingRequest.tenant_id == portal["tenant_id"], CustomerBookingRequest.portal_user_id == portal["portal_user_id"]).first()
     if not journey:
@@ -370,7 +380,8 @@ def customer_list_booking_files(request_id: UUID, portal: dict = Depends(require
 
 
 @router.get("/api/v1/customer-portal/booking-requests/{request_id}/files/{file_id}/download")
-def customer_download_booking_file(request_id: UUID, file_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def customer_download_booking_file(request: Request, response: Response, request_id: UUID, file_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     journey = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.id == request_id,
         CustomerBookingRequest.tenant_id == portal["tenant_id"], CustomerBookingRequest.portal_user_id == portal["portal_user_id"]).first()
     if not journey:
@@ -385,7 +396,8 @@ def customer_download_booking_file(request_id: UUID, file_id: UUID, portal: dict
 
 
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/payments/{payment_id}/receipt")
-def customer_payment_receipt(booking_id: UUID, payment_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_payment_receipt(request: Request, response: Response, booking_id: UUID, payment_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     customer_booking(db, portal, booking_id)
     payment = db.query(Payment).filter(Payment.id == payment_id, Payment.booking_id == booking_id,
         Payment.tenant_id == portal["tenant_id"], Payment.status == "Verified").first()
@@ -399,7 +411,8 @@ def customer_payment_receipt(booking_id: UUID, payment_id: UUID, portal: dict = 
 
 
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/payments/{payment_id}/receipt.pdf")
-def customer_payment_receipt_pdf(booking_id: UUID, payment_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def customer_payment_receipt_pdf(request: Request, booking_id: UUID, payment_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     customer_booking(db, portal, booking_id)
     payment = db.query(Payment).filter(Payment.id == payment_id, Payment.booking_id == booking_id,
         Payment.tenant_id == portal["tenant_id"], Payment.status == "Verified").first()
@@ -445,7 +458,8 @@ def customer_payment_receipt_pdf(booking_id: UUID, payment_id: UUID, portal: dic
 
 # Phase 13: handover after full sale completion (supports both Portal and Walk-in customers).
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/handover")
-def customer_get_handover(booking_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_get_handover(request: Request, response: Response, booking_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     customer_booking(db, portal, booking_id)
     row = db.query(PropertyHandover).filter(PropertyHandover.tenant_id == portal["tenant_id"],
         PropertyHandover.portal_user_id == portal["portal_user_id"], PropertyHandover.booking_id == booking_id).first()
@@ -729,7 +743,8 @@ def staff_update_handover(handover_id: UUID, payload: HandoverUpdate,
 
 
 @router.post("/api/v1/customer-portal/handovers/{handover_id}/acknowledge")
-def customer_acknowledge_handover(handover_id: UUID, payload: HandoverAcknowledge,
+@limiter.limit("15/minute")
+def customer_acknowledge_handover(request: Request, response: Response, handover_id: UUID, payload: HandoverAcknowledge,
                                   portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     row = db.query(PropertyHandover).filter(PropertyHandover.id == handover_id, PropertyHandover.tenant_id == portal["tenant_id"],
         PropertyHandover.portal_user_id == portal["portal_user_id"]).with_for_update().first()
@@ -750,7 +765,8 @@ def customer_acknowledge_handover(handover_id: UUID, payload: HandoverAcknowledg
 
 # Phase 14: booking-linked after-sales/maintenance requests.
 @router.post("/api/v1/customer-portal/bookings/{booking_id}/service-requests", status_code=201)
-def customer_create_service_request(booking_id: UUID, payload: ServiceRequestCreate,
+@limiter.limit("15/minute")
+def customer_create_service_request(request: Request, response: Response, booking_id: UUID, payload: ServiceRequestCreate,
                                     portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     journey, booking = customer_booking(db, portal, booking_id)
     if booking.status != "Completed":
@@ -768,14 +784,16 @@ def customer_create_service_request(booking_id: UUID, payload: ServiceRequestCre
 
 
 @router.get("/api/v1/customer-portal/service-requests")
-def customer_list_service_requests(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_list_service_requests(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     rows = db.query(CustomerPropertyServiceRequest).filter(CustomerPropertyServiceRequest.tenant_id == portal["tenant_id"],
         CustomerPropertyServiceRequest.portal_user_id == portal["portal_user_id"]).order_by(CustomerPropertyServiceRequest.created_at.desc()).all()
     return [service_payload(r) for r in rows]
 
 
 @router.get("/api/v1/customer-portal/service-requests/{request_id}")
-def customer_get_service_request(request_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_get_service_request(request: Request, response: Response, request_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     row = db.query(CustomerPropertyServiceRequest).filter(CustomerPropertyServiceRequest.id == request_id,
         CustomerPropertyServiceRequest.tenant_id == portal["tenant_id"], CustomerPropertyServiceRequest.portal_user_id == portal["portal_user_id"]).first()
     if not row:
@@ -820,7 +838,8 @@ def staff_update_service_request(request_id: UUID, payload: ServiceRequestUpdate
 
 # Phase 15: a customer-scoped activity timeline and lifecycle overview.
 @router.get("/api/v1/customer-portal/activity-timeline")
-def customer_activity_timeline(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db),
+@limiter.limit("30/minute")
+def customer_activity_timeline(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db),
                                limit: int = Query(100, ge=1, le=250)):
     tenant_id, portal_id = portal["tenant_id"], portal["portal_user_id"]
     events = []
@@ -859,7 +878,8 @@ def customer_activity_timeline(portal: dict = Depends(require_portal_user), db: 
 
 
 @router.get("/api/v1/customer-portal/lifecycle-overview")
-def customer_lifecycle_overview(portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def customer_lifecycle_overview(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     tenant_id, portal_id = portal["tenant_id"], portal["portal_user_id"]
     journeys = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.tenant_id == tenant_id,
         CustomerBookingRequest.portal_user_id == portal_id).all()

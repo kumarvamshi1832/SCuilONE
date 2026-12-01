@@ -1,14 +1,7 @@
-"""Rule-based lead scoring (0-100) that is explainable and needs no AI.
 
-score = profile points (what we know about the lead, recomputed automatically
-whenever the lead is saved) + engagement points (what the team and the lead
-have done, recomputed by recalculate_*), minus a stale penalty, clamped 0-100.
-
-Labels: Hot (>=70), Warm (>=40), Cold (<40), Converted, Dead.
-"""
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import event, func
 from sqlalchemy.orm import Session
@@ -18,6 +11,7 @@ from app.models.buyer_requirement import BuyerRequirement
 from app.models.deal import Deal
 from app.models.lead import Lead
 from app.models.software_requirement import SoftwareRequirement
+from app.core.timeutils import utcnow_naive
 
 HOT_THRESHOLD = 70
 WARM_THRESHOLD = 40
@@ -229,7 +223,7 @@ def load_engagement_facts(db: Session, tenant_id: uuid.UUID, lead_ids: list) -> 
 
 
 def recalculate_lead(db: Session, lead: Lead, facts: dict | None = None, now: datetime | None = None) -> Lead:
-    now = now or datetime.utcnow()
+    now = now or utcnow_naive()
     if facts is None:
         facts = load_engagement_facts(db, lead.tenant_id, [lead.id]).get(lead.id, {})
     engagement, breakdown = compute_engagement(lead, facts, now)
@@ -240,7 +234,7 @@ def recalculate_lead(db: Session, lead: Lead, facts: dict | None = None, now: da
 
 def recalculate_tenant(db: Session, tenant_id: uuid.UUID, limit: int = 5000, batch: int = 500) -> int:
     """Rescore a tenant's leads in batches. Returns how many were scored."""
-    now = datetime.utcnow()
+    now = utcnow_naive()
     done = 0
     last_id = None
     while done < limit:

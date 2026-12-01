@@ -1,8 +1,10 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from app.core.rate_limiter import limiter
+from app.services.software_pdf_service import generate_estimate_pdf
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.exc import IntegrityError
 from app.core.industry_modules import require_enabled_module
@@ -22,6 +24,7 @@ from app.schemas.software_estimate import (
     SoftwareEstimateUpdate,
 )
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(
@@ -670,9 +673,9 @@ def update_estimate(
             ).with_for_update().first()
             if deal:
                 deal.amount = estimate.total_amount
-                deal.updated_at = datetime.utcnow()
+                deal.updated_at = utcnow_naive()
 
-        estimate.updated_at = datetime.utcnow()
+        estimate.updated_at = utcnow_naive()
 
         log_audit(
             db,
@@ -685,6 +688,43 @@ def update_estimate(
             before_data=before_data,
             after_data=estimate_snapshot(estimate),
         )
+
+        new_status = changes.get("status")
+        if new_status == "Sent" and before_data.get("status") != "Sent":
+            from app.services.software_notifications import notify_software_customer
+            notify_software_customer(
+                db,
+                tenant_id=tenant_id,
+                account_id=estimate.account_id,
+                contact_id=estimate.contact_id,
+                title=f"Software Estimate {estimate.estimate_number} Sent",
+                message=f"Estimate '{estimate.title}' ({estimate.currency} {estimate.total_amount}) has been sent for review. Valid until {estimate.expiry_date}.",
+                event_type="software_estimate_sent",
+                related_module="software_estimates",
+                related_record_id=estimate.id,
+            )
+        elif new_status in ("Accepted", "Rejected") and before_data.get("status") != new_status:
+            from app.services.software_notifications import notify_software_staff
+            notify_software_staff(
+                db,
+                tenant_id=tenant_id,
+                user_id=estimate.assigned_to or estimate.created_by,
+                title=f"Estimate {estimate.estimate_number} {new_status}",
+                message=f"Software estimate '{estimate.title}' was marked {new_status}.",
+                event_type=f"software_estimate_{new_status.lower()}",
+                related_module="software_estimates",
+                related_record_id=estimate.id,
+            )
+            if new_status == "Accepted":
+                from app.services.software_automation import on_software_estimate_accepted
+                try:
+                    with db.begin_nested():
+                        on_software_estimate_accepted(db, tenant_id, estimate, user_id)
+                except Exception:
+                    import logging as _logging
+                    _logging.getLogger("scuilone.software_automation").exception(
+                        "on_software_estimate_accepted failed for estimate %s", estimate.id
+                    )
 
         db.commit()
     except Exception:
@@ -782,7 +822,7 @@ def create_estimate_revision(
 
         if source.status == "Sent":
             source.status = "Withdrawn"
-            source.updated_at = datetime.utcnow()
+            source.updated_at = utcnow_naive()
 
         log_audit(
             db,
@@ -887,3 +927,40 @@ def delete_estimate(
         raise
 
     return None
+
+@router.get("/{estimate_id}/pdf")
+@limiter.limit("20/minute")
+def download_software_estimate_pdf(
+    request: Request,
+    estimate_id: uuid.UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("software_estimate.view")),
+    db: Session = Depends(get_db),
+):
+    from app.models.account import Account
+    from app.models.contact import Contact
+    tenant_id = uuid.UUID(str(current_user["tenant_id"]))
+    est = (
+        db.query(SoftwareEstimate)
+        .options(selectinload(SoftwareEstimate.items))
+        .filter(SoftwareEstimate.id == estimate_id, SoftwareEstimate.tenant_id == tenant_id)
+        .first()
+    )
+    if not est:
+        raise HTTPException(status_code=404, detail="Software estimate not found")
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    acct = db.query(Account).filter(Account.id == est.account_id).first() if est.account_id else None
+    cont = db.query(Contact).filter(Contact.id == est.contact_id).first() if est.contact_id else None
+    pdf_bytes = generate_estimate_pdf(
+        tenant_name=tenant.name if tenant else "SCuilONE",
+        estimate=est,
+        items=list(est.items or []),
+        account_name=acct.name if acct else None,
+        contact_name=cont.full_name if cont else None,
+    )
+    fname = (est.estimate_number or str(est.id)).replace(" ", "_")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'},
+    )

@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     text,
 )
+from app.core.timeutils import utcnow_naive
 
 Index(
     "uq_property_images_one_primary",
@@ -109,5 +110,5 @@ class PropertyImage(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
+        default=utcnow_naive,
     )

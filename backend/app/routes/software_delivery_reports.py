@@ -1,7 +1,8 @@
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from app.core.rate_limiter import limiter
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
@@ -159,7 +160,10 @@ def _get_project_task_ids_subquery(db: Session, tenant_id: UUID, project_id: UUI
 
 
 @router.get("/projects/{project_id}/time-summary")
+@limiter.limit("30/minute")
 def project_time_summary(
+    request: Request,
+    response: Response,
     project_id: UUID,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -178,7 +182,10 @@ def project_time_summary(
 
 
 @router.get("/projects/{project_id}/tasks")
+@limiter.limit("30/minute")
 def project_task_time_report(
+    request: Request,
+    response: Response,
     project_id: UUID,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -224,7 +231,10 @@ def project_task_time_report(
 
 
 @router.get("/sprints/{sprint_id}/time-summary")
+@limiter.limit("30/minute")
 def sprint_time_summary(
+    request: Request,
+    response: Response,
     sprint_id: UUID,
     from_date: date | None = None,
     to_date: date | None = None,
@@ -251,7 +261,10 @@ def sprint_time_summary(
 
 
 @router.get("/team/time-summary")
+@limiter.limit("30/minute")
 def team_time_summary(
+    request: Request,
+    response: Response,
     from_date: date | None = None,
     to_date: date | None = None,
     project_id: UUID | None = None,
@@ -295,7 +308,10 @@ def team_time_summary(
 
 
 @router.get("/billing/time-summary")
+@limiter.limit("30/minute")
 def billing_time_summary(
+    request: Request,
+    response: Response,
     from_date: date | None = None,
     to_date: date | None = None,
     project_id: UUID | None = None,

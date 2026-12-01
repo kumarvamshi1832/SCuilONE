@@ -1,7 +1,4 @@
-"""Phase 14 background automation services:
-- Transactional NotificationOutbox enqueue & retry-safe exponential-backoff processor
-- Automated expiry of stale AgencyInvitation links and expired CompanyAgencyConnection records
-"""
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -18,10 +15,11 @@ from app.models.agency import (
 from app.models.notification import Notification
 from app.models.notification_outbox import NotificationOutbox
 from app.services.agency_collaboration import notify_agency
+from app.core.timeutils import utcnow_naive
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def enqueue_outbox_event(

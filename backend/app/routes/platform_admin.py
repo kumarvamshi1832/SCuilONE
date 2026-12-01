@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import logging
 import uuid
@@ -77,6 +77,7 @@ from app.schemas.platform import (
     RolePermissionsUpdateRequest,
 )
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 logger = logging.getLogger(__name__)
 
@@ -312,7 +313,7 @@ def platform_employee_login(
     platform_tenant = ensure_platform_seeded(db)
     email = str(payload.email).strip().lower()
     client_ip = request.client.host if request.client else "127.0.0.1"
-    cutoff = datetime.utcnow() - PLATFORM_LOGIN_FAILURE_WINDOW
+    cutoff = utcnow_naive() - PLATFORM_LOGIN_FAILURE_WINDOW
     failures = (
         db.query(func.count(PlatformSecurityEvent.id))
         .filter(
@@ -329,7 +330,7 @@ def platform_employee_login(
 
     user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user or not verify_password(payload.password, user.password):
-        failed_at = datetime.utcnow()
+        failed_at = utcnow_naive()
         failed_event = PlatformSecurityEvent(
             event_type="login_failed",
             severity="Warning",
@@ -473,7 +474,7 @@ def platform_employee_login(
     if user.status != "Active":
         raise HTTPException(status_code=403, detail=f"Employee account status is '{user.status}'. Contact your Platform Admin.")
 
-    emp.last_login_at = datetime.utcnow()
+    emp.last_login_at = utcnow_naive()
     db.add(PlatformSecurityEvent(
         event_type="login_mfa_pending", severity="Info", status="Logged",
         user_id=user.id, email=user.email, ip_address=client_ip, industry_key=emp.industry_key,
@@ -726,7 +727,7 @@ def add_platform_employee(
 
     db.add(UserRole(user_id=new_user.id, role_id=role_obj.id))
 
-    emp_code = f"EMP-{datetime.utcnow():%Y%m}-{uuid.uuid4().hex[:6].upper()}"
+    emp_code = f"EMP-{utcnow_naive():%Y%m}-{uuid.uuid4().hex[:6].upper()}"
     new_emp = PlatformEmployee(
         user_id=new_user.id,
         employee_code=emp_code,

@@ -1,9 +1,4 @@
-"""Business logic service for Phases 1–4:
-- Phase 1: Real Estate business type validation, profile provisioning, and guarded conversion
-- Phase 2: Global Agency identity, existing-agency detection, expiring invitations, bi-directional requests
-- Phase 3: Company-Agency connections, immutable agreement versions, counterproposals, signing & lifecycle
-- Phase 4: Central shared property access (`all_eligible` vs `selected_properties`) & multi-agency broadcasts
-"""
+
 from __future__ import annotations
 
 import secrets
@@ -32,6 +27,7 @@ from app.models.property import Property
 from app.models.tenant import REAL_ESTATE_BUSINESS_TYPES, Tenant
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 NON_TERMINAL_CONNECTION_STATUSES = (
     "Draft",
@@ -59,7 +55,7 @@ ALLOWED_CONNECTION_TRANSITIONS: dict[str, set[str]] = {
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def _norm_email(email: str) -> str:

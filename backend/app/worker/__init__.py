@@ -13,3 +13,6 @@ def load_all_models() -> None:
 
     for module in pkgutil.iter_modules(app.models.__path__):
         importlib.import_module(f"app.models.{module.name}")
+
+# Ensure Software CRM lifecycle models are registered on Base.metadata
+import app.models.software_crm_lifecycle  # noqa: F401

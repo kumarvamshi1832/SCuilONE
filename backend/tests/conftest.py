@@ -155,7 +155,8 @@ def seed_world(db_session: Session):
         "lead.create", "lead.view", "lead.update", "lead.delete",
         "deal.create", "deal.view", "deal.update", "deal.delete",
         "project.create", "project.view", "project.update", "project.delete",
-        "building.create", "building.view", "building.update", "building.delete",
+        "building.create", "building.view",
+        "software_requirement.view", "software_requirement.create", "software_requirement.update", "software_requirement.delete", "software_estimate.view", "software_estimate.create", "software_estimate.update", "software_estimate.delete", "software_contract.view", "software_contract.create", "software_contract.update", "software_contract.delete", "software_project.view", "software_project.create", "software_project.update", "software_project.delete", "software_invoice.view", "software_invoice.create", "software_invoice.cancel", "software_invoice.payment.create", "software_invoice.payment.reverse", "software_invoice.credit_note.create", "support_ticket.view", "support_ticket.create", "support_ticket.update", "support_ticket.delete", "building.update", "building.delete",
     ]
     for pname in perm_names:
         perm = db_session.query(Permission).filter(Permission.name == pname).first()
@@ -328,6 +329,10 @@ def api_client_factory(db_session: Session):
         deals as deals_route,
         finance_portals as finance_portals_route,
         lead_scoring as lead_scoring_route,
+        software_delivery_lifecycle as sw_lifecycle_route,
+        software_support_sla as sw_support_route,
+        software_portal as sw_portal_route,
+        software_dashboards as sw_dashboards_route,
         leads as leads_route,
         payment_plans as payment_plans_route,
         payment_refunds as payment_refunds_route,
@@ -368,6 +373,10 @@ def api_client_factory(db_session: Session):
         deals_route,
         finance_portals_route,
         lead_scoring_route,
+        sw_lifecycle_route,
+        sw_support_route,
+        sw_portal_route,
+        sw_dashboards_route,
         leads_route,
     ):
         if hasattr(mod, "get_db"):

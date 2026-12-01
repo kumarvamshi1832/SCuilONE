@@ -6,7 +6,7 @@ second time, so a retried or overlapping run is harmless.
 import logging
 import os
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -29,6 +29,7 @@ from app.models.user import User
 from app.models.user_role import UserRole
 from app.services.audit_service import log_audit
 from app.services.email_service import send_customer_payment_reminder_email
+from app.core.timeutils import utcnow_naive
 
 logger = logging.getLogger("scuilone.worker")
 
@@ -141,6 +142,17 @@ def expire_sent_estimates(db: Session, today: date) -> dict:
         for estimate in estimates:
             estimate.status = "Expired"
             expired += 1
+            from app.services.software_notifications import notify_software_staff
+            notify_software_staff(
+                db,
+                tenant_id=estimate.tenant_id,
+                user_id=estimate.assigned_to or estimate.created_by,
+                title=f"Estimate {estimate.estimate_number} Expired",
+                message=f"Software estimate '{estimate.title}' expired on {estimate.expiry_date}.",
+                event_type="software_estimate_expired",
+                related_module="software_estimates",
+                related_record_id=estimate.id,
+            )
 
             log_audit(
                 db,
@@ -635,7 +647,7 @@ def rental_lifecycle_job(db: Session, today: date) -> dict:
     from app.models.notification import Notification
     from app.models.user import User
 
-    now = datetime.utcnow()
+    now = utcnow_naive()
     overdue_updated = 0
     agreements_expired = 0
     reminders_sent = 0
@@ -978,7 +990,7 @@ def real_estate_payment_email_reminders_job(db: Session, today: date | None = No
     from app.services.outbox_service import enqueue_outbox_event
 
     today = today or date.today()
-    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_utc = utcnow_naive()
     pre_due_sent = 0
     overdue_daily_sent = 0
     failed = 0
@@ -1143,3 +1155,449 @@ def recalculate_lead_scores_job(db: Session, today: date | None = None) -> dict:
 
 
 JOBS["recalculate_lead_scores"] = recalculate_lead_scores_job
+
+
+# =============================================================================
+# SOFTWARE CRM LIFECYCLE BACKGROUND JOBS (PHASE 10)
+# =============================================================================
+
+
+def _all_active_tenant_user_ids(db: Session, tenant_id) -> list:
+    rows = db.query(User.id).filter(User.tenant_id == tenant_id, User.status == "Active").all()
+    return [row[0] for row in rows]
+
+
+def _staff_already_notified(
+    db: Session,
+    tenant_id,
+    recipient_user_id,
+    notification_type: str,
+    related_record_id,
+    today: date,
+) -> bool:
+    day_start = datetime(today.year, today.month, today.day, tzinfo=timezone.utc)
+    return (
+        db.query(Notification.id)
+        .filter(
+            Notification.tenant_id == tenant_id,
+            Notification.recipient_user_id == recipient_user_id,
+            Notification.notification_type == notification_type,
+            Notification.related_record_id == related_record_id,
+            Notification.created_at >= day_start,
+        )
+        .first()
+        is not None
+    )
+
+
+def _portal_already_notified(
+    db: Session,
+    tenant_id,
+    portal_user_id,
+    notification_type: str,
+    related_record_id,
+    today: date,
+) -> bool:
+    from app.models.customer_portal_lifecycle import CustomerPortalNotification
+
+    day_start = datetime(today.year, today.month, today.day)
+    return (
+        db.query(CustomerPortalNotification.id)
+        .filter(
+            CustomerPortalNotification.tenant_id == tenant_id,
+            CustomerPortalNotification.portal_user_id == portal_user_id,
+            CustomerPortalNotification.notification_type == notification_type,
+            CustomerPortalNotification.related_record_id == related_record_id,
+            CustomerPortalNotification.created_at >= day_start,
+        )
+        .first()
+        is not None
+    )
+
+
+def _find_portal_users_for_customer(db: Session, tenant_id, account_id, contact_id) -> list:
+    from sqlalchemy import or_
+    from app.models.customer_portal import CustomerPortalUser
+
+    conds = []
+    if account_id is not None:
+        conds.append(CustomerPortalUser.account_id == account_id)
+    if contact_id is not None:
+        conds.append(CustomerPortalUser.contact_id == contact_id)
+    if not conds:
+        return []
+    return (
+        db.query(CustomerPortalUser)
+        .filter(
+            CustomerPortalUser.tenant_id == tenant_id,
+            or_(*conds),
+        )
+        .all()
+    )
+
+
+def software_delivery_and_milestone_alerts_job(db: Session, today: date | None = None, dry_run: bool = False) -> dict:
+    """Notify project managers about upcoming (7d) or overdue technical milestones and delayed projects."""
+    from app.models.software_crm_lifecycle import SoftwareTechnicalMilestone
+    from app.models.software_project import SoftwareProject
+
+    today = today or datetime.now(timezone.utc).date()
+    alerts = 0
+
+    milestones = (
+        db.query(SoftwareTechnicalMilestone)
+        .filter(
+            SoftwareTechnicalMilestone.status.notin_(["Completed", "Approved"]),
+            SoftwareTechnicalMilestone.due_date.isnot(None),
+            SoftwareTechnicalMilestone.due_date <= today + timedelta(days=7),
+        )
+        .all()
+    )
+    for ms in milestones:
+        try:
+            is_overdue = ms.due_date < today
+            kind = "software_milestone_overdue" if is_overdue else "software_milestone_upcoming"
+            if is_overdue and ms.status != "Delayed" and not dry_run:
+                ms.status = "Delayed"
+            recipient = ms.responsible_user_id
+            if recipient and not _staff_already_notified(db, ms.tenant_id, recipient, kind, ms.id, today):
+                if not dry_run:
+                    _add_notification(
+                        db, ms.tenant_id, recipient,
+                        "Overdue Technical Milestone" if is_overdue else "Upcoming Technical Milestone",
+                        f"Milestone '{ms.name}' is {'overdue' if is_overdue else 'due soon'} (due {ms.due_date}).",
+                        kind, "software_technical_milestones", ms.id,
+                    )
+                alerts += 1
+        except Exception:
+            logger.exception("Software CRM worker item failed")
+            continue
+
+    delayed_projects = (
+        db.query(SoftwareProject)
+        .filter(
+            SoftwareProject.status.notin_(["Completed", "Cancelled"]),
+            SoftwareProject.target_end_date.isnot(None),
+            SoftwareProject.target_end_date < today,
+        )
+        .all()
+    )
+    for proj in delayed_projects:
+        try:
+            if proj.project_manager_id and not _staff_already_notified(db, proj.tenant_id, proj.project_manager_id, "software_project_delayed", proj.id, today):
+                if not dry_run:
+                    _add_notification(
+                        db, proj.tenant_id, proj.project_manager_id,
+                        "Delayed Software Project",
+                        f"Project '{proj.name}' has passed target end date ({proj.target_end_date}).",
+                        "software_project_delayed", "software_projects", proj.id,
+                    )
+                alerts += 1
+        except Exception:
+            logger.exception("Software CRM worker item failed")
+            continue
+
+    if not dry_run:
+        db.commit()
+    return {"alerts_sent": alerts}
+
+
+def software_warranty_and_amc_reminders_job(db: Session, today: date | None = None, dry_run: bool = False) -> dict:
+    """Update warranty/AMC statuses AND deliver idempotent staff, customer-portal, and email-outbox reminders."""
+    from app.models.software_crm_lifecycle import SoftwareAMC, SoftwareWarranty
+    from app.models.software_project import SoftwareProject
+    from app.services.customer_portal_notifications import notify_customer
+    from app.services.outbox_service import enqueue_outbox_event
+
+    today = today or datetime.now(timezone.utc).date()
+    warranties_updated = 0
+    warranty_notifications = 0
+    amc_updated = 0
+    amc_notifications = 0
+
+    for w in db.query(SoftwareWarranty).filter(SoftwareWarranty.status.in_(["Active", "Expiring Soon"])).all():
+        try:
+            event_kind = None
+            title = None
+            msg = None
+            if w.end_date < today:
+                event_kind = "software_warranty_expired"
+                title = "Software Warranty Expired"
+                msg = f"Warranty for project {w.project_id} expired on {w.end_date}. Consider proposing an AMC."
+                if not dry_run:
+                    w.status = "Expired"
+                warranties_updated += 1
+            elif w.end_date <= today + timedelta(days=14):
+                event_kind = "software_warranty_expiring"
+                title = "Software Warranty Expiring Soon"
+                msg = f"Warranty for project {w.project_id} expires on {w.end_date}."
+                if w.status == "Active" and not dry_run:
+                    w.status = "Expiring Soon"
+                    warranties_updated += 1
+
+            if not event_kind:
+                continue
+
+            proj = db.query(SoftwareProject).filter(
+                SoftwareProject.id == w.project_id, SoftwareProject.tenant_id == w.tenant_id
+            ).first()
+            staff_recipients = [proj.project_manager_id] if (proj and proj.project_manager_id) else _all_active_tenant_user_ids(db, w.tenant_id)
+            for uid in staff_recipients:
+                if uid and not _staff_already_notified(db, w.tenant_id, uid, event_kind, w.id, today):
+                    if not dry_run:
+                        _add_notification(db, w.tenant_id, uid, title, msg, event_kind, "software_warranties", w.id)
+                    warranty_notifications += 1
+
+            for pu in _find_portal_users_for_customer(db, w.tenant_id, w.account_id, w.contact_id):
+                if not _portal_already_notified(db, w.tenant_id, pu.id, event_kind, w.id, today):
+                    if not dry_run:
+                        notify_customer(db, w.tenant_id, pu.id, title, msg, event_kind, "software_warranties", w.id)
+                        if getattr(pu, "email", None):
+                            enqueue_outbox_event(
+                                db, channel="email", event_type=event_kind, title=title, message=msg,
+                                tenant_id=w.tenant_id, recipient_email=pu.email,
+                                idempotency_key=f"{event_kind}:{w.id}:{pu.id}:{today.isoformat()}",
+                            )
+                    warranty_notifications += 1
+        except Exception:
+            logger.exception("Software CRM worker item failed")
+            continue
+
+    for amc in db.query(SoftwareAMC).filter(SoftwareAMC.status.in_(["Active", "Renewal Due"])).all():
+        try:
+            event_kind = None
+            title = None
+            msg = None
+            if amc.end_date < today:
+                event_kind = "software_amc_expired"
+                title = f"AMC {amc.amc_number} Expired"
+                msg = f"Annual Maintenance Contract {amc.amc_number} expired on {amc.end_date}."
+                if not dry_run:
+                    amc.status = "Expired"
+                amc_updated += 1
+            elif amc.end_date <= today + timedelta(days=30):
+                event_kind = "software_amc_renewal_due"
+                title = f"AMC {amc.amc_number} Renewal Due"
+                msg = f"Annual Maintenance Contract {amc.amc_number} is due for renewal before {amc.end_date}."
+                if amc.status == "Active" and not dry_run:
+                    amc.status = "Renewal Due"
+                    amc_updated += 1
+
+            if not event_kind:
+                continue
+
+            delivered_any = False
+            proj = db.query(SoftwareProject).filter(
+                SoftwareProject.id == amc.project_id, SoftwareProject.tenant_id == amc.tenant_id
+            ).first()
+            staff_recipients = [proj.project_manager_id] if (proj and proj.project_manager_id) else _all_active_tenant_user_ids(db, amc.tenant_id)
+            for uid in staff_recipients:
+                if uid and not _staff_already_notified(db, amc.tenant_id, uid, event_kind, amc.id, today):
+                    if not dry_run:
+                        _add_notification(db, amc.tenant_id, uid, title, msg, event_kind, "software_amcs", amc.id)
+                    amc_notifications += 1
+                    delivered_any = True
+
+            for pu in _find_portal_users_for_customer(db, amc.tenant_id, amc.account_id, amc.contact_id):
+                if not _portal_already_notified(db, amc.tenant_id, pu.id, event_kind, amc.id, today):
+                    if not dry_run:
+                        notify_customer(db, amc.tenant_id, pu.id, title, msg, event_kind, "software_amcs", amc.id)
+                        if getattr(pu, "email", None):
+                            enqueue_outbox_event(
+                                db, channel="email", event_type=event_kind, title=title, message=msg,
+                                tenant_id=amc.tenant_id, recipient_email=pu.email,
+                                idempotency_key=f"{event_kind}:{amc.id}:{pu.id}:{today.isoformat()}",
+                            )
+                    amc_notifications += 1
+                    delivered_any = True
+
+            if delivered_any and not dry_run:
+                amc.last_reminder_sent_at = datetime.now(timezone.utc)
+        except Exception:
+            logger.exception("Software CRM worker item failed")
+            continue
+
+    if not dry_run:
+        db.commit()
+    return {
+        "warranties_updated": warranties_updated,
+        "warranty_notifications": warranty_notifications,
+        "amc_updated": amc_updated,
+        "amc_notifications": amc_notifications,
+    }
+
+
+def software_sla_monitor_and_escalation_job(db: Session, today: date | None = None, dry_run: bool = False) -> dict:
+    """Detect BOTH first-response and resolution SLA breaches on open unpaused tickets and escalate safely."""
+    from app.models.software_crm_lifecycle import SoftwareSLAPolicy
+    from app.models.support_ticket import SupportTicket
+
+    now = datetime.now(timezone.utc)
+    today = today or datetime.now(timezone.utc).date()
+    first_response_breaches = 0
+    resolution_breaches = 0
+    escalations = 0
+
+    def _aware(dt: datetime) -> datetime:
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+    tickets = (
+        db.query(SupportTicket)
+        .filter(
+            SupportTicket.status.in_(["Open", "In Progress", "Pending"]),
+            SupportTicket.sla_paused_at.is_(None),
+        )
+        .all()
+    )
+    for t in tickets:
+        try:
+            newly_breached_kind = None
+
+            # A. First-response SLA check (only if no first response yet)
+            if (
+                t.first_responded_at is None
+                and t.first_response_due_at is not None
+                and not getattr(t, "first_response_breached", False)
+                and _aware(t.first_response_due_at) < now
+            ):
+                if not dry_run:
+                    t.first_response_breached = True
+                first_response_breaches += 1
+                newly_breached_kind = "software_sla_first_response_breach"
+
+            # B. Resolution SLA check
+            if (
+                t.resolution_due_at is not None
+                and not t.sla_breached
+                and _aware(t.resolution_due_at) < now
+            ):
+                if not dry_run:
+                    t.sla_breached = True
+                resolution_breaches += 1
+                newly_breached_kind = newly_breached_kind or "software_sla_resolution_breach"
+
+            # C. Escalate once (no duplicate escalations)
+            if newly_breached_kind and t.escalated_at is None:
+                policy = (
+                    db.query(SoftwareSLAPolicy)
+                    .filter(SoftwareSLAPolicy.id == t.sla_policy_id, SoftwareSLAPolicy.tenant_id == t.tenant_id)
+                    .first()
+                    if t.sla_policy_id
+                    else None
+                )
+                if not dry_run:
+                    t.escalated_at = now
+                    if policy and policy.escalation_user_id:
+                        t.escalated_to_user_id = policy.escalation_user_id
+                        if not _staff_already_notified(db, t.tenant_id, policy.escalation_user_id, newly_breached_kind, t.id, today):
+                            _add_notification(
+                                db, t.tenant_id, policy.escalation_user_id,
+                                "Support SLA Breached — Escalation",
+                                f"Ticket {t.ticket_number} ({t.priority}/{t.severity}) triggered {newly_breached_kind}.",
+                                newly_breached_kind, "support_tickets", t.id,
+                            )
+                escalations += 1
+        except Exception:
+            logger.exception("Software CRM worker item failed")
+            continue
+
+    if not dry_run:
+        db.commit()
+    return {
+        "first_response_breaches": first_response_breaches,
+        "resolution_breaches": resolution_breaches,
+        "escalations": escalations,
+    }
+
+
+JOBS["software_delivery_and_milestone_alerts"] = software_delivery_and_milestone_alerts_job
+JOBS["software_warranty_and_amc_reminders"] = software_warranty_and_amc_reminders_job
+JOBS["software_sla_monitor_and_escalation"] = software_sla_monitor_and_escalation_job
+
+
+def lead_first_response_alerts_job(db: Session, today: date | None = None, dry_run: bool = False) -> dict:
+    """Alert assignee and managers when a New lead has no first_contacted_at past tenant SLA hours."""
+    from app.models.lead import Lead
+    from app.models.tenant_industry_config import TenantIndustryConfig
+
+    now = datetime.now(timezone.utc)
+    today = today or now.date()
+    default_sla_hours = 4
+    alerted = 0
+
+    new_leads = (
+        db.query(Lead)
+        .filter(
+            Lead.status == "New",
+            Lead.first_contacted_at.is_(None),
+            Lead.created_at.is_not(None),
+        )
+        .all()
+    )
+
+    sla_cache: dict = {}
+    manager_cache: dict = {}
+    for lead in new_leads:
+        if lead.tenant_id not in sla_cache:
+            cfg = (
+                db.query(TenantIndustryConfig)
+                .filter(TenantIndustryConfig.tenant_id == lead.tenant_id)
+                .first()
+            )
+            hours = default_sla_hours
+            overrides = cfg.overrides if (cfg and isinstance(cfg.overrides, dict)) else {}
+            nested = overrides.get("settings") if isinstance(overrides.get("settings"), dict) else {}
+            sla_val = nested.get("lead_sla_hours", overrides.get("lead_sla_hours"))
+            if sla_val is not None:
+                try:
+                    hours = max(1, int(sla_val))
+                except (TypeError, ValueError):
+                    hours = default_sla_hours
+            sla_cache[lead.tenant_id] = hours
+
+        sla_hours = sla_cache[lead.tenant_id]
+        created = lead.created_at if lead.created_at.tzinfo else lead.created_at.replace(tzinfo=timezone.utc)
+        if now - created < timedelta(hours=sla_hours):
+            continue
+
+        if lead.tenant_id not in manager_cache:
+            mgrs = (
+                db.query(User.id)
+                .join(UserRole, UserRole.user_id == User.id)
+                .join(Role, Role.id == UserRole.role_id)
+                .filter(
+                    User.tenant_id == lead.tenant_id,
+                    User.status == "Active",
+                    Role.name.in_(ESCALATION_ROLES),
+                )
+                .all()
+            )
+            manager_cache[lead.tenant_id] = [r[0] for r in mgrs]
+
+        recipients = _active_user_ids(
+            db,
+            lead.tenant_id,
+            ([lead.assigned_to] if lead.assigned_to else []) + manager_cache[lead.tenant_id],
+        )
+        for uid in recipients:
+            if _staff_already_notified(db, lead.tenant_id, uid, "lead_first_response_sla", lead.id, today):
+                continue
+            if not dry_run:
+                _add_notification(
+                    db,
+                    lead.tenant_id,
+                    uid,
+                    f"Unworked Lead SLA Alert: {lead.full_name}",
+                    f"Lead '{lead.full_name}' has remained in 'New' status without first contact for over {sla_hours} hours.",
+                    "lead_first_response_sla",
+                    "leads",
+                    lead.id,
+                )
+            alerted += 1
+
+    if not dry_run:
+        db.commit()
+    return {"checked": len(new_leads), "alerts_sent": alerted}
+
+
+JOBS["lead_first_response_alerts"] = lead_first_response_alerts_job

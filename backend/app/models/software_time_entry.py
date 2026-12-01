@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 
 class SoftwareTimeEntry(Base):
@@ -48,6 +49,7 @@ class SoftwareTimeEntry(Base):
             "user_id",
             unique=True,
             postgresql_where=text("source = 'timer' AND stopped_at IS NULL"),
+            sqlite_where=text("source = 'timer' AND stopped_at IS NULL"),
         ),
     )
 
@@ -80,11 +82,11 @@ class SoftwareTimeEntry(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, default=datetime.utcnow
+        DateTime, nullable=False, default=utcnow_naive
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
     )

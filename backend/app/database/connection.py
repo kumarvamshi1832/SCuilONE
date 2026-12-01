@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     EMAIL_WEBHOOK_SECRET: str | None = None
 
     FRONTEND_URL: str
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:8000"
     # Frontend route of the platform-employee login page; used in the appointment email link.
     PLATFORM_LOGIN_PATH: str = "/platform/login"
 

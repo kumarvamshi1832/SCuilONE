@@ -2,7 +2,9 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from app.core.rate_limiter import limiter
+from app.services.software_pdf_service import generate_contract_pdf
 from sqlalchemy.exc import IntegrityError
 from app.models.software_project import SoftwareProject
 from sqlalchemy.orm import Session, selectinload
@@ -518,6 +520,52 @@ def update_software_contract(
         if first_milestone.status == "Pending":
             first_milestone.status = "Ready"
 
+    if requested_status == "Sent" and before_data.get("status") != "Sent":
+        from app.services.software_notifications import notify_software_customer
+        notify_software_customer(
+            db,
+            tenant_id=tenant_id,
+            account_id=contract.account_id,
+            contact_id=contract.contact_id,
+            title=f"Contract {contract.contract_number} Ready for Review & Signature",
+            message=f"Software contract '{contract.title}' ({contract.currency} {contract.contract_value}) has been sent for your review and signature.",
+            event_type="software_contract_sent",
+            related_module="software_contracts",
+            related_record_id=contract.id,
+        )
+    elif requested_status == "Signed" and before_data.get("status") != "Signed":
+        from app.services.software_notifications import notify_software_customer, notify_software_staff
+        from app.services.software_automation import on_software_contract_signed
+        notify_software_staff(
+            db,
+            tenant_id=tenant_id,
+            user_id=contract.assigned_to or contract.created_by,
+            title=f"Contract {contract.contract_number} Signed",
+            message=f"Contract '{contract.title}' is now Signed.",
+            event_type="software_contract_signed",
+            related_module="software_contracts",
+            related_record_id=contract.id,
+        )
+        notify_software_customer(
+            db,
+            tenant_id=tenant_id,
+            account_id=contract.account_id,
+            contact_id=contract.contact_id,
+            title=f"Contract {contract.contract_number} Signed",
+            message=f"Thank you — software contract '{contract.title}' has been marked Signed.",
+            event_type="software_contract_signed",
+            related_module="software_contracts",
+            related_record_id=contract.id,
+        )
+        try:
+            with db.begin_nested():
+                on_software_contract_signed(db, tenant_id, contract, user_id)
+        except Exception:
+            import logging as _logging
+            _logging.getLogger("scuilone.software_automation").exception(
+                "on_software_contract_signed failed for contract %s", contract.id
+            )
+
     try:
         db.flush()
 
@@ -755,3 +803,40 @@ def delete_software_contract(
     except Exception:
         db.rollback()
         raise
+
+@router.get("/{contract_id}/pdf")
+@limiter.limit("20/minute")
+def download_software_contract_pdf(
+    request: Request,
+    contract_id: uuid.UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("software_contract.view")),
+    db: Session = Depends(get_db),
+):
+    from app.models.account import Account
+    from app.models.contact import Contact
+    tenant_id = uuid.UUID(str(current_user["tenant_id"]))
+    contract = (
+        db.query(SoftwareContract)
+        .options(selectinload(SoftwareContract.payment_milestones))
+        .filter(SoftwareContract.id == contract_id, SoftwareContract.tenant_id == tenant_id)
+        .first()
+    )
+    if not contract:
+        raise HTTPException(status_code=404, detail="Software contract not found")
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    acct = db.query(Account).filter(Account.id == contract.account_id).first() if contract.account_id else None
+    cont = db.query(Contact).filter(Contact.id == contract.contact_id).first() if contract.contact_id else None
+    pdf_bytes = generate_contract_pdf(
+        tenant_name=tenant.name if tenant else "SCuilONE",
+        contract=contract,
+        milestones=list(contract.payment_milestones or []),
+        account_name=acct.name if acct else None,
+        contact_name=cont.full_name if cont else None,
+    )
+    fname = (contract.contract_number or str(contract.id)).replace(" ", "_")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'},
+    )

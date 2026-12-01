@@ -1,8 +1,9 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from app.core.timeutils import utcnow_naive
 
 
 class PortalBuyerRequirementCreate(BaseModel):
@@ -405,7 +406,7 @@ class PortalSiteVisitRequest(BaseModel):
             raise ValueError("Please request at least a 30-minute visit window.")
         if (end - start).total_seconds() > 8 * 60 * 60:
             raise ValueError("A site-visit request cannot exceed 8 hours.")
-        now = datetime.now(start.tzinfo) if start.tzinfo else datetime.utcnow()
+        now = datetime.now(start.tzinfo) if start.tzinfo else utcnow_naive()
         if start <= now:
             raise ValueError("Please choose a future site-visit time.")
         return self

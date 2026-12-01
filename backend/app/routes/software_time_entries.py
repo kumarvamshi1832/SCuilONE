@@ -1,5 +1,5 @@
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -21,6 +21,7 @@ from app.schemas.software_time_entry import (
     TimerStartRequest,
 )
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(
@@ -129,7 +130,7 @@ def start_timer(
             detail="You already have an active timer. Stop it before starting another.",
         )
 
-    now = datetime.utcnow()
+    now = utcnow_naive()
     entry = SoftwareTimeEntry(
         tenant_id=tenant_id,
         activity_id=data.activity_id,
@@ -187,7 +188,7 @@ def stop_timer(
             detail="This timer has already been stopped",
         )
 
-    stopped_at = datetime.utcnow()
+    stopped_at = utcnow_naive()
     elapsed_seconds = max(0, (stopped_at - entry.started_at).total_seconds())
     entry.stopped_at = stopped_at
     entry.duration_minutes = max(1, math.ceil(elapsed_seconds / 60))

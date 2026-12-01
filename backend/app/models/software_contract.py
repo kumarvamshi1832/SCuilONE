@@ -2,6 +2,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Integer,
     CheckConstraint,
     Date,
     DateTime,
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
 from app.models.software_contract_milestone import SoftwareContractMilestone
+from app.core.timeutils import utcnow_naive
 
 
 class SoftwareContract(Base):
@@ -210,14 +212,14 @@ class SoftwareContract(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
+        default=utcnow_naive,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
     )
 
 
@@ -254,3 +256,19 @@ class SoftwareContract(Base):
             "software_estimate_id",
         ),
     )
+
+    current_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    warranty_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ip_ownership_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidentiality_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    support_maintenance_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    renewal_of_contract_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("software_contracts.id", ondelete="SET NULL"), nullable=True)
+    termination_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    termination_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    terminated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    signer_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    signer_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    signed_document_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signed_document_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_consent_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

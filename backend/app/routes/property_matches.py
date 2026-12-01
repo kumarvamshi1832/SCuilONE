@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import func
@@ -17,6 +17,7 @@ from app.models.user import User
 from app.schemas.property_match import PropertyMatchCreate, PropertyMatchResponse
 from app.schemas.property import PropertyResponse
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
     prefix="/api/v1/property-matches",
@@ -422,7 +423,7 @@ def auto_match_properties(
             requirement.status = "Matched"
 
             if hasattr(requirement, "updated_at"):
-                requirement.updated_at = datetime.utcnow()
+                requirement.updated_at = utcnow_naive()
 
             log_audit(
                 db,

@@ -1,9 +1,4 @@
-""":
-- AgencyCommissionEntry: immutable contractual commission ledger (survives connection termination)
-- PropertyOwner & OwnerAgencyMandate: individual property owner authorization separate from B2B company-agency connections
-- OwnerPortalUser & OwnerPortalSession: separate external Owner Portal (portal_type='owner')
-- OwnerPayoutLedger: verified rental collection reconciliation & owner payouts (Option A authorized collection & Option B direct-to-owner)
-"""
+
 from __future__ import annotations
 
 import uuid
@@ -27,10 +22,11 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 class AgencyCommissionEntry(Base):

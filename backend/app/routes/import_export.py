@@ -3,7 +3,9 @@ import io
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from app.core.rate_limiter import limiter
+from app.services.dedup_service import find_duplicate_lead
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -105,7 +107,9 @@ def download_lead_template(
 
 
 @router.get("/leads/export")
+@limiter.limit("10/minute")
 def export_leads(
+    request: Request,
     current_user: dict = Depends(require_active_user),
     _=Depends(require_permission("lead.view")),
     db: Session = Depends(get_db),
@@ -135,8 +139,12 @@ def export_leads(
 
 
 @router.post("/leads/import")
+@limiter.limit("10/minute")
 async def import_leads(
+    request: Request,
+    response: Response,
     file: UploadFile = File(...),
+    allow_duplicates: bool = Query(default=False),
     current_user: dict = Depends(require_active_user),
     _=Depends(require_permission("lead.create")),
     db: Session = Depends(get_db),
@@ -215,6 +223,7 @@ async def import_leads(
     results = {
         "total_rows": len(rows),
         "imported": 0,
+        "skipped_duplicates": 0,
         "failed": 0,
         "errors": [],
     }
@@ -260,20 +269,13 @@ async def import_leads(
                 })
                 continue
 
-            duplicate_query = db.query(Lead).filter(
-                Lead.tenant_id == tenant_id
-            )
-
-            if email:
-                duplicate_query = duplicate_query.filter(
-                    Lead.email.ilike(email)
-                )
-
-                if duplicate_query.first():
-                    results["failed"] += 1
+            if not allow_duplicates:
+                dup = find_duplicate_lead(db, tenant_id, email, phone)
+                if dup is not None:
+                    results["skipped_duplicates"] += 1
                     results["errors"].append({
                         "row": row_number,
-                        "errors": ["A lead with this email already exists"],
+                        "errors": [f"Duplicate lead exists (id={dup.id})"],
                     })
                     continue
 

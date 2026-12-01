@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 
 class SupportTicket(Base):
@@ -38,13 +39,31 @@ class SupportTicket(Base):
     resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
 
     comments: Mapped[list["SupportTicketComment"]] = relationship(
         "SupportTicketComment", back_populates="ticket", cascade="all, delete-orphan",
         passive_deletes=True, order_by="SupportTicketComment.created_at",
     )
+
+
+    ticket_type: Mapped[str] = mapped_column(String(40), nullable=False, default="General Query", server_default="General Query")
+    severity: Mapped[str] = mapped_column(String(10), nullable=False, default="S3", server_default="S3")
+    software_contract_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("software_contracts.id", ondelete="SET NULL"), nullable=True)
+    warranty_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("software_warranties.id", ondelete="SET NULL"), nullable=True)
+    amc_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("software_amcs.id", ondelete="SET NULL"), nullable=True)
+    sla_policy_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("software_sla_policies.id", ondelete="SET NULL"), nullable=True)
+    first_response_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_paused_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    first_response_breached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    sla_breached: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    escalated_to_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reopen_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class SupportTicketComment(Base):
@@ -61,7 +80,7 @@ class SupportTicketComment(Base):
     author_customer_portal_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("customer_portal_users.id", ondelete="SET NULL"), nullable=True)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     is_internal: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
 
     ticket: Mapped[SupportTicket] = relationship("SupportTicket", back_populates="comments")
 

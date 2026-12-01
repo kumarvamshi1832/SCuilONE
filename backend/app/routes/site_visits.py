@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -22,6 +22,7 @@ from app.schemas.site_visit import (
     SiteVisitUpdate,
 )
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
     prefix="/api/v1/site-visits",
@@ -208,7 +209,7 @@ def create_site_visit(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Property match not found in this tenant.",
         )
-    if payload.scheduled_start <= datetime.utcnow():
+    if payload.scheduled_start <= utcnow_naive():
         raise HTTPException(status_code=400, detail="A site visit must be scheduled for a future date and time.")
 
     assigned_to = (
@@ -389,7 +390,7 @@ def update_site_visit(
         visit.status == "Requested"
         and new_status in ("Scheduled", "Rescheduled")
     )
-    if (rescheduling or confirming_request) and new_start <= datetime.utcnow():
+    if (rescheduling or confirming_request) and new_start <= utcnow_naive():
         raise HTTPException(status_code=400, detail="A site visit must be scheduled for a future date and time.")
 
     if (
@@ -437,7 +438,7 @@ def update_site_visit(
         for field, value in changes.items():
             setattr(visit, field, value)
 
-        visit.updated_at = datetime.utcnow()
+        visit.updated_at = utcnow_naive()
         db.flush()
         event_type = "RESCHEDULED" if rescheduling else ("STATUS_CHANGED" if "status" in changes else "UPDATED")
         record_visit_history(db, visit, event_type, before_data, user_id, changes.get("cancellation_reason") or changes.get("buyer_feedback"))

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -22,6 +22,7 @@ from app.schemas.support_tickets import (
     SupportTicketResponse, SupportTicketUpdate,
 )
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(prefix="/api/v1/support-tickets", tags=["Customer Support"])
@@ -51,7 +52,7 @@ def get_tenant_user(current_user: dict) -> tuple[UUID, UUID]:
 
 
 def generate_ticket_number() -> str:
-    return f"SUP-{datetime.utcnow():%Y%m%d}-{uuid.uuid4().hex[:8].upper()}"
+    return f"SUP-{utcnow_naive():%Y%m%d}-{uuid.uuid4().hex[:8].upper()}"
 
 
 def ticket_snapshot(ticket: SupportTicket) -> dict:
@@ -139,9 +140,9 @@ def apply_status_transition(ticket: SupportTicket, requested_status: str | None,
         if requested_status == "Resolved":
             if not (resolution or ticket.resolution):
                 raise HTTPException(status_code=400, detail="Provide a resolution before resolving the ticket.")
-            ticket.resolved_at = datetime.utcnow()
+            ticket.resolved_at = utcnow_naive()
         elif requested_status == "Closed":
-            ticket.closed_at = datetime.utcnow()
+            ticket.closed_at = utcnow_naive()
         elif requested_status == "Open":
             ticket.resolved_at = None
             ticket.closed_at = None

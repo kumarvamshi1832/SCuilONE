@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.auth import router as auth_router
 from app.routes.users import router as user_router
 from app.routes.tenants import router as tenants_router
-from app.routes.leads import router as lead_router
+from app.routes.leads import router as lead_router, public_router as public_lead_router
 from app.routes.contacts import router as contact_router
 from app.routes.accounts import router as account_router
 from app.routes import deals
@@ -50,6 +50,11 @@ from app.routes.software_delivery_reports import (
     router as software_delivery_reports_router,
 )
 from app.routes.software_invoices import router as software_invoices_router
+from app.routes.software_delivery_lifecycle import router as software_delivery_lifecycle_router
+from app.routes.software_support_sla import router as software_support_sla_router
+from app.routes.software_portal import router as software_portal_router, portal_pdf_router as software_portal_pdf_router
+from app.routes.software_dashboards import router as software_dashboards_router
+
 from app.routes.support_tickets import router as support_tickets_router
 from app.routes.customer_portal import router as customer_portal_router
 from app.routes.customer_chat import staff_router as customer_chat_staff_router, portal_router as customer_chat_portal_router
@@ -131,16 +136,24 @@ app.add_exception_handler(
     _rate_limit_exceeded_handler,
 )
 
-origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5174",
-    "http://127.0.0.1:5174",
-    "http://localhost:8000",
-    "https://s-cuil-one.vercel.app",
-    "https://s-cuil-one-git-backend-vamshi-kumarvamshi1832-7668s-projects.vercel.app",
-    "https://s-cuil-gg9u5e3ah-kumarvamshi1832-7668s-projects.vercel.app",
-]
+import logging as _logging
+import os as _os
+from app.database.connection import settings as _settings
+
+_cors_logger = _logging.getLogger("scuilone.startup")
+origins = [o.strip() for o in _settings.CORS_ORIGINS.split(",") if o.strip()]
+_scuilone_env = _os.getenv("SCUILONE_ENV", "development").strip().lower()
+if _scuilone_env == "production":
+    if not origins:
+        _cors_logger.warning(
+            "SCUILONE_ENV=production but CORS_ORIGINS is empty; browser requests will be blocked by CORS."
+        )
+    elif any("localhost" in o.lower() or "127.0.0.1" in o for o in origins):
+        _cors_logger.warning(
+            "SCUILONE_ENV=production but CORS_ORIGINS contains localhost/127.0.0.1 (%s). "
+            "Remove local origins in production.",
+            origins,
+        )
 
 app.add_middleware(TechnicalMonitoringMiddleware)
 app.add_middleware(
@@ -158,6 +171,7 @@ app.include_router(subscription_router)
 app.include_router(subscription_alias_router)
 app.include_router(billing_alias_router)
 app.include_router(lead_router)
+app.include_router(public_lead_router)
 app.include_router(contact_router)
 app.include_router(account_router)
 app.include_router(deals.router)
@@ -197,13 +211,19 @@ app.include_router(software_sprints_router)
 app.include_router(software_time_entries_router)
 app.include_router(software_delivery_reports_router)
 app.include_router(software_invoices_router)
+app.include_router(software_delivery_lifecycle_router)
+app.include_router(software_support_sla_router)
+app.include_router(software_portal_router)
+app.include_router(software_portal_pdf_router)
+app.include_router(software_dashboards_router)
+
 app.include_router(support_tickets_router)
-app.include_router(tasks_router)
-app.include_router(trash_router)
-app.include_router(forecast_router)
-app.include_router(email_logs_router)
-app.include_router(email_webhook_router)
-app.include_router(custom_fields_router)
+# app.include_router(tasks_router)
+# app.include_router(trash_router)
+# app.include_router(forecast_router)
+# app.include_router(email_logs_router)
+# app.include_router(email_webhook_router)
+# app.include_router(custom_fields_router)
 app.include_router(lead_scoring_router)
 app.include_router(customer_portal_router)
 app.include_router(customer_chat_staff_router)
@@ -213,8 +233,8 @@ app.include_router(customer_portal_lifecycle_router)
 app.include_router(agency_collaboration_router)
 app.include_router(agency_workflow_router)
 app.include_router(finance_portals_router)
-app.include_router(platform_admin_router)
-app.include_router(platform_operations_router)
+# app.include_router(platform_admin_router)
+# app.include_router(platform_operations_router)
 
 
 @app.get("/")

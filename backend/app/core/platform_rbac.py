@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
@@ -18,6 +18,7 @@ from app.models.support_ticket import SupportTicket
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.user_role import UserRole
+from app.core.timeutils import utcnow_naive
 
 PLATFORM_TENANT_NAME = "SCuilONE Platform"
 
@@ -868,7 +869,7 @@ def auto_route_support_ticket(
     if not routing_config.get("route_by_issue_type_second", True):
         issue_type, routing_queue = "Support", "Industry Support"
 
-    now = datetime.utcnow()
+    now = utcnow_naive()
 
     configured_response = int(
         routing_config.get("default_sla_response_minutes", 60)

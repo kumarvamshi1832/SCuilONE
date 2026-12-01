@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING
+from app.core.timeutils import utcnow_naive
 
 if TYPE_CHECKING:
     from app.models.software_estimate_item import SoftwareEstimateItem
@@ -57,7 +58,7 @@ class SoftwareEstimate(Base):
 
     software_requirement_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("software_requirements.id"),
+        ForeignKey("software_requirements.id", use_alter=True, name="fk_sw_est_requirement"),
         nullable=False,
     )
 
@@ -185,14 +186,14 @@ class SoftwareEstimate(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
+        default=utcnow_naive,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
     )
 
     

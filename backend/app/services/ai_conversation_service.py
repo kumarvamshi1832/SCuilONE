@@ -1,4 +1,3 @@
-"""Stateful AI conversation orchestrator, Python validator, and requirement confirmation service."""
 import re
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -32,6 +31,7 @@ from app.schemas.ai_conversation import (
 )
 from app.services.audit_service import log_audit
 from app.services.ollama_service import run_ollama_extraction
+from app.core.timeutils import utcnow_naive
 
 # Only ask customers for details needed to create a useful requirement.
 # All other extracted fields remain optional and are included when supplied.
@@ -81,7 +81,7 @@ def utc_now() -> datetime:
 
 
 def naive_utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def resolve_tenant_ai_industry(db: Session, tenant_id: UUID) -> str:

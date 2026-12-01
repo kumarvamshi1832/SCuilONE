@@ -17,6 +17,12 @@ from app.models.lead_assignment_audit import LeadAssignmentAudit
 from app.models.notification import Notification
 from app.models.user import User
 from app.models.workflow import Workflow, WorkflowExecution
+from app.models.software_requirement import SoftwareRequirement
+from app.models.software_estimate import SoftwareEstimate
+from app.models.software_contract import SoftwareContract
+from app.models.software_project import SoftwareProject
+from app.models.software_invoice import SoftwareInvoice
+from app.core.timeutils import utcnow_naive
 
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,11 @@ MODULE_FIELDS = {
         "pipeline_stage_id", "expected_close_date", "description",
         "created_at", "updated_at",
     },
+    "software_requirements": {"id", "title", "software_type", "priority", "status", "approval_status", "assigned_to", "account_id", "contact_id", "currency", "created_at", "updated_at"},
+    "software_estimates": {"id", "estimate_number", "title", "billing_type", "status", "total_amount", "currency", "assigned_to", "account_id", "contact_id", "expiry_date", "created_at", "updated_at"},
+    "software_contracts": {"id", "contract_number", "title", "billing_type", "status", "contract_value", "currency", "assigned_to", "account_id", "contact_id", "start_date", "end_date", "created_at", "updated_at"},
+    "software_projects": {"id", "project_number", "name", "status", "priority", "budget", "currency", "project_manager_id", "start_date", "target_end_date", "created_at", "updated_at"},
+    "software_invoices": {"id", "invoice_number", "status", "total_amount", "currency", "issue_date", "due_date", "account_id", "contact_id", "project_id", "created_at", "updated_at"},
 }
 
 
@@ -56,6 +67,11 @@ def normalize_module(module_name: str) -> str:
         "contact": "contacts",
         "account": "accounts",
         "deal": "deals",
+        "software_requirement": "software_requirements",
+        "software_estimate": "software_estimates",
+        "software_contract": "software_contracts",
+        "software_project": "software_projects",
+        "software_invoice": "software_invoices",
     }
     value = aliases.get(value, value)
 
@@ -251,6 +267,21 @@ UPDATABLE_FIELDS = {
     "deals": {
         "name", "amount", "stage", "expected_close_date", "description",
     },
+    "software_requirements": {
+        "title", "software_type", "priority", "status", "approval_status", "currency",
+    },
+    "software_estimates": {
+        "title", "status", "expiry_date", "currency",
+    },
+    "software_contracts": {
+        "title", "status", "start_date", "end_date", "currency",
+    },
+    "software_projects": {
+        "name", "status", "priority", "start_date", "target_end_date", "currency",
+    },
+    "software_invoices": {
+        "status", "due_date", "currency",
+    },
 }
 
 
@@ -259,6 +290,11 @@ RECORD_MODELS = {
     "contacts": Contact,
     "accounts": Account,
     "deals": Deal,
+    "software_requirements": SoftwareRequirement,
+    "software_estimates": SoftwareEstimate,
+    "software_contracts": SoftwareContract,
+    "software_projects": SoftwareProject,
+    "software_invoices": SoftwareInvoice,
 }
 
 
@@ -343,12 +379,15 @@ def execute_action(
         target_user = get_active_tenant_user(
             db, data.get("user_id"), tenant_id
         )
-        previous_owner = record.assigned_to
+        owner_attr = "project_manager_id" if module == "software_projects" else "assigned_to"
+        if not hasattr(record, owner_attr):
+            raise ValueError(f"Module '{module}' does not support owner assignment")
+        previous_owner = getattr(record, owner_attr, None)
 
         if module == "leads":
             enforce_lead_capacity(db, record, target_user)
 
-        record.assigned_to = target_user.id
+        setattr(record, owner_attr, target_user.id)
 
         if module == "leads" and previous_owner != target_user.id:
             db.add(
@@ -385,7 +424,7 @@ def execute_action(
         if module == "deals" and field == "amount":
             value = Decimal(str(value))
 
-        if module == "deals" and field == "expected_close_date":
+        if field in {"expected_close_date", "expiry_date", "start_date", "end_date", "target_end_date", "due_date"}:
             if isinstance(value, str) and value:
                 value = date.fromisoformat(value)
 
@@ -428,7 +467,7 @@ def execute_action(
             status="Pending",
             priority=data.get("priority") or "Medium",
             due_date=(
-                datetime.utcnow() + timedelta(days=due_in_days)
+                utcnow_naive() + timedelta(days=due_in_days)
                 if due_in_days
                 else None
             ),
@@ -461,7 +500,7 @@ def execute_action(
         if explicit_user_id:
             recipient_id = explicit_user_id
         elif recipient_type == "assigned_user":
-            recipient_id = getattr(record, "assigned_to", None)
+            recipient_id = getattr(record, "assigned_to", None) or getattr(record, "project_manager_id", None)
         elif recipient_type == "record_creator":
             recipient_id = getattr(record, "created_by", None)
         elif recipient_type == "workflow_creator":

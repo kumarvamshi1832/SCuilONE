@@ -1,4 +1,5 @@
 from typing import TYPE_CHECKING
+from app.core.timeutils import utcnow_naive
 
 if TYPE_CHECKING:
     from app.models.software_estimate import SoftwareEstimate
@@ -107,14 +108,14 @@ class SoftwareEstimateItem(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
+        default=utcnow_naive,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=utcnow_naive,
+        onupdate=utcnow_naive,
     )
     
     estimate: Mapped["SoftwareEstimate"] = relationship(
