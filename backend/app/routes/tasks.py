@@ -1,9 +1,5 @@
-"""Task center: overdue / due today / upcoming lists, follow-up gaps, quick actions.
 
-Tasks are the existing Activity records (Task, Call, Meeting) that already carry a due date,
-an owner (assigned_to) and links to a lead, contact, account or deal.
-"""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
@@ -21,6 +17,7 @@ from app.models.user import User
 from app.services.audit_service import log_audit
 from app.services.lead_assignment import ACTIVE_LEAD_STATUSES
 from app.services.notification_service import notify_assignment
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["Task Center"])
 
@@ -100,7 +97,7 @@ def list_tasks(
     db: Session = Depends(get_db),
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
-    now = datetime.utcnow()
+    now = utcnow_naive()
     q = _apply_view(_scoped(db, tenant_id), view, now, upcoming_days)
     if mine:
         q = q.filter(Activity.assigned_to == UUID(str(current_user["user_id"])))
@@ -126,7 +123,7 @@ def task_summary(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     user_id = UUID(str(current_user["user_id"]))
-    now = datetime.utcnow()
+    now = utcnow_naive()
 
     def scoped():
         q = _scoped(db, tenant_id)
@@ -251,7 +248,7 @@ def complete_task(
     user_id = UUID(str(current_user["user_id"]))
     task = _get_task(db, tenant_id, task_id)
     if (task.status or "").strip().lower() in {"completed", "complete", "done"}:
-        return _serialize(db, tenant_id, [task], datetime.utcnow())[0]
+        return _serialize(db, tenant_id, [task], utcnow_naive())[0]
     old_status = task.status
     task.status = "Completed"
     log_audit(db, tenant_id, user_id, "update", "activities", task.id,
@@ -265,7 +262,7 @@ def complete_task(
             title="Task updated", message=f'Task "{task.title}" was marked Completed.',
             related_module="activities", related_record_id=task.id, notification_type="task_update",
         )
-    return _serialize(db, tenant_id, [task], datetime.utcnow())[0]
+    return _serialize(db, tenant_id, [task], utcnow_naive())[0]
 
 
 class SnoozeRequest(BaseModel):
@@ -285,7 +282,7 @@ def snooze_task(
     task = _get_task(db, tenant_id, task_id)
     if (task.status or "").strip().lower() in INACTIVE:
         raise HTTPException(status_code=409, detail="Completed or cancelled tasks cannot be snoozed.")
-    now = datetime.utcnow()
+    now = utcnow_naive()
     base = task.due_date if task.due_date and task.due_date > now else now
     before = task.due_date
     task.due_date = base + timedelta(days=payload.days)

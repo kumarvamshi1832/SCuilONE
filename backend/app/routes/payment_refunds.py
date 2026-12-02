@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -20,6 +20,7 @@ from app.schemas.payment_refund import (
 from app.services.audit_service import log_audit
 from app.services.payment_allocation import sync_installment_status
 from app.services.customer_portal_notifications import notify_booking_customer
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(
@@ -489,7 +490,7 @@ def decide_refund(
 
         refund.processed_by = None
         refund.processed_at = None
-        refund.updated_at = datetime.utcnow()
+        refund.updated_at = utcnow_naive()
         notify_booking_customer(db, tenant_id, refund.booking_id, "Refund request declined",
                                 payload.notes or "Your refund request was declined by the finance team.",
                                 "refund_rejected", "payment_refunds", refund.id)
@@ -588,7 +589,7 @@ def confirm_manual_refund(
         before_refund = refund_snapshot(refund)
         before_booking_total = str(booking.refund_amount or 0)
 
-        now = datetime.utcnow()
+        now = utcnow_naive()
 
         refund.status = "Processed"
         refund.external_reference = external_reference

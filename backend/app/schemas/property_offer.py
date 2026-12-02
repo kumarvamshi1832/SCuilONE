@@ -3,6 +3,7 @@ from typing import Literal
 from datetime import datetime, timezone
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.core.timeutils import utcnow_naive
 
 
 class PropertyOfferCreate(BaseModel):
@@ -16,7 +17,7 @@ class PropertyOfferCreate(BaseModel):
         if self.expires_at is not None:
             if self.expires_at.tzinfo is not None:
                 self.expires_at = self.expires_at.astimezone(timezone.utc).replace(tzinfo=None)
-            if self.expires_at <= datetime.now(timezone.utc).replace(tzinfo=None):
+            if self.expires_at <= utcnow_naive():
                 raise ValueError("Offer expiry must be in the future.")
         return self
 

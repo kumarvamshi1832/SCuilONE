@@ -1,9 +1,4 @@
-"""API routes for Phases 1–4:
-- Phase 1: Real Estate business profile & guarded admin business_type conversion
-- Phase 2: Global Agency auth (Free External + Paid unified /me), invitations, existing-agency detection & bi-directional requests
-- Phase 3: Company-Agency connections, immutable agreement versions, counterproposals, signing, activation, suspension & termination
-- Phase 4: Central shared property access (`all_eligible` vs `selected_properties`), authorized inventory, and agency notifications
-"""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -60,12 +55,13 @@ from app.services.agency_collaboration import (
     transition_connection_status,
     update_connection_property_sharing,
 )
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(tags=["Real Estate Agency Collaboration"])
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def _serialize_connection(conn: CompanyAgencyConnection, db: Session) -> dict:

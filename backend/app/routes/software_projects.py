@@ -409,6 +409,8 @@ def validate_project_completion_readiness(
                 "linked task(s) are still Pending or In Progress. Complete or cancel open tasks first."
             ),
         )
+    from app.services.software_crm_service import validate_software_delivery_completion_readiness
+    validate_software_delivery_completion_readiness(db, tenant_id, project.id)
 
 
 def get_project_time_summary(

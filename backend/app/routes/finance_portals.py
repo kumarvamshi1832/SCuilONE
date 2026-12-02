@@ -53,13 +53,14 @@ from app.services.finance_portals import (
     record_owner_payout_from_collection,
     upgrade_free_agency_to_paid,
 )
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(tags=["Real Estate Finance, Commissions & Owner Portal"])
 _owner_bearer = HTTPBearer(auto_error=False)
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def require_owner_portal_user(
@@ -94,6 +95,7 @@ def require_owner_portal_user(
     return {"tenant_id": tenant_id, "owner_id": owner_id, "owner_portal_user_id": portal_user_id}
 
 
+# --- Phase 11: Lease Escalation & Agency-Sourced Rent/Lease ---
 
 @router.post("/api/v1/rentals/lease-escalation/preview")
 def post_lease_escalation_preview(payload: LeaseEscalationPreviewIn):
@@ -124,7 +126,7 @@ def post_agency_rental_booking_request(
     }
 
 
-
+# --- Phase 12: Lossless Free -> Paid Agency Upgrade ---
 
 @router.post("/api/v1/agency/upgrade-to-paid")
 def post_upgrade_free_agency(
@@ -137,7 +139,7 @@ def post_upgrade_free_agency(
     return result
 
 
-
+# --- Phase 13: Commissions (Company & Agency Views) ---
 
 @router.post("/api/v1/company/commissions", status_code=201)
 def post_company_commission(
@@ -252,6 +254,7 @@ def get_agency_commissions_summary(
     }
 
 
+# --- Phase 13: Property Owners, Mandates & Option A/B Payouts (Company OR Paid Agency Tenant) ---
 
 @router.post("/api/v1/property-owners", status_code=201)
 def post_property_owner(
@@ -349,6 +352,7 @@ def post_mark_owner_payout_paid(
     return {"id": str(ledger.id), "status": ledger.status, "bank_transfer_reference": ledger.bank_transfer_reference}
 
 
+# --- Phase 13: Dedicated Owner Portal (portal_type='owner') ---
 
 @router.post("/api/v1/owner-portal/auth/login")
 def post_owner_portal_login(payload: OwnerPortalLoginIn, db: Session = Depends(get_db)):
@@ -405,6 +409,7 @@ def get_owner_portal_statements(
     }
 
 
+# --- Phase 13: Scoped Buyer / Tenant / Leaseholder Profile on Existing CustomerPortalUser ---
 
 @router.get("/api/v1/customer-portal/experience-profile")
 def get_portal_experience_profile(

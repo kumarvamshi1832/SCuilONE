@@ -1,8 +1,13 @@
 from datetime import datetime, timezone
+from decimal import Decimal
+import os
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+import app.core.cloudinary_config  # noqa: F401
+import cloudinary.uploader
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -12,22 +17,49 @@ from app.database.connection import SessionLocal
 from app.models.account import Account
 from app.models.contact import Contact
 from app.models.customer_chat import (
-    CustomerChatAssignmentHistory, CustomerChatConversation,
-    CustomerChatMessage, CustomerChatParticipant,
+    CustomerChatAssignmentHistory,
+    CustomerChatConversation,
+    CustomerChatMessage,
+    CustomerChatParticipant,
 )
 from app.models.customer_portal import CustomerPortalUser
 from app.models.customer_portal_lifecycle import CustomerPortalNotification
 from app.models.notification import Notification
 from app.models.permission import Permission
-from app.models.role_permission import RolePermission
 from app.models.role import Role
-from app.models.user_role import UserRole
+from app.models.role_permission import RolePermission
 from app.models.user import User
-from app.services.audit_service import log_audit
+from app.models.user_role import UserRole
 from app.routes.customer_portal import require_portal_user
+from app.services.audit_service import log_audit
 
 staff_router = APIRouter(prefix="/api/v1/customer-chat", tags=["Customer Chat - Staff"])
 portal_router = APIRouter(prefix="/api/v1/customer-portal/chat", tags=["Customer Chat - Customer"])
+
+MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
+
+ALLOWED_IMAGE_MIMES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+}
+
+ALLOWED_FILE_MIMES = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain",
+    "text/csv",
+}
+
+ALLOWED_EXTENSIONS = {
+    ".jpg", ".jpeg", ".png", ".webp", ".gif",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt", ".csv",
+}
 
 
 def get_db():
@@ -39,7 +71,21 @@ def get_db():
 
 
 class MessageCreate(BaseModel):
-    content: str = Field(min_length=1, max_length=10000)
+    message_type: Literal["text", "location"] = "text"
+    content: str = Field(default="", max_length=10000)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    location_label: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_payload(self):
+        if self.message_type == "text":
+            if not self.content or not self.content.strip():
+                raise ValueError("Message content cannot be empty for text messages.")
+        elif self.message_type == "location":
+            if self.latitude is None or self.longitude is None:
+                raise ValueError("Both latitude and longitude are required for location messages.")
+        return self
 
 
 class AssignmentUpdate(BaseModel):
@@ -92,11 +138,34 @@ def _can_access(db: Session, conversation: CustomerChatConversation, user_id: UU
 
 
 def _message_json(row: CustomerChatMessage):
+    attachment = None
+    if row.attachment_url:
+        attachment = {
+            "url": row.attachment_url,
+            "name": row.attachment_name,
+            "mime_type": row.attachment_mime,
+            "size_bytes": row.attachment_size,
+        }
+    location = None
+    if row.latitude is not None and row.longitude is not None:
+        lat_f = float(row.latitude)
+        lng_f = float(row.longitude)
+        location = {
+            "latitude": lat_f,
+            "longitude": lng_f,
+            "label": row.location_label,
+            "maps_url": f"https://www.google.com/maps?q={lat_f},{lng_f}",
+        }
     return {
-        "id": str(row.id), "sender_type": row.sender_type,
+        "id": str(row.id),
+        "sender_type": row.sender_type,
         "sender_user_id": str(row.sender_user_id) if row.sender_user_id else None,
         "sender_portal_user_id": str(row.sender_portal_user_id) if row.sender_portal_user_id else None,
-        "content": row.content, "created_at": row.created_at,
+        "message_type": row.message_type or "text",
+        "content": row.content,
+        "attachment": attachment,
+        "location": location,
+        "created_at": row.created_at,
         "edited_at": row.edited_at,
     }
 
@@ -132,6 +201,86 @@ def _notify_customer(db: Session, conversation: CustomerChatConversation, title:
     db.add(CustomerPortalNotification(tenant_id=conversation.tenant_id, portal_user_id=conversation.portal_user_id,
         title=title, message=message, notification_type="customer_chat", related_module="customer_chat",
         related_record_id=conversation.id, is_read=False))
+
+
+async def _upload_chat_attachment(file: UploadFile, tenant_id: UUID, conversation_id: UUID) -> dict:
+    filename = (file.filename or "attachment").strip()
+    ext = os.path.splitext(filename)[1].lower()
+    mime = (file.content_type or "").lower().split(";")[0].strip()
+
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file extension '{ext or 'none'}'. Allowed: images (jpg, png, webp, gif) and documents (pdf, doc, docx, xls, xlsx, txt, csv).",
+        )
+    if mime not in ALLOWED_IMAGE_MIMES and mime not in ALLOWED_FILE_MIMES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{mime or 'unknown'}'.",
+        )
+
+    data = await file.read()
+    size = len(data)
+    if size == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if size > MAX_CHAT_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="File exceeds the 10 MB maximum size limit.")
+
+    is_image = mime in ALLOWED_IMAGE_MIMES
+    resource_type = "image" if is_image else "raw"
+    try:
+        uploaded = cloudinary.uploader.upload(
+            data,
+            folder=f"scuilone/{tenant_id}/chat/{conversation_id}",
+            resource_type=resource_type,
+            use_filename=True,
+            unique_filename=True,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Failed to upload chat attachment to storage.") from exc
+
+    secure_url = uploaded.get("secure_url") or uploaded.get("url")
+    if not secure_url:
+        raise HTTPException(status_code=502, detail="Storage did not return an attachment URL.")
+
+    return {
+        "message_type": "image" if is_image else "file",
+        "attachment_url": secure_url,
+        "attachment_public_id": uploaded.get("public_id"),
+        "attachment_name": filename[:255],
+        "attachment_mime": mime[:120],
+        "attachment_size": size,
+    }
+
+
+def _ensure_customer_can_send(db: Session, portal: dict) -> CustomerChatConversation:
+    row = db.query(CustomerChatConversation).filter(
+        CustomerChatConversation.tenant_id == portal["tenant_id"],
+        CustomerChatConversation.portal_user_id == portal["portal_user_id"],
+    ).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Your customer conversation has not been set up yet. Please contact the company.")
+    if row.status == "Closed":
+        raise HTTPException(status_code=409, detail="This conversation is closed. Please contact the company to reopen it.")
+    assignee = db.query(User).filter(
+        User.id == row.primary_assignee_user_id,
+        User.tenant_id == row.tenant_id,
+        User.status == "Active",
+    ).first() if row.primary_assignee_user_id else None
+    if not assignee:
+        row.status = "Needs Reassignment"
+        manager_roles = db.query(Role).filter(Role.name.in_(["Tenant Owner", "Tenant Admin", "Manager"])).all()
+        manager_role_ids = [role.id for role in manager_roles]
+        if manager_role_ids:
+            managers = db.query(User).join(UserRole, UserRole.user_id == User.id).filter(
+                User.tenant_id == row.tenant_id, User.status == "Active", UserRole.role_id.in_(manager_role_ids)
+            ).all()
+            for manager in managers:
+                _notify_staff(db, row.tenant_id, manager.id, "Customer conversation needs reassignment",
+                              "A customer tried to message, but this conversation has no active primary responsible employee.", row.id)
+        db.commit()
+        raise HTTPException(status_code=409, detail="Your contact person is being reassigned. The company has been notified; please try again shortly.")
+    return row
 
 
 @staff_router.get("/staff", dependencies=[Depends(require_permission("customer_chat.manage"))])
@@ -204,13 +353,64 @@ def send_staff_message(conversation_id: UUID, payload: MessageCreate, current_us
     participant = _participant(db, row.id, user_id)
     if not participant and not _is_manager(current_user):
         raise HTTPException(status_code=403, detail="Only active conversation participants can reply.")
-    message = CustomerChatMessage(tenant_id=tenant_id, conversation_id=row.id, sender_type="Staff", sender_user_id=user_id, content=payload.content.strip())
+
+    message = CustomerChatMessage(
+        tenant_id=tenant_id,
+        conversation_id=row.id,
+        sender_type="Staff",
+        sender_user_id=user_id,
+        message_type=payload.message_type,
+        content=(payload.content or "").strip(),
+        latitude=Decimal(str(round(payload.latitude, 6))) if payload.latitude is not None else None,
+        longitude=Decimal(str(round(payload.longitude, 6))) if payload.longitude is not None else None,
+        location_label=(payload.location_label or "").strip() or None if payload.message_type == "location" else None,
+    )
     db.add(message)
     row.last_message_at = _now()
     if participant:
         participant.last_read_at = row.last_message_at
-    _notify_customer(db, row, "New message from your SCuilONE team", f"You have a new message about your customer conversation.")
-    db.commit(); db.refresh(message)
+    notif_msg = "Your SCuilONE team shared a location in chat." if payload.message_type == "location" else "You have a new message about your customer conversation."
+    _notify_customer(db, row, "New message from your SCuilONE team", notif_msg)
+    db.commit()
+    db.refresh(message)
+    return _message_json(message)
+
+
+@staff_router.post("/conversations/{conversation_id}/attachments", status_code=201, dependencies=[Depends(require_permission("customer_chat.access"))])
+async def send_staff_attachment(
+    conversation_id: UUID,
+    file: UploadFile = File(...),
+    caption: str = Form(default="", max_length=2000),
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, user_id = _staff_ids(current_user)
+    row = _conversation(db, tenant_id, conversation_id)
+    if row.status == "Closed":
+        raise HTTPException(status_code=409, detail="This conversation is closed.")
+    if not _can_access(db, row, user_id, current_user):
+        raise HTTPException(status_code=403, detail="You are not a participant in this customer conversation.")
+    participant = _participant(db, row.id, user_id)
+    if not participant and not _is_manager(current_user):
+        raise HTTPException(status_code=403, detail="Only active conversation participants can reply.")
+
+    meta = await _upload_chat_attachment(file, tenant_id, row.id)
+    message = CustomerChatMessage(
+        tenant_id=tenant_id,
+        conversation_id=row.id,
+        sender_type="Staff",
+        sender_user_id=user_id,
+        content=(caption or "").strip(),
+        **meta,
+    )
+    db.add(message)
+    row.last_message_at = _now()
+    if participant:
+        participant.last_read_at = row.last_message_at
+    kind = "an image" if meta["message_type"] == "image" else f"a file ({meta['attachment_name']})"
+    _notify_customer(db, row, "New attachment from your SCuilONE team", f"Your SCuilONE team sent {kind} in chat.")
+    db.commit()
+    db.refresh(message)
     return _message_json(message)
 
 
@@ -352,29 +552,52 @@ def get_customer_conversation(portal: dict = Depends(require_portal_user), db: S
 
 @portal_router.post("/messages", status_code=201)
 def send_customer_message(payload: MessageCreate, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
-    row = db.query(CustomerChatConversation).filter(CustomerChatConversation.tenant_id == portal["tenant_id"], CustomerChatConversation.portal_user_id == portal["portal_user_id"]).first()
-    if not row:
-        raise HTTPException(status_code=404, detail="Your customer conversation has not been set up yet. Please contact the company.")
-    if row.status == "Closed":
-        raise HTTPException(status_code=409, detail="This conversation is closed. Please contact the company to reopen it.")
-    assignee = db.query(User).filter(User.id == row.primary_assignee_user_id, User.tenant_id == row.tenant_id, User.status == "Active").first() if row.primary_assignee_user_id else None
-    if not assignee:
-        row.status = "Needs Reassignment"
-        manager_roles = db.query(Role).filter(Role.name.in_(["Tenant Owner", "Tenant Admin", "Manager"])).all()
-        manager_role_ids = [role.id for role in manager_roles]
-        if manager_role_ids:
-            managers = db.query(User).join(UserRole, UserRole.user_id == User.id).filter(
-                User.tenant_id == row.tenant_id, User.status == "Active", UserRole.role_id.in_(manager_role_ids)
-            ).all()
-            for manager in managers:
-                _notify_staff(db, row.tenant_id, manager.id, "Customer conversation needs reassignment",
-                              "A customer tried to message, but this conversation has no active primary responsible employee.", row.id)
-        db.commit()
-        raise HTTPException(status_code=409, detail="Your contact person is being reassigned. The company has been notified; please try again shortly.")
-    message = CustomerChatMessage(tenant_id=row.tenant_id, conversation_id=row.id, sender_type="Customer", sender_portal_user_id=portal["portal_user_id"], content=payload.content.strip())
-    db.add(message); row.last_message_at = _now(); row.status = "Open"
-    _notify_staff(db, row.tenant_id, row.primary_assignee_user_id, "New customer message", "A customer has sent you a new message.", row.id)
-    db.commit(); db.refresh(message)
+    row = _ensure_customer_can_send(db, portal)
+    message = CustomerChatMessage(
+        tenant_id=row.tenant_id,
+        conversation_id=row.id,
+        sender_type="Customer",
+        sender_portal_user_id=portal["portal_user_id"],
+        message_type=payload.message_type,
+        content=(payload.content or "").strip(),
+        latitude=Decimal(str(round(payload.latitude, 6))) if payload.latitude is not None else None,
+        longitude=Decimal(str(round(payload.longitude, 6))) if payload.longitude is not None else None,
+        location_label=(payload.location_label or "").strip() or None if payload.message_type == "location" else None,
+    )
+    db.add(message)
+    row.last_message_at = _now()
+    row.status = "Open"
+    notif_msg = "A customer shared a location in chat." if payload.message_type == "location" else "A customer has sent you a new message."
+    _notify_staff(db, row.tenant_id, row.primary_assignee_user_id, "New customer message", notif_msg, row.id)
+    db.commit()
+    db.refresh(message)
+    return _message_json(message)
+
+
+@portal_router.post("/attachments", status_code=201)
+async def send_customer_attachment(
+    file: UploadFile = File(...),
+    caption: str = Form(default="", max_length=2000),
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    row = _ensure_customer_can_send(db, portal)
+    meta = await _upload_chat_attachment(file, row.tenant_id, row.id)
+    message = CustomerChatMessage(
+        tenant_id=row.tenant_id,
+        conversation_id=row.id,
+        sender_type="Customer",
+        sender_portal_user_id=portal["portal_user_id"],
+        content=(caption or "").strip(),
+        **meta,
+    )
+    db.add(message)
+    row.last_message_at = _now()
+    row.status = "Open"
+    kind = "an image" if meta["message_type"] == "image" else f"a file ({meta['attachment_name']})"
+    _notify_staff(db, row.tenant_id, row.primary_assignee_user_id, "New customer attachment", f"A customer sent {kind} in chat.", row.id)
+    db.commit()
+    db.refresh(message)
     return _message_json(message)
 
 

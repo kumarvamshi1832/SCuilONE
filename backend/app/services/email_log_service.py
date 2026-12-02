@@ -1,10 +1,9 @@
-"""Email timeline: log, send and receive emails and attach them to CRM records."""
 import hashlib
 import hmac
 import html
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import make_msgid, parseaddr
 
@@ -18,6 +17,7 @@ from app.models.contact import Contact
 from app.models.deal import Deal
 from app.models.email_log import EmailLog
 from app.models.lead import Lead
+from app.core.timeutils import utcnow_naive
 
 _EMAIL_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _SUBJECT_PREFIX_RE = re.compile(r"^\s*((re|fwd?|fw)\s*:\s*)+", re.IGNORECASE)
@@ -175,7 +175,7 @@ def record_email(
         account_id=links.get("account_id"),
         deal_id=links.get("deal_id"),
         sent_by=sent_by,
-        occurred_at=occurred_at or datetime.utcnow(),
+        occurred_at=occurred_at or utcnow_naive(),
     )
     db.add(row)
     db.flush()

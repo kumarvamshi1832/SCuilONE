@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import utcnow_naive
 from app.models.customer_booking_journey import CustomerBookingRequest
 from app.models.property import Property
 
@@ -16,7 +17,7 @@ def reserved_by_this_match(db: Session, tenant_id: UUID, match_id: UUID, prop: P
     """
     if prop.status != "Reserved":
         return False
-    now = now or datetime.utcnow()
+    now = now or utcnow_naive()
     request = (
         db.query(CustomerBookingRequest.id)
         .filter(

@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status, Query
+from app.core.rate_limiter import limiter
+from app.services.dedup_service import find_duplicate_lead, build_duplicate_detail
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import desc
@@ -27,7 +30,7 @@ from app.models.software_requirement import SoftwareRequirement
 from app.models.software_estimate import SoftwareEstimate
 from app.models.software_contract import SoftwareContract
 from app.models.user import User
-from app.schemas.lead import LeadCreate, LeadUpdate, LeadResponse, LeadConvertRequest, LeadConvertResponse
+from app.schemas.lead import LeadCreate, LeadUpdate, LeadResponse, LeadConvertRequest, LeadConvertResponse, PublicLeadCaptureRequest
 from app.models.lead_assignment_audit import LeadAssignmentAudit
 from app.models.user_role import UserRole
 from app.models.role_permission import RolePermission
@@ -122,6 +125,13 @@ def create_lead(
         tenant_id,
         db,
     )
+
+    dup = find_duplicate_lead(db, tenant_id, data.email, data.phone)
+    if dup is not None and not data.allow_duplicate:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=build_duplicate_detail("lead", dup),
+        )
 
     try:
         assigned_to = data.assigned_to
@@ -234,10 +244,32 @@ def create_lead(
             created_by=user_id,
             assigned_to=assigned_to,
             notes=data.notes,
+            first_contacted_at=(
+                datetime.now(timezone.utc)
+                if (data.status or "").strip() not in ("", "New")
+                else None
+            ),
         )
 
         db.add(lead)
         db.flush()
+
+        # Auto-create initial follow-up task
+        if assigned_to is not None:
+            db.add(
+                Activity(
+                    tenant_id=tenant_id,
+                    title=f"Initial follow-up: {lead.full_name}"[:200],
+                    description="Auto-created follow-up task for new lead.",
+                    activity_type="Task",
+                    status="Pending",
+                    priority="High",
+                    due_date=datetime.now(timezone.utc) + timedelta(hours=24),
+                    assigned_to=assigned_to,
+                    created_by=user_id,
+                    lead_id=lead.id,
+                )
+            )
 
         if audit_reason is not None:
             audit = LeadAssignmentAudit(
@@ -554,6 +586,13 @@ def update_lead(
         )
 
     previous_status = lead.status
+    if (
+        lead.first_contacted_at is None
+        and (previous_status or "").strip() == "New"
+        and data.status is not None
+        and data.status.strip() in {"Contacted", "Qualified", "Converted"}
+    ):
+        lead.first_contacted_at = datetime.now(timezone.utc)
     previous_assigned_to = lead.assigned_to
     lead_creator_id = lead.created_by
 
@@ -929,9 +968,18 @@ def convert_lead(
     from sqlalchemy import func
     from app.models.account import Account
     from app.models.contact import Contact
+    from app.models.tenant import Tenant
+    from app.core.industry_modules import classify_industry
 
     tenant_id = UUID(current_user["tenant_id"])
     user_id = UUID(current_user["user_id"])
+    tenant_row = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    industry_pack = classify_industry(tenant_row.industry or "") if tenant_row else ""
+    default_deal_suffix = (
+        "Software Project Deal"
+        if "software" in industry_pack or "software" in (tenant_row.industry or "").lower()
+        else "Property Deal"
+    )
 
     lead = (
         db.query(Lead)
@@ -1011,7 +1059,7 @@ def convert_lead(
         deal = Deal(
             tenant_id=tenant_id,
             created_by=user_id,
-            name=(data.deal_name or f"{lead.full_name} - Property Deal").strip(),
+            name=(data.deal_name or f"{lead.full_name} - {default_deal_suffix}").strip(),
             lead_id=lead.id,
             contact_id=contact.id,
             account_id=account_id,
@@ -1026,7 +1074,31 @@ def convert_lead(
         deal_id = deal.id
         deal_created = True
 
+    sw_req_id = None
+    sw_req_created = False
+    if data.create_software_requirement:
+        sw_req = SoftwareRequirement(
+            tenant_id=tenant_id,
+            created_by=user_id,
+            assigned_to=lead.assigned_to or user_id,
+            deal_id=deal_id,
+            lead_id=lead.id,
+            contact_id=contact.id,
+            account_id=account_id,
+            title=(data.software_requirement_title or f"{lead.full_name} - Software Requirement").strip()[:200],
+            description=(data.notes or lead.notes or f"Software requirement converted from lead {lead.full_name}.").strip(),
+            software_type=(data.software_type or "Web Application").strip()[:50],
+            status="Draft",
+            approval_status="Draft",
+        )
+        db.add(sw_req)
+        db.flush()
+        sw_req_id = sw_req.id
+        sw_req_created = True
+
     lead.status = "Converted"
+    if lead.first_contacted_at is None:
+        lead.first_contacted_at = datetime.now(timezone.utc)
     log_audit(
         db=db,
         tenant_id=tenant_id,
@@ -1052,4 +1124,140 @@ def convert_lead(
         account_created=account_created,
         deal_id=deal_id,
         deal_created=deal_created,
+        software_requirement_id=sw_req_id,
+        software_requirement_created=sw_req_created,
     )
+
+
+public_router = APIRouter(
+    prefix="/api/v1/public/leads",
+    tags=["Public Lead Capture"],
+)
+
+
+@public_router.post("/{tenant_slug}", status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/minute")
+def capture_public_lead(
+    request: Request,
+    response: Response,
+    tenant_slug: str,
+    data: PublicLeadCaptureRequest,
+    x_lead_capture_key: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Public website lead-capture endpoint with honeypot spam protection, rate limiting, and auto-assignment."""
+    from sqlalchemy import func
+    from app.models.tenant import Tenant
+    from app.models.tenant_industry_config import TenantIndustryConfig
+    from app.services.email_service import send_notification_email
+
+    # Honeypot check: silently accept spam bots without creating records
+    if data.website_url and data.website_url.strip():
+        return {"status": "received", "accepted": True}
+
+    tenant = None
+    t_cfg = None
+    try:
+        tid = UUID(tenant_slug)
+        tenant = db.query(Tenant).filter(Tenant.id == tid, Tenant.status == "Active").first()
+    except ValueError:
+        pass
+
+    if tenant is None:
+        all_cfgs = db.query(TenantIndustryConfig).all()
+        for cfg in all_cfgs:
+            if isinstance(cfg.overrides, dict) and cfg.overrides.get("public_lead_capture_slug") == tenant_slug:
+                cand = db.query(Tenant).filter(Tenant.id == cfg.tenant_id, Tenant.status == "Active").first()
+                if cand:
+                    tenant = cand
+                    t_cfg = cfg
+                    break
+
+    if tenant is None:
+        tenant = (
+            db.query(Tenant)
+            .filter(func.lower(Tenant.name) == tenant_slug.strip().lower(), Tenant.status == "Active")
+            .first()
+        )
+
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found or inactive")
+
+    if t_cfg is None:
+        t_cfg = (
+            db.query(TenantIndustryConfig)
+            .filter(TenantIndustryConfig.tenant_id == tenant.id)
+            .first()
+        )
+    expected_key = (t_cfg.overrides or {}).get("public_lead_capture_key") if t_cfg else None
+    if expected_key and x_lead_capture_key != expected_key:
+        raise HTTPException(status_code=401, detail="Invalid lead capture key")
+
+    dup = find_duplicate_lead(db, tenant.id, data.email, data.phone)
+    if dup is not None:
+        return {
+            "status": "received",
+            "duplicate": True,
+            "message": "Thank you, our team already has your inquiry on file and will follow up shortly.",
+        }
+
+    assigned_to = assign_lead_automatically(db=db, tenant_id=tenant.id)
+    lead = Lead(
+        tenant_id=tenant.id,
+        full_name=data.full_name.strip(),
+        email=data.email,
+        phone=data.phone.strip() if data.phone else None,
+        source=(data.source or "Website Form").strip(),
+        status="New",
+        assigned_to=assigned_to,
+        notes=data.notes,
+    )
+    db.add(lead)
+    db.flush()
+
+    if assigned_to is not None:
+        db.add(
+            Activity(
+                tenant_id=tenant.id,
+                title=f"Follow up with website lead: {lead.full_name}"[:200],
+                description="Auto-created from public website lead capture.",
+                activity_type="Task",
+                status="Pending",
+                priority="High",
+                due_date=datetime.now(timezone.utc) + timedelta(hours=24),
+                assigned_to=assigned_to,
+                lead_id=lead.id,
+            )
+        )
+
+    log_audit(
+        db=db,
+        tenant_id=tenant.id,
+        user_id=None,
+        action="create",
+        module="leads",
+        record_id=lead.id,
+        description=f"Captured public website lead {lead.full_name}",
+        after_data={"source": lead.source, "assigned_to": str(assigned_to) if assigned_to else None},
+    )
+    db.commit()
+
+    if lead.email:
+        try:
+            send_notification_email(
+                recipient_email=lead.email,
+                title=f"Thank you for contacting {tenant.name}",
+                message_text=(
+                    f"Hi {lead.full_name},\n\n"
+                    f"Thank you for reaching out to {tenant.name}. "
+                    "We have received your inquiry and a representative will contact you shortly."
+                ),
+            )
+        except Exception:
+            logger.exception("Public lead acknowledgement email failed for lead %s", lead.id)
+
+    return {
+        "status": "created",
+        "lead_id": str(lead.id),
+        "assigned": assigned_to is not None,
+    }

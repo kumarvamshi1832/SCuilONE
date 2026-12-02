@@ -1,8 +1,10 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from app.core.rate_limiter import limiter
+from app.services.software_pdf_service import generate_invoice_pdf
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -27,6 +29,7 @@ from app.schemas.software_invoice import (
 )
 from app.services.document_numbers import next_unused_number
 from app.services.hourly_deal_completion import maybe_mark_hourly_deal_won
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
     prefix="/api/v1/software-invoices",
@@ -335,7 +338,7 @@ def update_invoice_status(invoice_id: uuid.UUID, data: SoftwareInvoiceStatusUpda
         raise HTTPException(status_code=400, detail=f"Cannot change invoice status from '{old_status}' to '{data.status}'")
     invoice.status = data.status
     if data.status == "Sent":
-        invoice.sent_at = datetime.utcnow()
+        invoice.sent_at = utcnow_naive()
     if data.status == "Void":
         linked_milestone = db.query(SoftwareContractMilestone).filter(
             SoftwareContractMilestone.tenant_id == tenant_id,
@@ -344,6 +347,14 @@ def update_invoice_status(invoice_id: uuid.UUID, data: SoftwareInvoiceStatusUpda
         if linked_milestone:
             linked_milestone.invoice_id = None
             linked_milestone.status = "Ready"
+    if data.status == "Sent" and old_status != "Sent":
+        from app.services.software_notifications import notify_software_customer
+        notify_software_customer(
+            db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+            title=f"Invoice {invoice.invoice_number} Sent",
+            message=f"Invoice {invoice.invoice_number} for {invoice.currency} {invoice.total_amount} is due on {invoice.due_date}.",
+            event_type="software_invoice_sent", related_module="software_invoices", related_record_id=invoice.id,
+        )
     log_audit(db, tenant_id, user_id, "status_change", "software_invoice", invoice.id,
               f"Invoice status changed from {old_status} to {data.status}",
               before_data={"status": old_status}, after_data={"status": data.status})
@@ -430,7 +441,7 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
             ).scalar() or Decimal("0.00")
             if money(Decimal(str(deal_paid))) >= money(Decimal(str(deal.amount))):
                 deal.stage = "Won"
-                deal.updated_at = datetime.utcnow()
+                deal.updated_at = utcnow_naive()
 
     try:
         db.commit()
@@ -448,6 +459,14 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
     except Exception:
         db.rollback()
         raise
+    from app.services.software_notifications import notify_software_customer
+    notify_software_customer(
+        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        title=f"Payment Received for {invoice.invoice_number}",
+        message=f"We recorded a payment of {invoice.currency} {data.amount} for invoice {invoice.invoice_number}.",
+        event_type="software_payment_received", related_module="software_invoices", related_record_id=invoice.id,
+    )
+    db.commit()
     return invoice_payload(get_invoice(db, tenant_id, invoice.id))
 
 
@@ -470,7 +489,7 @@ def reverse_invoice_payment(invoice_id: uuid.UUID, payment_id: uuid.UUID, data: 
     credited = credited_total(invoice)
     old_status = invoice.status
     payment.status = "Reversed"
-    payment.reversed_at = datetime.utcnow()
+    payment.reversed_at = utcnow_naive()
     payment.reversed_by = user_id
     payment.reversal_reason = data.reason.strip()
     apply_settlement(db, tenant_id, invoice, received_before - money(Decimal(str(payment.amount))), credited)
@@ -480,6 +499,13 @@ def reverse_invoice_payment(invoice_id: uuid.UUID, payment_id: uuid.UUID, data: 
               after_data={"payment_id": str(payment.id), "reversed_amount": payment.amount,
                           "amount_paid": received_before - money(Decimal(str(payment.amount))),
                           "status": invoice.status})
+    from app.services.software_notifications import notify_software_customer
+    notify_software_customer(
+        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        title=f"Payment Reversed on {invoice.invoice_number}",
+        message=f"A payment of {invoice.currency} {payment.amount} on invoice {invoice.invoice_number} was reversed ({data.reason.strip()}).",
+        event_type="software_payment_reversed", related_module="software_invoices", related_record_id=invoice.id,
+    )
     try:
         db.commit()
     except Exception:
@@ -521,9 +547,65 @@ def create_invoice_credit_note(invoice_id: uuid.UUID, data: SoftwareCreditNoteCr
               before_data={"credited_amount": credited_before, "status": old_status},
               after_data={"credit_note_number": number, "amount": amount,
                           "credited_amount": credited_before + amount, "status": invoice.status})
+    from app.services.software_notifications import notify_software_customer
+    notify_software_customer(
+        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        title=f"Credit Note {number} Issued",
+        message=f"Credit note {number} for {invoice.currency} {amount} has been issued against invoice {invoice.invoice_number}.",
+        event_type="software_credit_note_issued", related_module="software_invoices", related_record_id=invoice.id,
+    )
     try:
         db.commit()
     except Exception:
         db.rollback()
         raise
     return invoice_payload(get_invoice(db, tenant_id, invoice.id))
+
+
+@router.get("/{invoice_id}/pdf")
+@limiter.limit("20/minute")
+def download_software_invoice_pdf(
+    request: Request,
+    invoice_id: uuid.UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("software_invoice.view")),
+    db: Session = Depends(get_db),
+):
+    from app.models.account import Account
+    from app.models.contact import Contact
+    from app.models.tenant import Tenant
+    tenant_id = uuid.UUID(str(current_user["tenant_id"]))
+    inv = (
+        db.query(SoftwareInvoice)
+        .options(
+            selectinload(SoftwareInvoice.items),
+            selectinload(SoftwareInvoice.payments),
+            selectinload(SoftwareInvoice.credit_notes),
+        )
+        .filter(SoftwareInvoice.id == invoice_id, SoftwareInvoice.tenant_id == tenant_id)
+        .first()
+    )
+    if not inv:
+        raise HTTPException(status_code=404, detail="Software invoice not found")
+    from app.models.software_contract import SoftwareContract
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    contract = db.query(SoftwareContract).filter(SoftwareContract.id == inv.software_contract_id).first() if inv.software_contract_id else None
+    acct_id = getattr(inv, "account_id", None) or (contract.account_id if contract else None)
+    cont_id = getattr(inv, "contact_id", None) or (contract.contact_id if contract else None)
+    acct = db.query(Account).filter(Account.id == acct_id).first() if acct_id else None
+    cont = db.query(Contact).filter(Contact.id == cont_id).first() if cont_id else None
+    pdf_bytes = generate_invoice_pdf(
+        tenant_name=tenant.name if tenant else "SCuilONE",
+        invoice=inv,
+        items=list(inv.items or []),
+        payments=list(inv.payments or []),
+        credit_notes=list(inv.credit_notes or []),
+        account_name=acct.name if acct else None,
+        contact_name=cont.full_name if cont else None,
+    )
+    fname = (inv.invoice_number or str(inv.id)).replace(" ", "_")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'},
+    )

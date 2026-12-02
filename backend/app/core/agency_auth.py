@@ -16,13 +16,14 @@ from app.core.dependencies import get_db, require_active_user
 from app.core.security import create_access_token, decode_access_token
 from app.models.agency import Agency, AgencyMember, AgencySession
 from app.models.tenant import Tenant
+from app.core.timeutils import utcnow_naive
 
 _bearer = HTTPBearer(auto_error=False)
 AGENCY_SESSION_EXPIRE_DAYS = 7
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def hash_token(raw_token: str) -> str:

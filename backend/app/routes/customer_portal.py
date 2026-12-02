@@ -119,6 +119,7 @@ from app.services.email_service import (
     send_customer_portal_invitation_email,
     send_customer_portal_password_reset_email,
 )
+from app.core.timeutils import utcnow_naive
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ def now_utc() -> datetime:
 
 
 def now_naive_utc() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def money(value: Decimal | float | int | None) -> Decimal:

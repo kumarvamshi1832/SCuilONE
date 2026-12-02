@@ -1,5 +1,4 @@
-"""Completion gate for hourly (Time & Material) software deals."""
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import func
@@ -11,6 +10,7 @@ from app.models.software_invoice import SoftwareInvoice, SoftwareInvoiceItem, So
 from app.models.software_project import SoftwareProject
 from app.models.software_time_entry import SoftwareTimeEntry
 from app.services.project_work import project_activity_ids
+from app.core.timeutils import utcnow_naive
 
 
 def maybe_mark_hourly_deal_won(db: Session, tenant_id, project_id) -> bool:
@@ -83,5 +83,5 @@ def maybe_mark_hourly_deal_won(db: Session, tenant_id, project_id) -> bool:
     # Fixed Price Deals continue to use their existing payment-sync behavior.
     deal.amount = total_paid
     deal.stage = "Won"
-    deal.updated_at = datetime.utcnow()
+    deal.updated_at = utcnow_naive()
     return True

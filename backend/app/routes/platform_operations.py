@@ -72,6 +72,7 @@ from app.schemas.platform import (
 )
 from app.schemas.user import UserProfileUpdate
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(prefix="/api/v1/platform", tags=["Platform Operations"])
 
@@ -147,7 +148,7 @@ def serialize_platform_ticket(
 ) -> dict:
     if tenant is None:
         tenant = db.query(Tenant).filter(Tenant.id == ticket.tenant_id).first()
-    now = datetime.utcnow()
+    now = utcnow_naive()
     is_overdue = bool(
         meta.sla_resolution_due_at
         and ticket.status not in {"Resolved", "Closed"}
@@ -352,7 +353,7 @@ def assign_platform_support_ticket(
     history = list(meta.history_json or [])
     history.append(
         {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow_naive().isoformat(),
             "action": "assigned",
             "assigned_to": str(assignee_user.id),
             "assigned_to_name": assignee_user.full_name,
@@ -406,7 +407,7 @@ def escalate_platform_support_ticket(
     meta.escalation_target = payload.escalation_target
     meta.escalation_reason = payload.escalation_reason
     meta.escalated_by = actor_id
-    meta.escalated_at = datetime.utcnow()
+    meta.escalated_at = utcnow_naive()
     meta.routing_queue = payload.escalation_target
     if payload.escalation_target in {"Technical", "Billing"}:
         meta.issue_type = payload.escalation_target
@@ -419,7 +420,7 @@ def escalate_platform_support_ticket(
     history = list(meta.history_json or [])
     history.append(
         {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow_naive().isoformat(),
             "action": "escalated",
             "escalation_target": payload.escalation_target,
             "escalation_reason": payload.escalation_reason,
@@ -470,7 +471,7 @@ def update_platform_ticket_status(
     if new_status == "Resolved" and not (resolution or ticket.resolution):
         raise HTTPException(status_code=400, detail="Provide a resolution summary before marking the ticket Resolved.")
 
-    now = datetime.utcnow()
+    now = utcnow_naive()
     if not meta.first_responded_at and new_status != "Open":
         meta.first_responded_at = now
 
@@ -770,7 +771,7 @@ def assign_tenant_subscription(
         raise HTTPException(status_code=409, detail=f"Subscription plan '{plan.name}' is inactive.")
 
     if payload.status in {"Active", "Trial"}:
-        now = datetime.utcnow()
+        now = utcnow_naive()
         prior_subs = (
             db.query(PlatformTenantSubscription)
             .filter(
@@ -960,14 +961,14 @@ def record_platform_payment(
         status=payload.status,
         failure_reason=payload.failure_reason,
         retry_count=1 if payload.status == "Failed" else 0,
-        next_retry_at=datetime.utcnow() + timedelta(days=2) if payload.status == "Failed" else None,
+        next_retry_at=utcnow_naive() + timedelta(days=2) if payload.status == "Failed" else None,
     )
     db.add(payment)
     if payload.status == "Succeeded":
         inv.paid_amount = Decimal(str(inv.paid_amount)) + payload.amount
         if inv.paid_amount >= inv.total_amount:
             inv.status = "Paid"
-            inv.paid_at = datetime.utcnow()
+            inv.paid_at = utcnow_naive()
         else:
             inv.status = "Issued"
     elif payload.status == "Failed":
@@ -1191,7 +1192,7 @@ def decide_refund_request(
             settled_for_payment = other_payment_refunds + Decimal(str(refund.amount))
             if settled_for_payment >= Decimal(str(payment_row.amount)):
                 payment_row.status = "Refunded"
-        refund.processed_at = datetime.utcnow()
+        refund.processed_at = utcnow_naive()
 
     refund.status = payload.status
     refund.approved_by = actor_id
@@ -1610,7 +1611,7 @@ def decide_or_reconcile_expense(
 
     exp.status = payload.status
     exp.approved_by = actor_id
-    exp.approved_at = datetime.utcnow()
+    exp.approved_at = utcnow_naive()
     if payload.reconciled is not None:
         exp.reconciled = payload.reconciled
     elif payload.status == "Reconciled":
@@ -1647,7 +1648,7 @@ def reconcile_billing_payment(
         raise HTTPException(status_code=409, detail=f"Only 'Succeeded' payments can be reconciled; current status is '{payment.status}'.")
     payment.reconciled = True
     payment.reconciled_by = UUID(str(platform_user["user_id"]))
-    payment.reconciled_at = datetime.utcnow()
+    payment.reconciled_at = utcnow_naive()
     db.commit()
     return {"payment_id": str(payment.id), "reconciled": True, "reconciled_at": payment.reconciled_at}
 
@@ -1810,7 +1811,7 @@ def update_technical_incident(
         _notify_platform_admins_of_incident(db, inc, event_kind="escalated")
 
     if payload.status == "Resolved" and prev_status != "Resolved":
-        inc.resolved_at = datetime.utcnow()
+        inc.resolved_at = utcnow_naive()
         if not inc.recovery_detected_at:
             inc.recovery_detected_at = now
         _notify_platform_admins_of_incident(db, inc, event_kind="resolved")

@@ -16,6 +16,7 @@ from app.models.account import Account
 from app.schemas.contact import ContactCreate, ContactUpdate, ContactResponse
 from app.services.workflow_engine import dispatch_workflows
 from app.services.audit_service import log_audit
+from app.services.dedup_service import find_duplicate_contact, build_duplicate_detail
 
 
 logger = logging.getLogger(__name__)
@@ -148,6 +149,13 @@ def create_contact(
         tenant_id,
         db
     )
+
+    dup = find_duplicate_contact(db, tenant_id, data.email, data.phone)
+    if dup is not None and not data.allow_duplicate:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=build_duplicate_detail("contact", dup),
+        )
 
     assigned_to = data.assigned_to
 

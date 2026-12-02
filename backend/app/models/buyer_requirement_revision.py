@@ -4,6 +4,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text,
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 class BuyerRequirementRevision(Base):
     __tablename__ = "buyer_requirement_revisions"
@@ -15,4 +16,4 @@ class BuyerRequirementRevision(Base):
     snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
     change_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)

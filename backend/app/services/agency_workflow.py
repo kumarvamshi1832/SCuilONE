@@ -43,10 +43,11 @@ from app.services.real_estate_lifecycle import (
     has_conflicting_property_commitment,
     sale_booking_net_verified,
 )
+from app.core.timeutils import utcnow_naive
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 def _notify_company_users(db: Session, company_tenant_id: UUID, title: str, message: str, module: str, record_id: UUID) -> None:

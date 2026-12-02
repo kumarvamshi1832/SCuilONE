@@ -76,6 +76,20 @@ def global_search(
         ("deals", "deal.view", Deal, Deal.name),
     ]
 
+    from app.models.software_requirement import SoftwareRequirement
+    from app.models.software_estimate import SoftwareEstimate
+    from app.models.software_contract import SoftwareContract
+    from app.models.software_project import SoftwareProject
+    from app.models.software_invoice import SoftwareInvoice
+
+    modules.extend([
+        ("software_requirements", "software_requirement.view", SoftwareRequirement, SoftwareRequirement.title),
+        ("software_estimates", "software_estimate.view", SoftwareEstimate, SoftwareEstimate.title),
+        ("software_contracts", "software_contract.view", SoftwareContract, SoftwareContract.title),
+        ("software_projects", "software_project.view", SoftwareProject, SoftwareProject.name),
+        ("software_invoices", "software_invoice.view", SoftwareInvoice, SoftwareInvoice.invoice_number),
+    ])
+
     for module_name, permission_name, model, name_column in modules:
         if not user_has_permission(db, user_id, permission_name):
             continue
@@ -108,7 +122,9 @@ def global_search(
                 "id": str(record.id),
                 "module": module_name,
                 "name": getattr(record, "full_name", None)
-                or getattr(record, "name", ""),
+                or getattr(record, "name", None)
+                or getattr(record, "title", None)
+                or getattr(record, "invoice_number", ""),
                 "email": getattr(record, "email", None),
                 "phone": getattr(record, "phone", None),
             })

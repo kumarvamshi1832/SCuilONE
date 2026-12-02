@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -44,6 +44,7 @@ from app.services.real_estate_lifecycle import (
     release_expired_holds_for_property,
     utcnow,
 )
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(
@@ -335,7 +336,7 @@ def close_linked_deals(
             deal.stage = outcome
             deal.pipeline_stage_id = None
 
-        deal.updated_at = datetime.utcnow()
+        deal.updated_at = utcnow_naive()
 
         log_audit(
             db=db,
@@ -507,13 +508,13 @@ def create_booking(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="The selected offer is not an accepted offer in this tenant.",
                 )
-            if accepted_offer.expires_at and accepted_offer.expires_at <= datetime.utcnow():
+            if accepted_offer.expires_at and accepted_offer.expires_at <= utcnow_naive():
                 raise HTTPException(status_code=409, detail="The accepted offer has expired. Obtain a renewed offer before booking.")
-            if accepted_offer.hold_expires_at and accepted_offer.hold_expires_at <= datetime.utcnow():
+            if accepted_offer.hold_expires_at and accepted_offer.hold_expires_at <= utcnow_naive():
                 raise HTTPException(status_code=409, detail="The accepted offer's property hold has expired. Obtain a renewed offer before booking.")
             if property_record.status == "Reserved" and (
                 not accepted_offer.hold_expires_at
-                or accepted_offer.hold_expires_at <= datetime.utcnow()
+                or accepted_offer.hold_expires_at <= utcnow_naive()
                 or accepted_offer.hold_expires_at != property_record.offer_hold_expires_at
             ):
                 raise HTTPException(status_code=409, detail="The property hold is not valid for this accepted offer.")
@@ -678,7 +679,7 @@ def create_booking(
             )
 
         property_record.status = "Reserved"
-        property_record.updated_at = datetime.utcnow()
+        property_record.updated_at = utcnow_naive()
 
         db.flush()
 
@@ -957,7 +958,7 @@ def update_booking(
                     if (
                         journey.status != "Approved"
                         or not journey.hold_expires_at
-                        or journey.hold_expires_at <= datetime.utcnow()
+                        or journey.hold_expires_at <= utcnow_naive()
                     ):
                         raise HTTPException(
                             status_code=409,
@@ -1049,7 +1050,7 @@ def update_booking(
                 nominees,
             )
 
-        booking.updated_at = datetime.utcnow()
+        booking.updated_at = utcnow_naive()
         db.flush()
 
         audit_booking(
@@ -1185,7 +1186,7 @@ def cancel_booking(
         booking.status = "Cancelled"
         booking.hold_expires_at = None
         booking.cancellation_reason = payload.cancellation_reason.strip()
-        booking.updated_at = datetime.utcnow()
+        booking.updated_at = utcnow_naive()
 
         journey = (
             db.query(CustomerBookingRequest)
@@ -1212,7 +1213,7 @@ def cancel_booking(
         # Release only when this property is still reserved.
         if property_record.status == "Reserved":
             property_record.status = "Available"
-            property_record.updated_at = datetime.utcnow()
+            property_record.updated_at = utcnow_naive()
 
         payment_plan = (
             db.query(PaymentPlan)
@@ -1233,7 +1234,7 @@ def cancel_booking(
             }
 
             payment_plan.status = "Cancelled"
-            payment_plan.updated_at = datetime.utcnow()
+            payment_plan.updated_at = utcnow_naive()
 
         # Preserve the first version's in-flight payment handling.
         pending_payments = (
@@ -1484,7 +1485,7 @@ def complete_booking(
 
             if lead:
                 lead.status = "Converted"
-                lead.updated_at = datetime.utcnow()
+                lead.updated_at = utcnow_naive()
 
         if booking.buyer_requirement_id:
             requirement = (
@@ -1499,10 +1500,10 @@ def complete_booking(
 
             if requirement:
                 requirement.status = "Closed"
-                requirement.updated_at = datetime.utcnow()
+                requirement.updated_at = utcnow_naive()
 
         property_record.status = "Sold"
-        property_record.updated_at = datetime.utcnow()
+        property_record.updated_at = utcnow_naive()
 
         db.flush()
 

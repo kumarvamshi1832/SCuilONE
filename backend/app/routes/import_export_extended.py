@@ -15,7 +15,9 @@ from app.models.pipeline import Pipeline, PipelineStage
 from app.services.workflow_engine import dispatch_workflows
 from app.services.notification_service import notify_assignment
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from app.core.rate_limiter import limiter
+from app.services.dedup_service import find_duplicate_contact
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -81,6 +83,7 @@ def get_db():
 def require_module_permission(permission_type: str):
     def permission_checker(
         module_name: str,
+        request: Request,
         current_user: dict = Depends(require_active_user),
         db: Session = Depends(get_db),
     ):
@@ -92,7 +95,7 @@ def require_module_permission(permission_type: str):
 
         permission_name = MODULES[module_name][permission_type]
         checker = require_permission(permission_name)
-        return checker(current_user=current_user, db=db)
+        return checker(request=request, current_user=current_user, db=db)
 
     return permission_checker
 
@@ -222,7 +225,9 @@ def export_records(db, tenant_id, module_name, template):
 
 
 @router.get("/{module_name}/template")
+@limiter.limit("30/minute")
 def download_template(
+    request: Request,
     module_name: str,
     template_id: UUID | None = Query(default=None),
     current_user: dict = Depends(require_active_user),
@@ -241,7 +246,9 @@ def download_template(
 
 
 @router.get("/{module_name}/export")
+@limiter.limit("10/minute")
 def export_module(
+    request: Request,
     module_name: str,
     template_id: UUID | None = Query(default=None),
     current_user: dict = Depends(require_active_user),
@@ -259,10 +266,14 @@ def export_module(
     return make_csv(f"{module_name}_export.csv", columns, records)
 
 @router.post("/{module_name}/import")
+@limiter.limit("10/minute")
 async def import_module(
+    request: Request,
+    response: Response,
     module_name: str,
     file: UploadFile = File(...),
     template_id: UUID | None = Query(default=None),
+    allow_duplicates: bool = Query(default=False),
     current_user: dict = Depends(require_active_user),
     db: Session = Depends(get_db),
     _permission=Depends(require_module_permission("create_permission")),
@@ -341,6 +352,7 @@ async def import_module(
         )
 
     imported = 0
+    skipped_duplicates = 0
     errors = []
 
     for row_number, raw_row in enumerate(rows, start=2):
@@ -396,6 +408,17 @@ async def import_module(
                 if module_name != "accounts" else None
 
             if module_name == "contacts":
+                c_email = row.get("email") or None
+                c_phone = row.get("phone") or None
+                if not allow_duplicates:
+                    dup = find_duplicate_contact(db, tenant_id, c_email, c_phone)
+                    if dup is not None:
+                        skipped_duplicates += 1
+                        errors.append({
+                            "row": row_number,
+                            "error": f"Duplicate contact exists (id={dup.id})",
+                        })
+                        continue
                 record = Contact(
                     tenant_id=tenant_id,
                     created_by=user_id,
@@ -578,6 +601,7 @@ async def import_module(
         "module": module_name,
         "total_rows": len(rows),
         "imported": imported,
+        "skipped_duplicates": skipped_duplicates,
         "failed": len(errors),
         "errors": errors,
     }

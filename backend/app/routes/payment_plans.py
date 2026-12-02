@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -16,6 +16,7 @@ from app.schemas.payment_plan import PaymentPlanCreate
 from app.services.audit_service import log_audit
 from app.services.payment_allocation import IN_FLIGHT_STATUSES, installment_position
 from app.services.customer_portal_notifications import notify_booking_customer
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(prefix="/api/v1/bookings/{booking_id}", tags=["Payment Plans and Collections"])
 CENT = Decimal("0.01")
@@ -333,7 +334,7 @@ def update_payment_plan(
 
         plan.total_amount = total
         plan.notes = payload.notes
-        plan.updated_at = datetime.utcnow()
+        plan.updated_at = utcnow_naive()
 
         db.flush()
 
@@ -442,7 +443,7 @@ def cancel_payment_plan(
         }
 
         plan.status = "Cancelled"
-        plan.updated_at = datetime.utcnow()
+        plan.updated_at = utcnow_naive()
 
         log_audit(
             db=db,

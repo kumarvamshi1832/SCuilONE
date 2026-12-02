@@ -24,10 +24,11 @@ def assign_lead_automatically(
 ) -> uuid.UUID | None:
     lock_key = tenant_id.int & ((1 << 63) - 1)
 
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(:lock_key)"),
-        {"lock_key": lock_key}
-    )
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_key)"),
+            {"lock_key": lock_key},
+        )
 
     sales_role = db.query(Role).filter(
         Role.name == "Sales User"

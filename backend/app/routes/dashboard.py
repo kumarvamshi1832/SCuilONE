@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func
@@ -11,6 +11,7 @@ from app.models.contact import Contact
 from app.models.account import Account
 from app.models.deal import Deal
 from app.models.activity import Activity
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
     prefix="/api/v1/dashboard",
@@ -49,7 +50,7 @@ def get_dashboard_summary(
     current_user: dict = Depends(require_active_user),
 ):
     tenant_id = current_user["tenant_id"]
-    now = datetime.utcnow()
+    now = utcnow_naive()
 
     leads = db.query(Lead).filter(
         Lead.tenant_id == tenant_id

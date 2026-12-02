@@ -100,6 +100,27 @@ def get_industry_config(
     defaults = deepcopy(pack.default_config or {}) if pack else {}
     overrides = deepcopy(tenant_config.overrides or {}) if tenant_config else {}
     effective = {**defaults, **overrides}
+    raw_settings = effective.get("settings") if isinstance(effective.get("settings"), dict) else {}
+    effective_settings = {
+        "auto_create_contract_on_estimate_accept": bool(
+            raw_settings.get(
+                "auto_create_contract_on_estimate_accept",
+                effective.get("auto_create_contract_on_estimate_accept", False),
+            )
+        ),
+        "auto_create_project_on_contract_sign": bool(
+            raw_settings.get(
+                "auto_create_project_on_contract_sign",
+                effective.get("auto_create_project_on_contract_sign", False),
+            )
+        ),
+        **{
+            k: v
+            for k, v in raw_settings.items()
+            if k not in ("auto_create_contract_on_estimate_accept", "auto_create_project_on_contract_sign")
+        },
+    }
+    effective["settings"] = effective_settings
     available_keys = {module["key"] for module in modules}
     enabled = effective.get("enabled_modules")
     if not isinstance(enabled, list):
@@ -118,6 +139,7 @@ def get_industry_config(
         "related_activity_modules": related_activity_modules,
         "industry_pack": {"key": pack.pack_key, "name": pack.name, "version": pack.version} if pack else None,
         "enabled_modules": sorted(enabled_set),
+        "settings": effective_settings,
         "configuration": effective,
         "configuration_overrides": overrides,
     }
@@ -198,6 +220,9 @@ def update_industry_config(
     for key, value in changes.items():
         if value is None:
             after.pop(key, None)
+        elif key == "settings" and isinstance(value, dict):
+            existing_settings = after.get("settings") if isinstance(after.get("settings"), dict) else {}
+            after["settings"] = {**existing_settings, **value}
         else:
             after[key] = value
     config.overrides = after

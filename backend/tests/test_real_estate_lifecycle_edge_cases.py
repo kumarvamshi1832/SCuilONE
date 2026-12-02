@@ -410,9 +410,18 @@ def test_alembic_single_head_and_migration_chain():
     cfg = Config("alembic.ini")
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
+
     assert len(heads) == 1
-    # e4b9c2f7a108 (booking holds / walk-in handovers / rental booking requests) must stay in the chain with its original parent;
-    # later merge revisions are allowed to sit on top of it, so it is no longer required to be the head itself.
+
+    # The single head is the merge point joining the Real Estate and Software CRM histories.
+    head_rev = script.get_revision(heads[0])
+    assert set(head_rev.down_revision) == {"417a774b3d97", "p9h5e2j6f872"}
+
+    chain = {r.revision for r in script.iterate_revisions(heads[0], "base")}
+    assert "417a774b3d97" in chain
+    assert "p9h5e2j6f872" in chain
+
+    # Preserve the existing Real Estate migration in the chain.
     rev = script.get_revision("e4b9c2f7a108")
     assert rev.down_revision == "a8c5d7e9f1b3"
-    assert "e4b9c2f7a108" in {r.revision for r in script.iterate_revisions(heads[0], "base")}
+    assert "e4b9c2f7a108" in chain

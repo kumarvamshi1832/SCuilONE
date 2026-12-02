@@ -1,6 +1,6 @@
-"""Staff APIs for rental and lease lifecycle management."""
+
 import calendar
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
@@ -55,6 +55,7 @@ from app.services.real_estate_lifecycle import (
 from app.services.audit_service import log_audit
 from app.services.customer_portal_notifications import notify_customer
 from app.services.rental_calculations import add_months, period_months, money, lock_in_end_date, calculate_deposit_settlement
+from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
     prefix="/api/v1/rentals",
@@ -144,7 +145,7 @@ def sync_schedule(db: Session, tenant_id: UUID, row: RentalPaymentSchedule) -> N
         else:
             fee = money(agreement.late_fee_amount)
         row.late_fee_amount = fee
-        row.late_fee_applied_at = datetime.utcnow()
+        row.late_fee_applied_at = utcnow_naive()
     total_due = money(row.amount) + money(row.late_fee_amount)
     if paid >= total_due:
         row.status = "Paid"
@@ -857,7 +858,7 @@ def record_walk_in_signature(agreement_id: UUID, payload: RentalAgreementWalkInS
         raise HTTPException(400, "A staff witness must confirm receipt of the executed document.")
     if not payload.signed_document_url.strip():
         raise HTTPException(400, "Upload or provide the executed agreement document URL.")
-    row.customer_signed_at = datetime.utcnow()
+    row.customer_signed_at = utcnow_naive()
     row.customer_signature_name = payload.signer_name.strip()
     row.customer_signature_method = "Wet Signature / Executed Document Uploaded"
     row.customer_signature_document_url = payload.signed_document_url.strip()
@@ -900,10 +901,10 @@ def activate_rental_agreement(agreement_id: UUID, payload: RentalAgreementActiva
         raise HTTPException(409, f"Verified security deposit is insufficient. Required {row.deposit_amount}; verified {verified_deposit}.")
     if payload.confirm_deposit_received and row.deposit_amount > verified_deposit:
         raise HTTPException(409, "Deposit confirmation cannot replace a verified deposit payment record.")
-    row.signed_at = payload.signed_at or datetime.utcnow()
+    row.signed_at = payload.signed_at or utcnow_naive()
     row.agreement_document_url = payload.agreement_document_url or row.agreement_document_url
     row.status = "Active"
-    row.activated_at = datetime.utcnow()
+    row.activated_at = utcnow_naive()
     row.approved_by = user_id
     now = utcnow()
     prop = db.query(Property).filter(Property.id == row.property_id, Property.tenant_id == tenant_id).with_for_update().first()
@@ -1089,11 +1090,11 @@ def decide_rental_payment(payment_id: UUID, payload: RentalPaymentDecision, db: 
     payment = db.query(RentalPayment).filter(RentalPayment.id == payment_id, RentalPayment.tenant_id == tenant_id).with_for_update().first()
     if not payment: raise HTTPException(404, "Rental payment not found.")
     if payment.status not in ("Pending", "Under Verification"): raise HTTPException(409, "This payment has already been processed.")
-    payment.status = payload.decision; payment.verified_by = user_id; payment.verified_at = datetime.utcnow(); payment.notes = payload.notes or payment.notes
+    payment.status = payload.decision; payment.verified_by = user_id; payment.verified_at = utcnow_naive(); payment.notes = payload.notes or payment.notes
     db.flush()
     if payload.decision == "Verified":
         if not payment.receipt_number:
-            payment.receipt_number = f"RNT-{datetime.utcnow():%Y%m%d}-{payment.id.hex[:8].upper()}"
+            payment.receipt_number = f"RNT-{utcnow_naive():%Y%m%d}-{payment.id.hex[:8].upper()}"
         if payment.payment_type == "Deposit":
             exists = db.query(RentalDepositTransaction.id).filter(RentalDepositTransaction.payment_id == payment.id, RentalDepositTransaction.status == "Posted").first()
             if not exists:
@@ -1191,7 +1192,7 @@ def decide_exit_request(exit_request_id: UUID, payload: RentalExitDecision, db: 
     row.early_exit_charge = payload.early_exit_charge if payload.decision == "Approved" else ZERO
     row.notice_period_waived = payload.notice_period_waived if payload.decision == "Approved" else False
     row.notice_shortfall_charge = payload.notice_shortfall_charge if payload.decision == "Approved" else ZERO
-    row.decision_notes = payload.decision_notes; row.decided_by = user_id; row.decided_at = datetime.utcnow()
+    row.decision_notes = payload.decision_notes; row.decided_by = user_id; row.decided_at = utcnow_naive()
     if payload.decision == "Rejected":
         row.active_request_key = "CLOSED"; agreement.status = "Active"
     log_audit(db, tenant_id, user_id, "UPDATE", "rental_exit_requests", row.id, f"Rental exit request {payload.decision.lower()}", after_data={"status": row.status, "inside_lock_in": inside_lock_in, "early_exit_approved": row.early_exit_approved, "early_exit_charge": str(row.early_exit_charge), "notice_period_waived": row.notice_period_waived, "notice_shortfall_charge": str(row.notice_shortfall_charge)})
@@ -1338,7 +1339,7 @@ def approve_rental_settlement(settlement_id: UUID, db: Session = Depends(get_db)
     if not row: raise HTTPException(404, "Rental settlement not found.")
     if row.status != "Under Review": raise HTTPException(409, "Only a settlement under review can be approved.")
     row.status = "Approved" if row.refund_amount > ZERO else ("Amount Due" if row.amount_due_from_tenant > ZERO else "Refunded")
-    row.approved_by = user_id; row.approved_at = datetime.utcnow()
+    row.approved_by = user_id; row.approved_at = utcnow_naive()
     log_audit(db, tenant_id, user_id, "UPDATE", "rental_settlements", row.id, "Approved rental settlement", after_data={"status": row.status, "refund_amount": str(row.refund_amount), "amount_due_from_tenant": str(row.amount_due_from_tenant)})
     db.commit(); db.refresh(row); return row
 
@@ -1357,7 +1358,7 @@ def record_rental_refund(settlement_id: UUID, payload: RentalRefundCreate, db: S
     db.add(RentalDepositTransaction(tenant_id=tenant_id, agreement_id=row.agreement_id, settlement_id=row.id, direction="Debit", transaction_type="Refund", amount=payload.amount, status="Posted", description=payload.notes or "Security deposit refund paid to tenant", reference=payload.reference, created_by=user_id))
     refunded += money(payload.amount)
     row.refund_reference = payload.reference
-    row.refunded_at = datetime.utcnow() if refunded >= money(row.refund_amount) else None
+    row.refunded_at = utcnow_naive() if refunded >= money(row.refund_amount) else None
     row.status = "Refunded" if refunded >= money(row.refund_amount) else "Partially Refunded"
     log_audit(db, tenant_id, user_id, "CREATE", "rental_deposit_transactions", row.id, "Recorded security deposit refund", after_data={"amount": str(payload.amount), "total_refunded": str(refunded), "status": row.status})
     db.commit(); db.refresh(row); return row
@@ -1505,7 +1506,7 @@ def decide_rental_renewal(revision_id: UUID, payload: RentalRenewalDecision, db:
     if not revision: raise HTTPException(404, "Rental renewal request not found.")
     if revision.status != "Pending": raise HTTPException(409, "This renewal request has already been decided.")
     agreement = get_agreement(db, tenant_id, revision.agreement_id, lock=True)
-    revision.status = payload.decision; revision.decided_by = user_id; revision.decided_at = datetime.utcnow()
+    revision.status = payload.decision; revision.decided_by = user_id; revision.decided_at = utcnow_naive()
     if payload.decision == "Approved":
         old_end = agreement.agreement_end
         agreement.agreement_end = revision.new_end_date; agreement.rent_amount = revision.new_rent_amount; agreement.status = "Active"

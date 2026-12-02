@@ -43,6 +43,7 @@ from app.services.agency_collaboration import (
 from app.services.agency_workflow import assert_agency_property_authorized
 from app.services.audit_service import log_audit
 from app.services.real_estate_lifecycle import has_conflicting_property_commitment
+from app.core.timeutils import utcnow_naive
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -53,7 +54,7 @@ def _money(val: Decimal | int | float | str) -> Decimal:
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return utcnow_naive()
 
 
 # ==============================================================================
@@ -794,7 +795,6 @@ def mark_agency_customer_commission_paid(
 
     entry.status = "Paid"
     entry.paid_at = _utc_now()
-    entry.payout_reference = payload.payout_reference.strip()
     entry.payout_reference = payload.payout_reference.strip()
     if payload.notes:
         entry.notes = (f"{entry.notes}\n{payload.notes.strip()}" if entry.notes else payload.notes.strip())

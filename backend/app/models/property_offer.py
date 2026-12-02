@@ -5,6 +5,7 @@ from sqlalchemy import Integer, DateTime, ForeignKey, Index, Numeric, String, Te
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
+from app.core.timeutils import utcnow_naive
 
 class PropertyOffer(Base):
     __tablename__ = "property_offers"
@@ -37,5 +38,5 @@ class PropertyOffer(Base):
     submitted_by_side: Mapped[str] = mapped_column(String(20), nullable=False, default="company", server_default="company")
     version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     customer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)

@@ -6,7 +6,17 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-WorkflowModule = Literal["leads", "contacts", "accounts", "deals"]
+WorkflowModule = Literal[
+    "leads",
+    "contacts",
+    "accounts",
+    "deals",
+    "software_requirements",
+    "software_estimates",
+    "software_contracts",
+    "software_projects",
+    "software_invoices",
+]
 TriggerEvent = Literal[
     "record_created",
     "record_updated",

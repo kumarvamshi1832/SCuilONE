@@ -67,6 +67,7 @@ from app.schemas.auth import (
     VerifyResetOTPRequest,
 )
 from app.services.email_service import send_otp_email
+from app.core.timeutils import utcnow_naive
 
 
 router = APIRouter(
@@ -218,7 +219,7 @@ def complete_mfa_login(db: Session, user: User):
         PlatformEmployee.user_id == user.id
     ).first()
     if platform_emp:
-        platform_emp.last_login_at = datetime.utcnow()
+        platform_emp.last_login_at = utcnow_naive()
         db.add(
             PlatformSecurityEvent(
                 event_type="login_success",
@@ -577,7 +578,7 @@ async def register(
     otp_record = OTPVerification(
         email=data.email,
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=10),
+        expires_at=utcnow_naive() + timedelta(minutes=10),
         attempts=0,
     )
 
@@ -629,7 +630,7 @@ async def resend_otp(
 
     otp = str(secrets.randbelow(900000) + 100000)
     otp_hash = hash_password(otp)
-    expires_at = datetime.utcnow() + timedelta(minutes=10)
+    expires_at = utcnow_naive() + timedelta(minutes=10)
 
     if otp_record:
         otp_record.otp_hash = otp_hash
@@ -678,7 +679,7 @@ def verify_otp(
             detail="OTP not found. Please request a new OTP.",
         )
 
-    if datetime.utcnow() > otp_record.expires_at:
+    if utcnow_naive() > otp_record.expires_at:
         db.delete(otp_record)
         db.commit()
         raise HTTPException(
@@ -1141,7 +1142,7 @@ async def forgot_password(
     reset_otp = PasswordResetOTP(
         email=data.email,
         otp_hash=otp_hash,
-        expires_at=datetime.utcnow() + timedelta(minutes=10),
+        expires_at=utcnow_naive() + timedelta(minutes=10),
         attempts=0,
     )
 
@@ -1182,7 +1183,7 @@ def verify_reset_otp(
             detail="OTP not found. Please request a new OTP.",
         )
 
-    if datetime.utcnow() > otp_record.expires_at:
+    if utcnow_naive() > otp_record.expires_at:
         raise HTTPException(
             status_code=400,
             detail="OTP has expired. Please request a new OTP.",

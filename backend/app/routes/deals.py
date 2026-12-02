@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from uuid import UUID, uuid4
 
@@ -26,6 +26,7 @@ from app.schemas.deal import DealCreate, DealUpdate, DealResponse
 from app.services.notification_service import notify_assignment
 from app.services.workflow_engine import dispatch_workflows
 from app.services.audit_service import log_audit
+from app.core.timeutils import utcnow_naive
 
 
 logger = logging.getLogger(__name__)
@@ -361,7 +362,7 @@ def create_deal(
         expected_close_date=data.expected_close_date,
         description=data.description,
         lost_reason=data.lost_reason,
-        closed_at=(datetime.utcnow() if _is_closed_deal_stage(pipeline_stage.name if pipeline_stage else data.stage) else None),
+        closed_at=(utcnow_naive() if _is_closed_deal_stage(pipeline_stage.name if pipeline_stage else data.stage) else None),
     )
 
     try:
@@ -621,7 +622,7 @@ def update_deal(
     if "stage" in update_data:
         if _is_closed_deal_stage(update_data["stage"]):
             if deal.closed_at is None:
-                update_data["closed_at"] = datetime.utcnow()
+                update_data["closed_at"] = utcnow_naive()
         else:
             if deal.closed_at is not None:
                 update_data["closed_at"] = None
