@@ -169,6 +169,8 @@ permissions = [
     ("trash.view", "View deleted records"),
     ("trash.restore", "Restore deleted records"),
     ("trash.purge", "Permanently delete records from the trash"),
+    ("sales_target.manage", "Manage sales targets and view team forecast"),
+    ("webhook.manage", "Manage outgoing and inbound webhooks"),
 ]
 
 

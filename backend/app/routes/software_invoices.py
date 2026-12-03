@@ -17,18 +17,23 @@ from app.models.software_contract import SoftwareContract
 from app.models.deal import Deal
 from app.models.software_contract_milestone import SoftwareContractMilestone
 from app.models.software_invoice import (
-    SoftwareCreditNote, SoftwareInvoice, SoftwareInvoiceItem, SoftwareInvoicePayment,
+    SoftwareCreditNote, SoftwareInvoice, SoftwareInvoiceItem, SoftwareInvoicePayment, SoftwareRetainerPeriodLedger,
 )
 from app.models.software_project import SoftwareProject
 from app.models.software_time_entry import SoftwareTimeEntry
 from app.models.activity import Activity
 from app.services.audit_service import log_audit
 from app.schemas.software_invoice import (
+    GenerateInvoiceFromTimeRequest,
     SoftwareCreditNoteCreate, SoftwareInvoiceCreate, SoftwareInvoicePaymentCreate,
     SoftwareInvoicePaymentReverse, SoftwareInvoiceResponse, SoftwareInvoiceStatusUpdate,
 )
 from app.services.document_numbers import next_unused_number
 from app.services.hourly_deal_completion import maybe_mark_hourly_deal_won
+from app.services.project_work import project_activity_ids
+from app.services.gst_service import compute_gst_split, split_credit_note_tax
+from app.models.software_tax_and_approvals import TenantTaxProfile
+from app.models.account import Account
 from app.core.timeutils import utcnow_naive
 
 router = APIRouter(
@@ -38,6 +43,7 @@ router = APIRouter(
 )
 CENT = Decimal("0.01")
 FOUR_PLACES = Decimal("0.0001")
+TWO_PLACES = Decimal("0.01")
 
 
 def get_db():
@@ -57,6 +63,50 @@ def get_context(current_user: dict):
         return uuid.UUID(str(current_user["tenant_id"])), uuid.UUID(str(current_user["user_id"]))
     except (KeyError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid authenticated user context")
+
+
+def _resolve_invoice_party_ids(db: Session, tenant_id: uuid.UUID, invoice: SoftwareInvoice) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    contract = (
+        db.query(SoftwareContract)
+        .filter(
+            SoftwareContract.id == invoice.software_contract_id,
+            SoftwareContract.tenant_id == tenant_id,
+        )
+        .first()
+        if invoice.software_contract_id
+        else None
+    )
+    account_id = getattr(invoice, "account_id", None) or (contract.account_id if contract else None)
+    contact_id = getattr(invoice, "contact_id", None) or (contract.contact_id if contract else None)
+    return account_id, contact_id
+
+
+def _resolve_gst_context(db: Session, tenant_id: uuid.UUID, contract: SoftwareContract | None) -> dict:
+    profile = db.query(TenantTaxProfile).filter(TenantTaxProfile.tenant_id == tenant_id).first()
+    acct = (
+        db.query(Account).filter(Account.id == contract.account_id, Account.tenant_id == tenant_id).first()
+        if (contract and contract.account_id)
+        else None
+    )
+    if not profile:
+        return {
+            "configured": False,
+            "supplier_gstin": getattr(contract, "supplier_gstin", None) if contract else None,
+            "customer_gstin": (getattr(acct, "gstin", None) if acct else None) or (getattr(contract, "customer_gstin", None) if contract else None),
+            "supplier_state_code": None,
+            "place_of_supply": (getattr(acct, "billing_state_code", None) if acct else None) or (getattr(contract, "place_of_supply", None) if contract else None),
+            "is_zero_rated": bool(getattr(acct, "is_export_sez_zero_rated", False)) if acct else False,
+            "default_sac_code": None,
+        }
+    return {
+        "configured": True,
+        "supplier_gstin": profile.gstin,
+        "customer_gstin": getattr(acct, "gstin", None) if acct else None,
+        "supplier_state_code": profile.state_code,
+        "place_of_supply": (getattr(acct, "billing_state_code", None) if acct else None) or profile.state_code,
+        "is_zero_rated": bool(getattr(acct, "is_export_sez_zero_rated", False)) if acct else False,
+        "default_sac_code": profile.default_sac_code,
+    }
 
 
 def invoice_query(db: Session, tenant_id: uuid.UUID):
@@ -147,7 +197,13 @@ def invoice_payload(invoice: SoftwareInvoice) -> dict:
         "id": invoice.id, "tenant_id": invoice.tenant_id, "project_id": invoice.project_id,
         "software_contract_id": invoice.software_contract_id, "created_by": invoice.created_by,
         "invoice_number": invoice.invoice_number, "currency": invoice.currency,
-        "issue_date": invoice.issue_date, "due_date": invoice.due_date, "status": invoice.status,
+        "issue_date": invoice.issue_date, "due_date": invoice.due_date,
+        "billing_period_start": invoice.billing_period_start, "billing_period_end": invoice.billing_period_end,
+        "amc_id": invoice.amc_id, "status": invoice.status,
+        "supplier_gstin": invoice.supplier_gstin, "customer_gstin": invoice.customer_gstin,
+        "place_of_supply": invoice.place_of_supply, "tax_regime": invoice.tax_regime,
+        "cgst_amount": invoice.cgst_amount, "sgst_amount": invoice.sgst_amount, "igst_amount": invoice.igst_amount,
+        "irn": invoice.irn, "ack_number": invoice.ack_number,
         "subtotal": invoice.subtotal, "tax_total": invoice.tax_total, "total_amount": invoice.total_amount,
         "amount_paid": paid, "credited_amount": credited, "balance_due": balance,
         "is_overdue": is_overdue, "days_overdue": (today - invoice.due_date).days if is_overdue else 0,
@@ -171,6 +227,11 @@ def create_invoice(data: SoftwareInvoiceCreate, current_user: dict = Depends(req
         raise HTTPException(status_code=404, detail="Project or contract not found for this tenant")
     if project.software_contract_id != contract.id:
         raise HTTPException(status_code=400, detail="The selected project is not linked to this contract")
+    if contract.billing_type == "Monthly Retainer":
+        raise HTTPException(
+            status_code=400,
+            detail="Monthly Retainer contracts must be invoiced via POST /api/v1/software-invoices/generate-from-time",
+        )
     if contract.billing_type not in {"Fixed Price", "Time & Material"}:
         raise HTTPException(status_code=400, detail="Contract has an unsupported billing type")
     if contract.billing_type == "Fixed Price" and any(item.time_entry_id for item in data.items):
@@ -197,6 +258,24 @@ def create_invoice(data: SoftwareInvoiceCreate, current_user: dict = Depends(req
         issue_date=effective_issue_date, due_date=data.due_date, status="Draft", notes=data.notes,
         subtotal=Decimal("0.00"), tax_total=Decimal("0.00"), total_amount=Decimal("0.00"),
     )
+    # Lock any referenced time entries in deterministic id order to prevent deadlocks.
+    requested_te_ids = sorted({item.time_entry_id for item in data.items if item.time_entry_id is not None})
+    locked_entries: dict[uuid.UUID, SoftwareTimeEntry] = {}
+    if requested_te_ids:
+        rows = (
+            db.query(SoftwareTimeEntry)
+            .filter(
+                SoftwareTimeEntry.tenant_id == tenant_id,
+                SoftwareTimeEntry.id.in_(requested_te_ids),
+            )
+            .order_by(SoftwareTimeEntry.id.asc())
+            .with_for_update()
+            .all()
+        )
+        locked_entries = {e.id: e for e in rows}
+
+    seen_te_ids: set[uuid.UUID] = set()
+    entries_to_mark_invoiced: list[SoftwareTimeEntry] = []
     subtotal_total = Decimal("0.00")
     tax_total = Decimal("0.00")
     for item_data in data.items:
@@ -206,18 +285,24 @@ def create_invoice(data: SoftwareInvoiceCreate, current_user: dict = Depends(req
         tax_percent = Decimal(item_data.tax_percent)
         time_entry_id = item_data.time_entry_id
         if time_entry_id:
-            entry = db.query(SoftwareTimeEntry).filter(
-                SoftwareTimeEntry.id == time_entry_id, SoftwareTimeEntry.tenant_id == tenant_id
-            ).with_for_update().first()
+            if time_entry_id in seen_te_ids:
+                raise HTTPException(status_code=409, detail="Duplicate time entry in invoice items")
+            seen_te_ids.add(time_entry_id)
+            entry = locked_entries.get(time_entry_id)
             if not entry:
                 raise HTTPException(status_code=404, detail="Time entry not found for this tenant")
             if not entry.is_billable:
                 raise HTTPException(status_code=400, detail="Only billable time entries can be invoiced")
+            if getattr(entry, "billing_status", "Unreviewed") == "Invoiced" or entry.invoice_id is not None:
+                raise HTTPException(status_code=409, detail="This time entry has already been invoiced")
             if getattr(entry, "billing_status", "Unreviewed") != "Approved":
                 raise HTTPException(status_code=400, detail="Time entry must be approved for billing first")
             if entry.duration_minutes is None or (entry.source == "timer" and entry.stopped_at is None):
                 raise HTTPException(status_code=400, detail="Running or uncalculated time entries cannot be invoiced")
-            if db.query(SoftwareInvoiceItem.id).filter(SoftwareInvoiceItem.time_entry_id == time_entry_id).first():
+            if db.query(SoftwareInvoiceItem.id).filter(
+                SoftwareInvoiceItem.time_entry_id == time_entry_id,
+                SoftwareInvoiceItem.is_voided.is_(False),
+            ).first():
                 raise HTTPException(status_code=409, detail="This time entry has already been invoiced")
             activity = db.query(Activity).filter(
                 Activity.id == entry.activity_id, Activity.tenant_id == tenant_id
@@ -228,25 +313,54 @@ def create_invoice(data: SoftwareInvoiceCreate, current_user: dict = Depends(req
             quantity = (Decimal(entry.duration_minutes) / Decimal(60)).quantize(FOUR_PLACES, rounding=ROUND_HALF_UP)
             # Contract rate is authoritative for Time & Material billing.
             unit_price = money(Decimal(str(contract.hourly_rate)))
+            entries_to_mark_invoiced.append(entry)
+        gst_ctx = _resolve_gst_context(db, tenant_id, contract)
         line_subtotal = money(quantity * unit_price)
-        line_tax = money(line_subtotal * tax_percent / Decimal(100))
-        line_total = money(line_subtotal + line_tax)
+        eff_tax_pct = Decimal("0.00") if gst_ctx["is_zero_rated"] else tax_percent
+        split = compute_gst_split(
+            line_subtotal,
+            eff_tax_pct,
+            supplier_state_code=gst_ctx["supplier_state_code"],
+            place_of_supply=gst_ctx["place_of_supply"],
+            is_zero_rated=gst_ctx["is_zero_rated"],
+        )
+        line_tax = split["tax_total"]
+        line_total = split["line_total"]
         invoice.items.append(SoftwareInvoiceItem(
             tenant_id=tenant_id, time_entry_id=time_entry_id, description=description,
-            quantity=quantity, unit_price=unit_price, tax_percent=tax_percent,
+            quantity=quantity, unit_price=unit_price, tax_percent=eff_tax_pct,
+            sac_code=getattr(item_data, "sac_code", None) or gst_ctx["default_sac_code"],
+            cgst_amount=split["cgst_amount"], sgst_amount=split["sgst_amount"], igst_amount=split["igst_amount"],
             line_subtotal=line_subtotal, line_tax=line_tax, line_total=line_total,
         ))
         subtotal_total += line_subtotal
         tax_total += line_tax
 
+    gst_ctx_hdr = _resolve_gst_context(db, tenant_id, contract)
     invoice.subtotal = money(subtotal_total)
     invoice.tax_total = money(tax_total)
     invoice.total_amount = money(subtotal_total + tax_total)
+    if gst_ctx_hdr["configured"] or gst_ctx_hdr["is_zero_rated"]:
+        invoice.supplier_gstin = gst_ctx_hdr["supplier_gstin"]
+        invoice.customer_gstin = gst_ctx_hdr["customer_gstin"]
+        invoice.place_of_supply = gst_ctx_hdr["place_of_supply"]
+        invoice.cgst_amount = money(sum((Decimal(str(it.cgst_amount or 0)) for it in invoice.items), Decimal("0.00")))
+        invoice.sgst_amount = money(sum((Decimal(str(it.sgst_amount or 0)) for it in invoice.items), Decimal("0.00")))
+        invoice.igst_amount = money(sum((Decimal(str(it.igst_amount or 0)) for it in invoice.items), Decimal("0.00")))
+        if gst_ctx_hdr["is_zero_rated"]:
+            invoice.tax_regime = "ZERO_RATED"
+        elif gst_ctx_hdr["supplier_state_code"] and gst_ctx_hdr["place_of_supply"]:
+            invoice.tax_regime = "CGST_SGST" if gst_ctx_hdr["supplier_state_code"] == gst_ctx_hdr["place_of_supply"] else "IGST"
+        else:
+            invoice.tax_regime = "NONE"
     if invoice.total_amount <= 0:
         raise HTTPException(status_code=400, detail="Invoice total must be greater than zero")
     db.add(invoice)
     try:
         db.flush()
+        for entry in entries_to_mark_invoiced:
+            entry.billing_status = "Invoiced"
+            entry.invoice_id = invoice.id
         log_audit(db, tenant_id, user_id, "create", "software_invoice", invoice.id,
                   "Created draft software invoice", after_data={
                       "invoice_number": invoice.invoice_number, "project_id": project.id,
@@ -261,6 +375,386 @@ def create_invoice(data: SoftwareInvoiceCreate, current_user: dict = Depends(req
         db.rollback()
         raise
     return invoice_payload(get_invoice(db, tenant_id, invoice.id))
+
+
+@router.post(
+    "/generate-from-time",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("software_invoice.create"))],
+)
+@limiter.limit("20/minute")
+def generate_invoice_from_time(
+    request: Request,
+    response: Response,
+    data: GenerateInvoiceFromTimeRequest,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """Generate (or preview via dry_run=true) a T&M or Monthly Retainer invoice from approved billable time in a period."""
+    tenant_id, user_id = get_context(current_user)
+
+    project: SoftwareProject | None = None
+    contract: SoftwareContract | None = None
+
+    if data.project_id is not None:
+        project = db.query(SoftwareProject).filter(
+            SoftwareProject.id == data.project_id,
+            SoftwareProject.tenant_id == tenant_id,
+        ).first()
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found for this tenant")
+        contract_id = data.contract_id or project.software_contract_id
+        if data.contract_id is not None and project.software_contract_id != data.contract_id:
+            raise HTTPException(status_code=400, detail="The selected project is not linked to this contract")
+        c_query = db.query(SoftwareContract).filter(
+            SoftwareContract.id == contract_id,
+            SoftwareContract.tenant_id == tenant_id,
+        )
+        if not data.dry_run:
+            c_query = c_query.with_for_update()
+        contract = c_query.first()
+    else:
+        c_query = db.query(SoftwareContract).filter(
+            SoftwareContract.id == data.contract_id,
+            SoftwareContract.tenant_id == tenant_id,
+        )
+        if not data.dry_run:
+            c_query = c_query.with_for_update()
+        contract = c_query.first()
+        if contract:
+            project = db.query(SoftwareProject).filter(
+                SoftwareProject.software_contract_id == contract.id,
+                SoftwareProject.tenant_id == tenant_id,
+            ).order_by(SoftwareProject.created_at.asc()).first()
+
+    if not contract or not project:
+        raise HTTPException(status_code=404, detail="Linked project and contract not found for this tenant")
+
+    if contract.billing_type == "Fixed Price":
+        raise HTTPException(
+            status_code=400,
+            detail="Fixed Price contracts cannot be invoiced from time entries; invoice through payment milestones",
+        )
+    if contract.billing_type not in {"Time & Material", "Monthly Retainer"}:
+        raise HTTPException(status_code=400, detail="Contract has an unsupported billing type")
+
+    effective_issue_date = data.issue_date or date.today()
+    if data.due_date and data.due_date < effective_issue_date:
+        raise HTTPException(status_code=400, detail="due_date cannot be before issue_date")
+
+    # Gather all Approved, billable, uninvoiced time entries for this project within [period_start, period_end]
+    # Ordered by SoftwareTimeEntry.id ASC and locked with FOR UPDATE when committing to avoid deadlocks.
+    task_ids = project_activity_ids(db, tenant_id, project.id)
+    active_item_te_ids = db.query(SoftwareInvoiceItem.time_entry_id).filter(
+        SoftwareInvoiceItem.tenant_id == tenant_id,
+        SoftwareInvoiceItem.time_entry_id.is_not(None),
+        SoftwareInvoiceItem.is_voided.is_(False),
+    )
+    te_query = (
+        db.query(SoftwareTimeEntry)
+        .filter(
+            SoftwareTimeEntry.tenant_id == tenant_id,
+            SoftwareTimeEntry.activity_id.in_(db.query(task_ids.c.activity_id)),
+            SoftwareTimeEntry.is_billable.is_(True),
+            SoftwareTimeEntry.billing_status == "Approved",
+            SoftwareTimeEntry.invoice_id.is_(None),
+            SoftwareTimeEntry.duration_minutes.is_not(None),
+            SoftwareTimeEntry.duration_minutes > 0,
+            SoftwareTimeEntry.work_date >= data.period_start,
+            SoftwareTimeEntry.work_date <= data.period_end,
+            ~((SoftwareTimeEntry.source == "timer") & (SoftwareTimeEntry.stopped_at.is_(None))),
+            ~SoftwareTimeEntry.id.in_(active_item_te_ids),
+        )
+        .order_by(SoftwareTimeEntry.id.asc())
+    )
+    if not data.dry_run:
+        te_query = te_query.with_for_update()
+    entries = te_query.all()
+
+    tax_percent = Decimal(str(data.tax_percent))
+    planned_lines: list[dict] = []
+    ledger_summary: dict | None = None
+
+    if contract.billing_type == "Time & Material":
+        if contract.hourly_rate is None:
+            raise HTTPException(status_code=400, detail="Time & Material contract is missing its hourly rate")
+        if not entries:
+            raise HTTPException(status_code=400, detail="No approved, uninvoiced billable time entries found in this period")
+        act_ids = list({e.activity_id for e in entries})
+        act_titles = {
+            a.id: a.title
+            for a in db.query(Activity).filter(Activity.tenant_id == tenant_id, Activity.id.in_(act_ids)).all()
+        }
+        unit_price = money(Decimal(str(contract.hourly_rate)))
+        for entry in entries:
+            qty = (Decimal(entry.duration_minutes) / Decimal(60)).quantize(FOUR_PLACES, rounding=ROUND_HALF_UP)
+            line_sub = money(qty * unit_price)
+            line_tax = money(line_sub * tax_percent / Decimal(100))
+            line_tot = money(line_sub + line_tax)
+            planned_lines.append({
+                "time_entry_id": entry.id,
+                "description": f"{act_titles.get(entry.activity_id, 'Task')} ({entry.work_date.isoformat()})",
+                "quantity": qty,
+                "unit_price": unit_price,
+                "tax_percent": tax_percent,
+                "line_subtotal": line_sub,
+                "line_tax": line_tax,
+                "line_total": line_tot,
+            })
+    else:
+        # Monthly Retainer
+        if contract.retainer_amount is None or Decimal(str(contract.retainer_amount)) <= 0:
+            raise HTTPException(status_code=400, detail="Monthly Retainer contract is missing a positive retainer_amount")
+        if not contract.billing_cycle:
+            raise HTTPException(status_code=400, detail="Monthly Retainer contract is missing billing_cycle")
+
+        overlapping = (
+            db.query(SoftwareRetainerPeriodLedger)
+            .filter(
+                SoftwareRetainerPeriodLedger.tenant_id == tenant_id,
+                SoftwareRetainerPeriodLedger.contract_id == contract.id,
+                SoftwareRetainerPeriodLedger.period_start <= data.period_end,
+                SoftwareRetainerPeriodLedger.period_end >= data.period_start,
+            )
+            .first()
+        )
+        if overlapping:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"A retainer invoice already exists for an overlapping period "
+                    f"({overlapping.period_start.isoformat()} to {overlapping.period_end.isoformat()})"
+                ),
+            )
+
+        total_minutes = sum(int(e.duration_minutes or 0) for e in entries)
+        used_hours = (Decimal(total_minutes) / Decimal(60)).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        included_hours = Decimal(str(contract.included_hours or 0)).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        policy = contract.unused_hours_policy or "Expire"
+
+        carried_in_hours = Decimal("0.00")
+        if policy == "Carry Forward":
+            prev_ledger = (
+                db.query(SoftwareRetainerPeriodLedger)
+                .filter(
+                    SoftwareRetainerPeriodLedger.tenant_id == tenant_id,
+                    SoftwareRetainerPeriodLedger.contract_id == contract.id,
+                    SoftwareRetainerPeriodLedger.period_end < data.period_start,
+                )
+                .order_by(SoftwareRetainerPeriodLedger.period_end.desc())
+                .first()
+            )
+            if prev_ledger:
+                carried_in_hours = Decimal(str(prev_ledger.carried_out_hours or 0)).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+
+        available_hours = (included_hours + carried_in_hours).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
+        overage_hours = max(Decimal("0.00"), (used_hours - available_hours).quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+        carried_out_hours = (
+            max(Decimal("0.00"), (available_hours - used_hours).quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+            if policy == "Carry Forward"
+            else Decimal("0.00")
+        )
+
+        # Line 1: fixed-fee retainer
+        ret_price = money(Decimal(str(contract.retainer_amount)))
+        ret_tax = money(ret_price * tax_percent / Decimal(100))
+        planned_lines.append({
+            "time_entry_id": None,
+            "description": f"{contract.billing_cycle} Retainer ({data.period_start.isoformat()} to {data.period_end.isoformat()})",
+            "quantity": Decimal("1.0000"),
+            "unit_price": ret_price,
+            "tax_percent": tax_percent,
+            "line_subtotal": ret_price,
+            "line_tax": ret_tax,
+            "line_total": money(ret_price + ret_tax),
+        })
+
+        # Line 2: optional overage line
+        if overage_hours > Decimal("0.00") and contract.overage_hourly_rate is not None:
+            over_rate = money(Decimal(str(contract.overage_hourly_rate)))
+            over_qty = overage_hours.quantize(FOUR_PLACES, rounding=ROUND_HALF_UP)
+            over_sub = money(over_qty * over_rate)
+            over_tax = money(over_sub * tax_percent / Decimal(100))
+            planned_lines.append({
+                "time_entry_id": None,
+                "description": (
+                    f"Retainer Overage ({overage_hours} hrs beyond {available_hours} available hrs, "
+                    f"{data.period_start.isoformat()} to {data.period_end.isoformat()})"
+                ),
+                "quantity": over_qty,
+                "unit_price": over_rate,
+                "tax_percent": tax_percent,
+                "line_subtotal": over_sub,
+                "line_tax": over_tax,
+                "line_total": money(over_sub + over_tax),
+            })
+
+        ledger_summary = {
+            "period_start": data.period_start.isoformat(),
+            "period_end": data.period_end.isoformat(),
+            "unused_hours_policy": policy,
+            "included_hours": str(included_hours),
+            "carried_in_hours": str(carried_in_hours),
+            "available_hours": str(available_hours),
+            "used_hours": str(used_hours),
+            "overage_hours": str(overage_hours),
+            "carried_out_hours": str(carried_out_hours),
+        }
+
+    subtotal_total = money(sum((ln["line_subtotal"] for ln in planned_lines), Decimal("0.00")))
+    tax_total = money(sum((ln["line_tax"] for ln in planned_lines), Decimal("0.00")))
+    grand_total = money(subtotal_total + tax_total)
+
+    if data.dry_run:
+        response.status_code = status.HTTP_200_OK
+        return {
+            "dry_run": True,
+            "project_id": str(project.id),
+            "software_contract_id": str(contract.id),
+            "billing_type": contract.billing_type,
+            "currency": contract.currency,
+            "period_start": data.period_start.isoformat(),
+            "period_end": data.period_end.isoformat(),
+            "subtotal": str(subtotal_total),
+            "tax_total": str(tax_total),
+            "total_amount": str(grand_total),
+            "time_entry_count": len(entries),
+            "time_entry_ids": [str(e.id) for e in entries],
+            "items": [
+                {
+                    "time_entry_id": str(ln["time_entry_id"]) if ln["time_entry_id"] else None,
+                    "description": ln["description"],
+                    "quantity": str(ln["quantity"]),
+                    "unit_price": str(ln["unit_price"]),
+                    "tax_percent": str(ln["tax_percent"]),
+                    "line_subtotal": str(ln["line_subtotal"]),
+                    "line_tax": str(ln["line_tax"]),
+                    "line_total": str(ln["line_total"]),
+                }
+                for ln in planned_lines
+            ],
+            "retainer_ledger": ledger_summary,
+        }
+
+    invoice_number = allocate_invoice_number(db, tenant_id, effective_issue_date.year)
+    gst_ctx = _resolve_gst_context(db, tenant_id, contract)
+    gen_items = []
+    gen_sub = Decimal("0.00")
+    gen_tax = Decimal("0.00")
+    gen_cgst = Decimal("0.00")
+    gen_sgst = Decimal("0.00")
+    gen_igst = Decimal("0.00")
+    gen_regime = None
+    for ln in planned_lines:
+        eff_pct = Decimal("0.00") if gst_ctx["is_zero_rated"] else ln["tax_percent"]
+        sp = compute_gst_split(
+            ln["line_subtotal"],
+            eff_pct,
+            supplier_state_code=gst_ctx["supplier_state_code"],
+            place_of_supply=gst_ctx["place_of_supply"],
+            is_zero_rated=gst_ctx["is_zero_rated"],
+        )
+        gen_regime = sp["tax_regime"]
+        gen_sub += ln["line_subtotal"]
+        gen_tax += sp["tax_total"]
+        gen_cgst += sp["cgst_amount"]
+        gen_sgst += sp["sgst_amount"]
+        gen_igst += sp["igst_amount"]
+        gen_items.append(
+            SoftwareInvoiceItem(
+                tenant_id=tenant_id,
+                time_entry_id=ln["time_entry_id"],
+                description=ln["description"],
+                quantity=ln["quantity"],
+                unit_price=ln["unit_price"],
+                tax_percent=eff_pct,
+                sac_code=gst_ctx["default_sac_code"],
+                cgst_amount=sp["cgst_amount"],
+                sgst_amount=sp["sgst_amount"],
+                igst_amount=sp["igst_amount"],
+                line_subtotal=ln["line_subtotal"],
+                line_tax=sp["tax_total"],
+                line_total=sp["line_total"],
+            )
+        )
+    subtotal_total = money(gen_sub)
+    tax_total = money(gen_tax)
+    grand_total = money(subtotal_total + tax_total)
+
+    invoice = SoftwareInvoice(
+        tenant_id=tenant_id,
+        project_id=project.id,
+        software_contract_id=contract.id,
+        created_by=user_id,
+        invoice_number=invoice_number,
+        currency=contract.currency,
+        issue_date=effective_issue_date,
+        due_date=data.due_date,
+        billing_period_start=data.period_start,
+        billing_period_end=data.period_end,
+        status="Draft",
+        notes=data.notes or f"Generated from time ({data.period_start.isoformat()} to {data.period_end.isoformat()})",
+        subtotal=subtotal_total,
+        tax_total=tax_total,
+        total_amount=grand_total,
+        supplier_gstin=gst_ctx["supplier_gstin"] if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        customer_gstin=gst_ctx["customer_gstin"] if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        place_of_supply=gst_ctx["place_of_supply"] if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        tax_regime=gen_regime if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        cgst_amount=money(gen_cgst) if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        sgst_amount=money(gen_sgst) if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+        igst_amount=money(gen_igst) if (gst_ctx["configured"] or gst_ctx["is_zero_rated"]) else None,
+    )
+    for it in gen_items:
+        invoice.items.append(it)
+    db.add(invoice)
+    try:
+        db.flush()
+        for entry in entries:
+            entry.billing_status = "Invoiced"
+            entry.invoice_id = invoice.id
+        if ledger_summary is not None:
+            db.add(
+                SoftwareRetainerPeriodLedger(
+                    tenant_id=tenant_id,
+                    contract_id=contract.id,
+                    invoice_id=invoice.id,
+                    period_start=data.period_start,
+                    period_end=data.period_end,
+                    included_hours=Decimal(ledger_summary["included_hours"]),
+                    carried_in_hours=Decimal(ledger_summary["carried_in_hours"]),
+                    used_hours=Decimal(ledger_summary["used_hours"]),
+                    overage_hours=Decimal(ledger_summary["overage_hours"]),
+                    carried_out_hours=Decimal(ledger_summary["carried_out_hours"]),
+                )
+            )
+            db.flush()
+        log_audit(
+            db, tenant_id, user_id, "generate_from_time", "software_invoice", invoice.id,
+            f"Generated {contract.billing_type} invoice {invoice.invoice_number} for {data.period_start} to {data.period_end}",
+            after_data={
+                "invoice_number": invoice.invoice_number,
+                "billing_type": contract.billing_type,
+                "time_entry_count": len(entries),
+                "total_amount": str(grand_total),
+                "retainer_ledger": ledger_summary,
+            },
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="One or more time entries or this retainer period have already been invoiced",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
+
+    result = invoice_payload(get_invoice(db, tenant_id, invoice.id))
+    result["retainer_ledger"] = ledger_summary
+    result["time_entry_ids"] = [str(e.id) for e in entries]
+    return result
 
 
 @router.get("/", response_model=list[SoftwareInvoiceResponse], dependencies=[Depends(require_permission("software_invoice.view"))])
@@ -319,12 +813,12 @@ def read_invoice(invoice_id: uuid.UUID, current_user: dict = Depends(require_act
 
 
 @router.patch("/{invoice_id}/status", response_model=SoftwareInvoiceResponse)
-def update_invoice_status(invoice_id: uuid.UUID, data: SoftwareInvoiceStatusUpdate,
+def update_invoice_status(request: Request, invoice_id: uuid.UUID, data: SoftwareInvoiceStatusUpdate,
                           current_user: dict = Depends(require_active_user), db: Session = Depends(get_db)):
     # Sending and voiding are separate permissions, so check the one that applies.
     require_permission(
         "software_invoice.cancel" if data.status == "Void" else "software_invoice.send"
-    )(current_user=current_user, db=db)
+    )(request=request, current_user=current_user, db=db)
     tenant_id, user_id = get_context(current_user)
     invoice = get_invoice(db, tenant_id, invoice_id, lock=True)
     old_status = invoice.status
@@ -347,14 +841,43 @@ def update_invoice_status(invoice_id: uuid.UUID, data: SoftwareInvoiceStatusUpda
         if linked_milestone:
             linked_milestone.invoice_id = None
             linked_milestone.status = "Ready"
+        # Release active invoice items, linked time entries, and any retainer period ledger row
+        item_te_ids = set()
+        for item in invoice.items:
+            item.is_voided = True
+            if item.time_entry_id is not None:
+                item_te_ids.add(item.time_entry_id)
+        te_filter = (
+            (SoftwareTimeEntry.invoice_id == invoice.id)
+            | (SoftwareTimeEntry.id.in_(list(item_te_ids)))
+            if item_te_ids
+            else (SoftwareTimeEntry.invoice_id == invoice.id)
+        )
+        linked_entries = (
+            db.query(SoftwareTimeEntry)
+            .filter(SoftwareTimeEntry.tenant_id == tenant_id, te_filter)
+            .order_by(SoftwareTimeEntry.id.asc())
+            .with_for_update()
+            .all()
+        )
+        for entry in linked_entries:
+            entry.billing_status = "Approved"
+            entry.invoice_id = None
+        db.query(SoftwareRetainerPeriodLedger).filter(
+            SoftwareRetainerPeriodLedger.tenant_id == tenant_id,
+            SoftwareRetainerPeriodLedger.invoice_id == invoice.id,
+        ).delete(synchronize_session=False)
     if data.status == "Sent" and old_status != "Sent":
         from app.services.software_notifications import notify_software_customer
+        acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
         notify_software_customer(
-            db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+            db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
             title=f"Invoice {invoice.invoice_number} Sent",
             message=f"Invoice {invoice.invoice_number} for {invoice.currency} {invoice.total_amount} is due on {invoice.due_date}.",
             event_type="software_invoice_sent", related_module="software_invoices", related_record_id=invoice.id,
         )
+        from app.services.webhook_service import enqueue_webhook_event
+        enqueue_webhook_event(db, tenant_id, "invoice.sent", {"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number, "total_amount": str(invoice.total_amount), "currency": invoice.currency})
     log_audit(db, tenant_id, user_id, "status_change", "software_invoice", invoice.id,
               f"Invoice status changed from {old_status} to {data.status}",
               before_data={"status": old_status}, after_data={"status": data.status})
@@ -422,7 +945,7 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
     ).first()
     if contract and contract.billing_type == "Time & Material":
         maybe_mark_hourly_deal_won(db, tenant_id, invoice.project_id)
-    elif invoice.status == "Paid" and contract and contract.deal_id:
+    elif contract and contract.billing_type == "Fixed Price" and invoice.status == "Paid" and contract.deal_id:
         deal = db.query(Deal).filter(
             Deal.id == contract.deal_id, Deal.tenant_id == tenant_id
         ).with_for_update().first()
@@ -460,12 +983,16 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
         db.rollback()
         raise
     from app.services.software_notifications import notify_software_customer
+    acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
     notify_software_customer(
-        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
         title=f"Payment Received for {invoice.invoice_number}",
         message=f"We recorded a payment of {invoice.currency} {data.amount} for invoice {invoice.invoice_number}.",
         event_type="software_payment_received", related_module="software_invoices", related_record_id=invoice.id,
     )
+    if invoice.status == "Paid":
+        from app.services.webhook_service import enqueue_webhook_event
+        enqueue_webhook_event(db, tenant_id, "invoice.paid", {"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number, "total_amount": str(invoice.total_amount), "currency": invoice.currency})
     db.commit()
     return invoice_payload(get_invoice(db, tenant_id, invoice.id))
 
@@ -500,8 +1027,9 @@ def reverse_invoice_payment(invoice_id: uuid.UUID, payment_id: uuid.UUID, data: 
                           "amount_paid": received_before - money(Decimal(str(payment.amount))),
                           "status": invoice.status})
     from app.services.software_notifications import notify_software_customer
+    acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
     notify_software_customer(
-        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
         title=f"Payment Reversed on {invoice.invoice_number}",
         message=f"A payment of {invoice.currency} {payment.amount} on invoice {invoice.invoice_number} was reversed ({data.reason.strip()}).",
         event_type="software_payment_reversed", related_module="software_invoices", related_record_id=invoice.id,
@@ -535,9 +1063,19 @@ def create_invoice_credit_note(invoice_id: uuid.UUID, data: SoftwareCreditNoteCr
             SoftwareCreditNote.tenant_id == tenant_id, SoftwareCreditNote.credit_note_number == candidate
         ).first() is not None,
     )
+    cn_split = split_credit_note_tax(
+        amount,
+        invoice.tax_regime,
+        Decimal(str(invoice.subtotal or 0)),
+        Decimal(str(invoice.tax_total or 0)),
+    )
     note = SoftwareCreditNote(
         tenant_id=tenant_id, invoice_id=invoice.id, created_by=user_id, credit_note_number=number,
         issue_date=date.today(), amount=amount, reason=data.reason.strip(),
+        tax_regime=cn_split["tax_regime"],
+        cgst_amount=cn_split["cgst_amount"],
+        sgst_amount=cn_split["sgst_amount"],
+        igst_amount=cn_split["igst_amount"],
     )
     db.add(note)
     old_status = invoice.status
@@ -548,8 +1086,9 @@ def create_invoice_credit_note(invoice_id: uuid.UUID, data: SoftwareCreditNoteCr
               after_data={"credit_note_number": number, "amount": amount,
                           "credited_amount": credited_before + amount, "status": invoice.status})
     from app.services.software_notifications import notify_software_customer
+    acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
     notify_software_customer(
-        db, tenant_id=tenant_id, account_id=invoice.account_id, contact_id=invoice.contact_id,
+        db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
         title=f"Credit Note {number} Issued",
         message=f"Credit note {number} for {invoice.currency} {amount} has been issued against invoice {invoice.invoice_number}.",
         event_type="software_credit_note_issued", related_module="software_invoices", related_record_id=invoice.id,

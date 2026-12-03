@@ -418,7 +418,7 @@ def compute_project_financial_summary(
         for b_status, is_bill, mins in rows:
             m = int(mins or 0)
             total_mins += m
-            if b_status in ("Approved", "Billed"):
+            if b_status in ("Approved", "Billed", "Invoiced"):
                 if is_bill:
                     approved_billable_mins += m
                 else:
@@ -443,6 +443,16 @@ def compute_project_financial_summary(
     customer_billable_value = None
     if contract and contract.billing_type in ("Time & Material", "Hourly") and contract.hourly_rate is not None:
         customer_billable_value = _money(approved_billable_hours * _money(contract.hourly_rate))
+    elif contract and contract.billing_type == "Monthly Retainer" and getattr(contract, "retainer_amount", None) is not None:
+        base_ret = _money(contract.retainer_amount)
+        inc_hrs = _money(contract.included_hours) if getattr(contract, "included_hours", None) is not None else Decimal("0.00")
+        over_hrs = max(Decimal("0.00"), approved_billable_hours - inc_hrs)
+        over_val = (
+            _money(over_hrs * _money(contract.overage_hourly_rate))
+            if over_hrs > 0 and getattr(contract, "overage_hourly_rate", None) is not None
+            else Decimal("0.00")
+        )
+        customer_billable_value = _money(base_ret + over_val)
 
     total_revenue_scope = _money(base_contract_value + approved_cr_value)
 
@@ -489,6 +499,12 @@ def build_contract_snapshot(contract: SoftwareContract) -> dict:
         "title": contract.title,
         "currency": contract.currency,
         "billing_type": contract.billing_type,
+        "hourly_rate": str(contract.hourly_rate) if contract.hourly_rate is not None else None,
+        "retainer_amount": str(contract.retainer_amount) if getattr(contract, "retainer_amount", None) is not None else None,
+        "included_hours": str(contract.included_hours) if getattr(contract, "included_hours", None) is not None else None,
+        "overage_hourly_rate": str(contract.overage_hourly_rate) if getattr(contract, "overage_hourly_rate", None) is not None else None,
+        "billing_cycle": getattr(contract, "billing_cycle", None),
+        "unused_hours_policy": getattr(contract, "unused_hours_policy", None),
         "contract_value": str(contract.contract_value),
         "start_date": str(contract.start_date) if contract.start_date else None,
         "end_date": str(contract.end_date) if contract.end_date else None,

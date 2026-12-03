@@ -7,11 +7,6 @@ from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 
 
-# =============================================================================
-# PHASE 1 — REQUIREMENT MANAGEMENT ENHANCEMENT
-# =============================================================================
-
-
 class RequirementRevisionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=255)
     description: str | None = None
@@ -51,16 +46,17 @@ class RequirementAttachmentCreate(BaseModel):
 
 class RequirementConvertToEstimateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=255)
-    billing_type: Literal["Fixed Price", "Time & Material"] = "Fixed Price"
-    hourly_rate: Decimal | None = Field(default=None, ge=0)
+    billing_type: Literal["Fixed Price", "Time & Material", "Monthly Retainer"] = "Fixed Price"
+    hourly_rate: Decimal | None = Field(default=None, gt=0)
+    retainer_amount: Decimal | None = Field(default=None, gt=0)
+    included_hours: Decimal | None = Field(default=None, ge=0)
+    overage_hourly_rate: Decimal | None = Field(default=None, gt=0)
+    billing_cycle: Literal["Monthly", "Quarterly", "Annual"] | None = None
+    unused_hours_policy: Literal["Expire", "Carry Forward"] | None = None
     currency: str | None = Field(default=None, max_length=10)
     expiry_date: date | None = None
     terms_and_conditions: str | None = None
 
-
-# =============================================================================
-# PHASE 2 — PROJECT PHASES, TECHNICAL MILESTONES, TASKS & HANDOVER
-# =============================================================================
 
 
 class ProjectPhaseCreate(BaseModel):
@@ -185,10 +181,6 @@ class ProjectFeedbackCreate(BaseModel):
     comments: str = Field(min_length=1, max_length=5000)
 
 
-# =============================================================================
-# PHASE 3 — CHANGE REQUEST MANAGEMENT
-# =============================================================================
-
 
 class ChangeRequestCreate(BaseModel):
     project_id: UUID
@@ -222,9 +214,6 @@ class ChangeRequestDecision(BaseModel):
         return self
 
 
-# =============================================================================
-# PHASE 5 — PROJECT EXPENSES
-# =============================================================================
 
 
 class ProjectExpenseCreate(BaseModel):
@@ -241,10 +230,6 @@ class ProjectExpenseDecision(BaseModel):
     decision: Literal["Approved", "Rejected"]
     rejection_reason: str | None = None
 
-
-# =============================================================================
-# PHASE 7 — CONTRACT VERSIONING, AMENDMENTS, RENEWAL, TERMINATION & SIGNING
-# =============================================================================
 
 
 class ContractAmendmentCreate(BaseModel):

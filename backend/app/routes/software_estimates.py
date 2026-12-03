@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from app.core.rate_limiter import limiter
 from app.services.software_pdf_service import generate_estimate_pdf
 from sqlalchemy.orm import Session, selectinload
@@ -12,6 +13,11 @@ from app.core.dependencies import require_active_user
 from app.core.permissions import require_permission
 from app.database.connection import SessionLocal
 from app.models.software_estimate import SoftwareEstimate
+from app.models.software_tax_and_approvals import SoftwareEstimateApproval
+from app.models.tenant_industry_config import TenantIndustryConfig
+from app.models.permission import Permission
+from app.models.role_permission import RolePermission
+from app.models.user_role import UserRole
 from app.models.deal import Deal
 from app.models.software_estimate_item import SoftwareEstimateItem
 from app.models.software_contract import SoftwareContract
@@ -258,6 +264,91 @@ def add_items(
         )
 
 
+class DiscountApprovalActionIn(BaseModel):
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+def _compute_effective_discount_percent(calculation: dict, discount_amount: Decimal) -> Decimal:
+    pre_discount_subtotal = Decimal(str(calculation.get("subtotal") or 0))
+    if pre_discount_subtotal <= ZERO:
+        return ZERO
+    total_discount = Decimal(str(calculation.get("item_discount_total") or 0)) + Decimal(str(discount_amount or 0))
+    if total_discount <= ZERO:
+        return ZERO
+    return money((total_discount / pre_discount_subtotal) * Decimal("100"))
+
+
+def _get_discount_approval_rules(db: Session, tenant_id: uuid.UUID) -> list[dict]:
+    cfg = db.query(TenantIndustryConfig).filter(TenantIndustryConfig.tenant_id == tenant_id).first()
+    if not cfg or not isinstance(cfg.overrides, dict):
+        return []
+    nested = cfg.overrides.get("settings")
+    rules = nested.get("discount_approval_rules") if isinstance(nested, dict) else cfg.overrides.get("discount_approval_rules")
+    if not isinstance(rules, list):
+        return []
+    return sorted(
+        [r for r in rules if isinstance(r, dict) and "max_percent" in r],
+        key=lambda r: Decimal(str(r["max_percent"])),
+    )
+
+
+def _required_discount_approver_permission(db: Session, tenant_id: uuid.UUID, effective_pct: Decimal) -> str | None:
+    rules = _get_discount_approval_rules(db, tenant_id)
+    if not rules or effective_pct <= ZERO:
+        return None
+    for rule in rules:
+        if effective_pct <= Decimal(str(rule["max_percent"])):
+            perm = rule.get("approver_permission")
+            return str(perm).strip() if perm else None
+    top_perm = rules[-1].get("approver_permission")
+    return str(top_perm).strip() if top_perm else None
+
+
+def _user_permission_names(db: Session, user_id: uuid.UUID) -> set[str]:
+    rows = (
+        db.query(Permission.name)
+        .join(RolePermission, RolePermission.permission_id == Permission.id)
+        .join(UserRole, UserRole.role_id == RolePermission.role_id)
+        .filter(UserRole.user_id == user_id)
+        .all()
+    )
+    return {r[0] for r in rows}
+
+
+def _users_with_permission(db: Session, tenant_id: uuid.UUID, permission_name: str) -> list[uuid.UUID]:
+    rows = (
+        db.query(User.id)
+        .join(UserRole, UserRole.user_id == User.id)
+        .join(RolePermission, RolePermission.role_id == UserRole.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .filter(
+            User.tenant_id == tenant_id,
+            User.status == "Active",
+            Permission.name == permission_name,
+        )
+        .distinct()
+        .all()
+    )
+    return [r[0] for r in rows]
+
+
+def _approval_payload(row: SoftwareEstimateApproval) -> dict:
+    return {
+        "id": str(row.id),
+        "tenant_id": str(row.tenant_id),
+        "estimate_id": str(row.estimate_id),
+        "revision_number": row.revision_number,
+        "requested_by": str(row.requested_by),
+        "required_level": row.required_level,
+        "effective_discount_percent": str(row.effective_discount_percent),
+        "status": row.status,
+        "decided_by": str(row.decided_by) if row.decided_by else None,
+        "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "comment": row.comment,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
 ESTIMATE_STATUS_TRANSITIONS = {
     "Draft": {"Sent", "Withdrawn"},
     "Sent": {"Accepted", "Rejected", "Expired", "Withdrawn"},
@@ -420,6 +511,11 @@ def create_estimate(
         currency=payload.currency,
         billing_type=payload.billing_type,
         hourly_rate=payload.hourly_rate,
+        retainer_amount=payload.retainer_amount,
+        included_hours=payload.included_hours,
+        overage_hourly_rate=payload.overage_hourly_rate,
+        billing_cycle=payload.billing_cycle,
+        unused_hours_policy=payload.unused_hours_policy,
         issue_date=payload.issue_date,
         expiry_date=payload.expiry_date,
         status=payload.status,
@@ -510,6 +606,33 @@ def list_estimates(
     ).offset(offset).limit(limit).all()
 
 
+@router.get("/discount-approvals/pending")
+@limiter.limit("30/minute")
+def list_pending_discount_approvals(
+    request: Request,
+    response: Response,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    """List pending estimate discount approvals matching the current user's permissions."""
+    tenant_id, user_id = get_tenant_and_user(current_user)
+    perms = _user_permission_names(db, user_id)
+    if not perms:
+        return {"items": []}
+    rows = (
+        db.query(SoftwareEstimateApproval)
+        .filter(
+            SoftwareEstimateApproval.tenant_id == tenant_id,
+            SoftwareEstimateApproval.status == "Pending",
+            SoftwareEstimateApproval.required_level.in_(list(perms)),
+            SoftwareEstimateApproval.requested_by != user_id,
+        )
+        .order_by(SoftwareEstimateApproval.created_at.desc())
+        .all()
+    )
+    return {"items": [_approval_payload(r) for r in rows]}
+
+
 @router.get(
     "/{estimate_id}",
     response_model=SoftwareEstimateResponse,
@@ -570,14 +693,35 @@ def update_estimate(
     if "status" in changes and changes["status"] is None:
         raise HTTPException(status_code=422, detail="Status cannot be null")
 
-    effective_billing_type = changes.get("billing_type", estimate.billing_type)
-    effective_hourly_rate = changes.get("hourly_rate", estimate.hourly_rate)
-    if effective_billing_type == "Time & Material" and effective_hourly_rate is None:
-        raise HTTPException(status_code=422, detail="hourly_rate is required for Time & Material estimates")
-    if effective_billing_type == "Fixed Price" and effective_hourly_rate is not None:
-        raise HTTPException(status_code=422, detail="hourly_rate is only applicable to Time & Material estimates")
     if "billing_type" in changes and changes["billing_type"] is None:
         raise HTTPException(status_code=422, detail="billing_type cannot be null")
+    effective_billing_type = changes.get("billing_type", estimate.billing_type)
+    effective_hourly_rate = changes.get("hourly_rate", estimate.hourly_rate)
+    effective_retainer_amount = changes.get("retainer_amount", estimate.retainer_amount)
+    effective_included_hours = changes.get("included_hours", estimate.included_hours)
+    effective_overage_rate = changes.get("overage_hourly_rate", estimate.overage_hourly_rate)
+    effective_billing_cycle = changes.get("billing_cycle", estimate.billing_cycle)
+    effective_unused_policy = changes.get("unused_hours_policy", estimate.unused_hours_policy)
+
+    if effective_billing_type == "Time & Material":
+        if effective_hourly_rate is None:
+            raise HTTPException(status_code=422, detail="hourly_rate is required for Time & Material estimates")
+        if any(v is not None for v in (effective_retainer_amount, effective_included_hours, effective_overage_rate, effective_billing_cycle, effective_unused_policy)):
+            raise HTTPException(status_code=422, detail="Retainer fields are only applicable to Monthly Retainer estimates")
+    elif effective_billing_type == "Fixed Price":
+        if effective_hourly_rate is not None:
+            raise HTTPException(status_code=422, detail="hourly_rate is only applicable to Time & Material estimates")
+        if any(v is not None for v in (effective_retainer_amount, effective_included_hours, effective_overage_rate, effective_billing_cycle, effective_unused_policy)):
+            raise HTTPException(status_code=422, detail="Retainer fields are only applicable to Monthly Retainer estimates")
+    elif effective_billing_type == "Monthly Retainer":
+        if effective_hourly_rate is not None:
+            raise HTTPException(status_code=422, detail="hourly_rate is not used for Monthly Retainer estimates; use overage_hourly_rate instead")
+        if effective_retainer_amount is None or effective_retainer_amount <= 0:
+            raise HTTPException(status_code=422, detail="retainer_amount > 0 is required for Monthly Retainer estimates")
+        if effective_billing_cycle is None:
+            raise HTTPException(status_code=422, detail="billing_cycle is required for Monthly Retainer estimates")
+        if effective_unused_policy is None:
+            changes["unused_hours_policy"] = "Expire"
 
     if "issue_date" in changes and changes["issue_date"] is None:
         raise HTTPException(status_code=422, detail="Issue date cannot be null")
@@ -634,6 +778,35 @@ def update_estimate(
     calculation = calculate_items(item_source)
     totals = calculate_totals(calculation, effective_discount)
 
+    # Phase 4: Discount approval gate & invalidation on discount/items edit
+    discount_or_items_changed = ("items" in changes) or (
+        "discount_amount" in changes and Decimal(str(effective_discount)) != Decimal(str(estimate.discount_amount))
+    )
+    effective_disc_pct = _compute_effective_discount_percent(calculation, Decimal(str(effective_discount)))
+    required_perm = _required_discount_approver_permission(db, tenant_id, effective_disc_pct)
+    if changes.get("status") == "Sent" and estimate.status == "Draft" and required_perm:
+        if discount_or_items_changed:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Discount ({effective_disc_pct}%) requires '{required_perm}' approval after editing discount/items.",
+            )
+        approved = (
+            db.query(SoftwareEstimateApproval)
+            .filter(
+                SoftwareEstimateApproval.tenant_id == tenant_id,
+                SoftwareEstimateApproval.estimate_id == estimate.id,
+                SoftwareEstimateApproval.revision_number == estimate.revision_number,
+                SoftwareEstimateApproval.required_level == required_perm,
+                SoftwareEstimateApproval.status == "Approved",
+            )
+            .first()
+        )
+        if not approved:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Discount ({effective_disc_pct}%) requires '{required_perm}' approval before sending.",
+            )
+
     try:
         for field in (
             "title",
@@ -642,6 +815,11 @@ def update_estimate(
             "currency",
             "billing_type",
             "hourly_rate",
+            "retainer_amount",
+            "included_hours",
+            "overage_hourly_rate",
+            "billing_cycle",
+            "unused_hours_policy",
             "issue_date",
             "expiry_date",
             "status",
@@ -664,6 +842,13 @@ def update_estimate(
                 estimate.id,
                 calculation["items"],
             )
+        if discount_or_items_changed:
+            db.query(SoftwareEstimateApproval).filter(
+                SoftwareEstimateApproval.tenant_id == tenant_id,
+                SoftwareEstimateApproval.estimate_id == estimate.id,
+                SoftwareEstimateApproval.revision_number == estimate.revision_number,
+                SoftwareEstimateApproval.status.in_(("Pending", "Approved")),
+            ).update({"status": "Invalidated", "updated_at": utcnow_naive()}, synchronize_session=False)
 
         # Once the estimate is accepted, synchronize its agreed value to the linked CRM deal.
         # Draft/Sent estimates intentionally do not change the deal amount.
@@ -807,6 +992,11 @@ def create_estimate_revision(
         currency=source.currency,
         billing_type=source.billing_type,
         hourly_rate=source.hourly_rate,
+        retainer_amount=source.retainer_amount,
+        included_hours=source.included_hours,
+        overage_hourly_rate=source.overage_hourly_rate,
+        billing_cycle=source.billing_cycle,
+        unused_hours_policy=source.unused_hours_policy,
         issue_date=date.today(),
         expiry_date=None,
         status="Draft",
@@ -963,4 +1153,185 @@ def download_software_estimate_pdf(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'},
+    )
+
+
+@router.post(
+    "/{estimate_id}/discount-approvals/request",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("software_estimate.update"))],
+)
+@limiter.limit("20/minute")
+def request_estimate_discount_approval(
+    request: Request,
+    response: Response,
+    estimate_id: uuid.UUID,
+    payload: DiscountApprovalActionIn | None = None,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, user_id = get_tenant_and_user(current_user)
+    estimate = get_estimate(db, tenant_id, estimate_id)
+    if estimate.status != "Draft":
+        raise HTTPException(status_code=400, detail="Discount approval can only be requested for Draft estimates.")
+
+    item_source = [
+        {
+            "item_name": item.item_name,
+            "description": item.description,
+            "quantity": item.quantity,
+            "unit_price": item.unit_price,
+            "discount_percent": item.discount_percent,
+            "tax_percent": item.tax_percent,
+            "sort_order": item.sort_order,
+        }
+        for item in estimate.items
+    ]
+    calc = calculate_items(item_source)
+    eff_pct = _compute_effective_discount_percent(calc, Decimal(str(estimate.discount_amount or 0)))
+    req_perm = _required_discount_approver_permission(db, tenant_id, eff_pct)
+    if not req_perm:
+        raise HTTPException(status_code=400, detail="Current discount does not require approval under tenant rules.")
+
+    existing = (
+        db.query(SoftwareEstimateApproval)
+        .filter(
+            SoftwareEstimateApproval.tenant_id == tenant_id,
+            SoftwareEstimateApproval.estimate_id == estimate.id,
+            SoftwareEstimateApproval.revision_number == estimate.revision_number,
+            SoftwareEstimateApproval.required_level == req_perm,
+            SoftwareEstimateApproval.status == "Pending",
+        )
+        .first()
+    )
+    if existing:
+        return _approval_payload(existing)
+
+    row = SoftwareEstimateApproval(
+        tenant_id=tenant_id,
+        estimate_id=estimate.id,
+        revision_number=estimate.revision_number,
+        requested_by=user_id,
+        required_level=req_perm,
+        effective_discount_percent=eff_pct,
+        status="Pending",
+        comment=payload.comment if payload else None,
+    )
+    db.add(row)
+    db.flush()
+
+    from app.services.software_notifications import notify_software_staff
+    for approver_uid in _users_with_permission(db, tenant_id, req_perm):
+        if approver_uid != user_id:
+            notify_software_staff(
+                db,
+                tenant_id=tenant_id,
+                user_id=approver_uid,
+                title=f"Discount Approval Requested: {estimate.estimate_number}",
+                message=f"Estimate '{estimate.title}' has a {eff_pct}% discount requiring '{req_perm}' approval.",
+                event_type="software_estimate_discount_approval_requested",
+                related_module="software_estimates",
+                related_record_id=estimate.id,
+            )
+
+    log_audit(
+        db, tenant_id=tenant_id, user_id=user_id, action="discount_approval_requested",
+        module="software_estimate", record_id=estimate.id,
+        description=f"Requested {req_perm} discount approval ({eff_pct}%) for {estimate.estimate_number}",
+        after_data=_approval_payload(row),
+    )
+    db.commit()
+    db.refresh(row)
+    return _approval_payload(row)
+
+
+def _decide_estimate_discount_approval(
+    db: Session,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID,
+    estimate_id: uuid.UUID,
+    approval_id: uuid.UUID,
+    decision: str,
+    comment: str | None,
+) -> dict:
+    row = (
+        db.query(SoftwareEstimateApproval)
+        .filter(
+            SoftwareEstimateApproval.id == approval_id,
+            SoftwareEstimateApproval.estimate_id == estimate_id,
+            SoftwareEstimateApproval.tenant_id == tenant_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Discount approval request not found.")
+    if row.status != "Pending":
+        raise HTTPException(status_code=409, detail=f"Approval request is already '{row.status}'.")
+    if row.requested_by == user_id:
+        raise HTTPException(status_code=403, detail="Requester cannot approve or reject their own discount approval request.")
+    perms = _user_permission_names(db, user_id)
+    if row.required_level not in perms:
+        raise HTTPException(status_code=403, detail=f"Permission '{row.required_level}' is required to decide this discount approval.")
+
+    row.status = decision
+    row.decided_by = user_id
+    row.decided_at = utcnow_naive()
+    if comment is not None:
+        row.comment = comment
+    row.updated_at = utcnow_naive()
+
+    from app.services.software_notifications import notify_software_staff
+    notify_software_staff(
+        db,
+        tenant_id=tenant_id,
+        user_id=row.requested_by,
+        title=f"Discount Approval {decision}",
+        message=f"Your {row.effective_discount_percent}% discount approval request was {decision.lower()}.",
+        event_type=f"software_estimate_discount_approval_{decision.lower()}",
+        related_module="software_estimates",
+        related_record_id=estimate_id,
+    )
+    log_audit(
+        db, tenant_id=tenant_id, user_id=user_id, action=f"discount_approval_{decision.lower()}",
+        module="software_estimate", record_id=estimate_id,
+        description=f"{decision} discount approval {row.id}",
+        after_data=_approval_payload(row),
+    )
+    db.commit()
+    db.refresh(row)
+    return _approval_payload(row)
+
+
+@router.post("/{estimate_id}/discount-approvals/{approval_id}/approve")
+@limiter.limit("20/minute")
+def approve_estimate_discount(
+    request: Request,
+    response: Response,
+    estimate_id: uuid.UUID,
+    approval_id: uuid.UUID,
+    payload: DiscountApprovalActionIn | None = None,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, user_id = get_tenant_and_user(current_user)
+    return _decide_estimate_discount_approval(
+        db, tenant_id, user_id, estimate_id, approval_id, "Approved", payload.comment if payload else None
+    )
+
+
+@router.post("/{estimate_id}/discount-approvals/{approval_id}/reject")
+@limiter.limit("20/minute")
+def reject_estimate_discount(
+    request: Request,
+    response: Response,
+    estimate_id: uuid.UUID,
+    approval_id: uuid.UUID,
+    payload: DiscountApprovalActionIn | None = None,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, user_id = get_tenant_and_user(current_user)
+    return _decide_estimate_discount_approval(
+        db, tenant_id, user_id, estimate_id, approval_id, "Rejected", payload.comment if payload else None
     )

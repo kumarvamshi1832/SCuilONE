@@ -1,3 +1,4 @@
+"""Pure-Python ReportLab PDF generator for Software Estimates, Contracts, and Invoices."""
 
 import io
 from decimal import Decimal
@@ -96,6 +97,17 @@ def generate_estimate_pdf(
         ("Status", getattr(estimate, "status", "-")),
         ("Client", account_name or contact_name or "-"),
         ("Billing Type", getattr(estimate, "billing_type", "-")),
+        *(
+            [
+                ("Retainer Amount", _fmt_money(getattr(estimate, "retainer_amount", 0), currency)),
+                ("Billing Cycle", getattr(estimate, "billing_cycle", None) or "-"),
+                ("Included Hours", str(getattr(estimate, "included_hours", None) if getattr(estimate, "included_hours", None) is not None else "-")),
+                ("Overage Hourly Rate", _fmt_money(getattr(estimate, "overage_hourly_rate", 0), currency) if getattr(estimate, "overage_hourly_rate", None) is not None else "-"),
+                ("Unused Hours Policy", getattr(estimate, "unused_hours_policy", None) or "Expire"),
+            ]
+            if getattr(estimate, "billing_type", None) == "Monthly Retainer"
+            else []
+        ),
         ("Valid Until", str(getattr(estimate, "expiry_date", None) or "-")),
         ("Subtotal", _fmt_money(getattr(estimate, "subtotal", 0), currency)),
         ("Tax", _fmt_money(getattr(estimate, "tax_amount", 0), currency)),
@@ -104,7 +116,7 @@ def generate_estimate_pdf(
     rows = []
     for item in items:
         rows.append([
-            getattr(item, "item_name", None) or getattr(item, "title", None) or getattr(item, "description", "-"),
+            getattr(item, "title", None) or getattr(item, "description", "-"),
             str(getattr(item, "quantity", 1)),
             _fmt_money(getattr(item, "unit_price", 0), currency),
             _fmt_money(getattr(item, "line_total", 0), currency),
@@ -143,27 +155,37 @@ def generate_contract_pdf(
         ("Status", getattr(contract, "status", "-")),
         ("Client", account_name or contact_name or "-"),
         ("Billing Type", getattr(contract, "billing_type", "-")),
+        *(
+            [
+                ("Retainer Amount", _fmt_money(getattr(contract, "retainer_amount", 0), currency)),
+                ("Billing Cycle", getattr(contract, "billing_cycle", None) or "-"),
+                ("Included Hours", str(getattr(contract, "included_hours", None) if getattr(contract, "included_hours", None) is not None else "-")),
+                ("Overage Hourly Rate", _fmt_money(getattr(contract, "overage_hourly_rate", 0), currency) if getattr(contract, "overage_hourly_rate", None) is not None else "-"),
+                ("Unused Hours Policy", getattr(contract, "unused_hours_policy", None) or "Expire"),
+            ]
+            if getattr(contract, "billing_type", None) == "Monthly Retainer"
+            else []
+        ),
         ("Contract Value", _fmt_money(getattr(contract, "contract_value", 0), currency)),
         ("Start / End Date", f"{getattr(contract, 'start_date', '-') or '-'} to {getattr(contract, 'end_date', '-') or '-'}"),
         ("Signed By", getattr(contract, "signed_by_name", None) or "Pending Signature"),
-        ("Signed At", str(getattr(contract, "signed_at", None) or getattr(contract, "signed_date", None) or "-")),
+        ("Signed At", str(getattr(contract, "signed_at", None) or "-")),
     ]
     rows = []
     for ms in milestones:
         rows.append([
-            getattr(ms, "name", None) or getattr(ms, "title", "-"),
+            getattr(ms, "title", "-"),
             f"{getattr(ms, 'percentage', 0) or 0}%",
             _fmt_money(getattr(ms, "amount", 0), currency),
-            str(getattr(ms, "due_date", None) or getattr(ms, "trigger_description", None) or "-"),
+            str(getattr(ms, "due_date", None) or "-"),
             getattr(ms, "status", "-"),
         ])
     if not rows:
         rows = [["Contract Total", "100%", _fmt_money(getattr(contract, "contract_value", 0), currency), "-", getattr(contract, "status", "-")]]
 
     notes = []
-    scope_text = getattr(contract, "scope_of_work", None) or getattr(contract, "scope_summary", None)
-    if scope_text:
-        notes.append(f"Scope of Work: {scope_text}")
+    if getattr(contract, "scope_summary", None):
+        notes.append(f"Scope Summary: {contract.scope_summary}")
     if getattr(contract, "terms_and_conditions", None):
         notes.append(f"Terms & Conditions: {contract.terms_and_conditions}")
     if getattr(contract, "signed_document_url", None):
@@ -201,16 +223,57 @@ def generate_invoice_pdf(
         ("Client", account_name or contact_name or "-"),
         ("Issue Date", str(getattr(invoice, "issue_date", None) or "-")),
         ("Due Date", str(getattr(invoice, "due_date", None) or "-")),
+        *(
+            [("Supplier GSTIN", getattr(invoice, "supplier_gstin", None))]
+            if getattr(invoice, "supplier_gstin", None)
+            else []
+        ),
+        *(
+            [("Customer GSTIN", getattr(invoice, "customer_gstin", None))]
+            if getattr(invoice, "customer_gstin", None)
+            else []
+        ),
+        *(
+            [("Place of Supply (State Code)", getattr(invoice, "place_of_supply", None))]
+            if getattr(invoice, "place_of_supply", None)
+            else []
+        ),
+        *(
+            [("Tax Regime", getattr(invoice, "tax_regime", None))]
+            if getattr(invoice, "tax_regime", None)
+            else []
+        ),
         ("Subtotal", _fmt_money(getattr(invoice, "subtotal", 0), currency)),
-        ("Tax", _fmt_money(getattr(invoice, "tax_amount", None) or getattr(invoice, "tax_total", 0), currency)),
+        *(
+            [
+                ("CGST", _fmt_money(getattr(invoice, "cgst_amount", 0), currency)),
+                ("SGST", _fmt_money(getattr(invoice, "sgst_amount", 0), currency)),
+            ]
+            if getattr(invoice, "tax_regime", None) == "CGST_SGST"
+            else (
+                [("IGST", _fmt_money(getattr(invoice, "igst_amount", 0), currency))]
+                if getattr(invoice, "tax_regime", None) == "IGST"
+                else []
+            )
+        ),
+        ("Tax", _fmt_money(getattr(invoice, "tax_total", getattr(invoice, "tax_amount", 0)), currency)),
         ("Total Amount", _fmt_money(total_amount, currency)),
+        *(
+            [("IRN / Ack No.", f"{getattr(invoice, 'irn', '-') or '-'} / {getattr(invoice, 'ack_number', '-') or '-'}")]
+            if getattr(invoice, "irn", None) or getattr(invoice, "ack_number", None)
+            else []
+        ),
         ("Paid / Credited", f"{_fmt_money(total_paid, currency)} / {_fmt_money(total_credited, currency)}"),
         ("Balance Due", _fmt_money(balance_due, currency)),
     ]
     rows = []
     for item in items:
+        desc = getattr(item, "description", None) or getattr(item, "title", "-")
+        sac = getattr(item, "sac_code", None)
+        if sac:
+            desc = f"{desc} [SAC: {sac}]"
         rows.append([
-            getattr(item, "description", None) or getattr(item, "title", "-"),
+            desc,
             str(getattr(item, "quantity", 1)),
             _fmt_money(getattr(item, "unit_price", 0), currency),
             _fmt_money(getattr(item, "line_total", 0), currency),

@@ -2,7 +2,8 @@ from uuid import UUID
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, ConfigDict
+from pydantic import BaseModel, EmailStr, ConfigDict, field_validator
+from app.services.gst_service import validate_gstin, validate_state_code
 
 
 AccountStatus = Literal[
@@ -29,6 +30,19 @@ class AccountCreate(BaseModel):
     assigned_to: UUID | None = None
     notes: str | None = None
     lead_id: UUID | None = None
+    gstin: str | None = None
+    billing_state_code: str | None = None
+    is_export_sez_zero_rated: bool = False
+
+    @field_validator("gstin")
+    @classmethod
+    def _val_gstin(cls, v: str | None) -> str | None:
+        return validate_gstin(v) if v else None
+
+    @field_validator("billing_state_code")
+    @classmethod
+    def _val_state(cls, v: str | None) -> str | None:
+        return validate_state_code(v) if v else None
 
 
 class AccountUpdate(BaseModel):
@@ -46,6 +60,19 @@ class AccountUpdate(BaseModel):
     source: str | None = None
     assigned_to: UUID | None = None
     notes: str | None = None
+    gstin: str | None = None
+    billing_state_code: str | None = None
+    is_export_sez_zero_rated: bool | None = None
+
+    @field_validator("gstin")
+    @classmethod
+    def _val_gstin(cls, v: str | None) -> str | None:
+        return validate_gstin(v) if v else None
+
+    @field_validator("billing_state_code")
+    @classmethod
+    def _val_state(cls, v: str | None) -> str | None:
+        return validate_state_code(v) if v else None
 
 
 class AccountResponse(BaseModel):
@@ -61,6 +88,9 @@ class AccountResponse(BaseModel):
     state: str | None
     country: str | None
     postal_code: str | None
+    gstin: str | None = None
+    billing_state_code: str | None = None
+    is_export_sez_zero_rated: bool = False
     status: AccountStatus
     source: str | None
     assigned_to: UUID | None

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import String, DateTime, ForeignKey, Text
+from sqlalchemy import text, Boolean, String, DateTime, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -80,6 +80,9 @@ class Account(SoftDeleteMixin, CustomFieldsMixin, Base):
         String(20),
         nullable=True
     )
+    gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    billing_state_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    is_export_sez_zero_rated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     status: Mapped[str] = mapped_column(
         String(50),

@@ -32,6 +32,15 @@ class SoftwareTimeEntry(Base):
             "source IN ('manual', 'timer')",
             name="ck_software_time_entries_source",
         ),
+        CheckConstraint(
+            "billing_status IN ('Unreviewed', 'Approved', 'Rejected', 'Invoiced')",
+            name="ck_software_time_entries_billing_status",
+        ),
+        Index(
+            "ix_software_time_entries_tenant_invoice",
+            "tenant_id",
+            "invoice_id",
+        ),
         Index(
             "ix_software_time_entries_tenant_activity",
             "tenant_id",
@@ -77,6 +86,11 @@ class SoftwareTimeEntry(Base):
         nullable=False,
         default="Unreviewed",
         server_default=text("'Unreviewed'"),
+    )
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("software_invoices.id", ondelete="SET NULL"),
+        nullable=True,
     )
     source: Mapped[str] = mapped_column(String(10), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

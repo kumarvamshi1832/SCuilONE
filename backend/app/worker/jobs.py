@@ -1,8 +1,4 @@
-"""Scheduled jobs.
 
-Every job is idempotent: running it twice on the same day changes nothing the
-second time, so a retried or overlapping run is harmless.
-"""
 import logging
 import os
 import uuid
@@ -532,6 +528,9 @@ JOBS = {
     "subscription_renewals": subscription_renewals_job,
     "subscription_reminders": subscription_reminders_job,
     "technical_monitoring": technical_monitoring_job,
+    "software_recurring_billing": lambda db, today, dry_run=False: __import__("app.services.recurring_billing_service", fromlist=["software_recurring_billing_job"]).software_recurring_billing_job(db, today=today, dry_run=dry_run),
+    "software_meeting_reminders": lambda db, today, dry_run=False: software_meeting_reminders_job(db, today=today, dry_run=dry_run),
+    "webhook_deliveries": lambda db, today, dry_run=False: __import__("app.services.webhook_service", fromlist=["deliver_pending_webhooks_job"]).deliver_pending_webhooks_job(db, today=today, dry_run=dry_run),
 }
 
 
@@ -1601,3 +1600,63 @@ def lead_first_response_alerts_job(db: Session, today: date | None = None, dry_r
 
 
 JOBS["lead_first_response_alerts"] = lead_first_response_alerts_job
+
+
+def software_meeting_reminders_job(
+    db: Session,
+    today: date | None = None,
+    dry_run: bool = False,
+    *,
+    now: datetime | None = None,
+    lead_minutes: int = 30,
+) -> dict:
+    """Idempotently notify internal attendees before upcoming Scheduled meetings."""
+    from app.models.software_growth_and_integrations import SoftwareMeeting, SoftwareMeetingAttendee
+    from app.services.software_notifications import notify_software_staff
+
+    now = now or utcnow_naive()
+    window_end = now + timedelta(minutes=lead_minutes)
+    meetings = (
+        db.query(SoftwareMeeting)
+        .filter(
+            SoftwareMeeting.status == "Scheduled",
+            SoftwareMeeting.reminder_sent_at.is_(None),
+            SoftwareMeeting.scheduled_start >= now,
+            SoftwareMeeting.scheduled_start <= window_end,
+        )
+        .all()
+    )
+    reminded = 0
+    for m in meetings:
+        if dry_run:
+            reminded += 1
+            continue
+        user_ids = {m.owner_id} if m.owner_id else set()
+        atts = (
+            db.query(SoftwareMeetingAttendee)
+            .filter(
+                SoftwareMeetingAttendee.tenant_id == m.tenant_id,
+                SoftwareMeetingAttendee.meeting_id == m.id,
+                SoftwareMeetingAttendee.attendee_type == "internal_user",
+            )
+            .all()
+        )
+        for a in atts:
+            if a.user_id:
+                user_ids.add(a.user_id)
+        for uid in user_ids:
+            notify_software_staff(
+                db,
+                tenant_id=m.tenant_id,
+                user_id=uid,
+                title=f"Upcoming {m.meeting_type}: {m.subject}",
+                message=f"Starts at {m.scheduled_start.isoformat()}",
+                event_type="software_meeting_reminder",
+                related_module="software_meetings",
+                related_record_id=m.id,
+            )
+        m.reminder_sent_at = now
+        reminded += 1
+    if not dry_run and reminded:
+        db.commit()
+    return {"reminded": reminded, "dry_run": dry_run, "lead_minutes": lead_minutes}

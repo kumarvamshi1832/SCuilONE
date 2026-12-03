@@ -1,3 +1,10 @@
+"""SCuilONE Software CRM Lifecycle Models (Phases 1, 2, 3, 5, 7, 8 — Excluding Phase 4).
+
+Strictly additive, multi-tenant SQLAlchemy models that extend existing SoftwareRequirement,
+SoftwareEstimate, SoftwareContract, SoftwareProject, SoftwareSprint, SoftwareTimeEntry,
+SoftwareInvoice, and SupportTicket workflows without duplicating them.
+"""
+
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -188,6 +195,9 @@ class SoftwareProjectTask(Base):
     is_billable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     is_customer_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     completion_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    external_system: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    external_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    external_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utc_now, onupdate=_utc_now)
@@ -489,6 +499,10 @@ class SoftwareAMC(Base):
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     covered_services: Mapped[str | None] = mapped_column(Text, nullable=True)
     maintenance_frequency: Mapped[str] = mapped_column(String(20), nullable=False, default="Quarterly", server_default="Quarterly")
+    billing_cycle: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    next_invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    recurring_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    auto_send_recurring: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     contract_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
     currency: Mapped[str] = mapped_column(String(10), nullable=False, default="INR", server_default="INR")
     status: Mapped[str] = mapped_column(String(35), nullable=False, default="Draft", server_default="Draft")

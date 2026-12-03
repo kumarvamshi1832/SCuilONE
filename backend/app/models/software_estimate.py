@@ -125,6 +125,11 @@ class SoftwareEstimate(Base):
     billing_type: Mapped[str] = mapped_column(String(30), nullable=False, default="Fixed Price", server_default="Fixed Price")
 
     hourly_rate: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    retainer_amount: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    included_hours: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    overage_hourly_rate: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
+    billing_cycle: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    unused_hours_policy: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     currency: Mapped[str] = mapped_column(
         String(3),
@@ -200,13 +205,21 @@ class SoftwareEstimate(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "billing_type IN ('Fixed Price', 'Time & Material')",
+            "billing_type IN ('Fixed Price', 'Time & Material', 'Monthly Retainer')",
             name="ck_software_estimates_billing_type_valid",
         ),
         CheckConstraint(
             "(billing_type = 'Time & Material' AND hourly_rate IS NOT NULL AND hourly_rate > 0) "
-            "OR (billing_type = 'Fixed Price' AND hourly_rate IS NULL)",
+            "OR (billing_type = 'Fixed Price' AND hourly_rate IS NULL) "
+            "OR (billing_type = 'Monthly Retainer' AND hourly_rate IS NULL AND retainer_amount IS NOT NULL AND retainer_amount > 0 AND billing_cycle IS NOT NULL)",
             name="ck_software_estimates_hourly_rate_matches_billing_type",
+        ),
+        CheckConstraint(
+            "(billing_cycle IS NULL OR billing_cycle IN ('Monthly', 'Quarterly', 'Annual')) "
+            "AND (unused_hours_policy IS NULL OR unused_hours_policy IN ('Expire', 'Carry Forward')) "
+            "AND (included_hours IS NULL OR included_hours >= 0) "
+            "AND (overage_hourly_rate IS NULL OR overage_hourly_rate > 0)",
+            name="ck_software_estimates_retainer_fields",
         ),
         UniqueConstraint(
             "tenant_id",

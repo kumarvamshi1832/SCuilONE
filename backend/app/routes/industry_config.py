@@ -114,10 +114,26 @@ def get_industry_config(
                 effective.get("auto_create_project_on_contract_sign", False),
             )
         ),
+        "auto_send_recurring_invoices": bool(
+            raw_settings.get(
+                "auto_send_recurring_invoices",
+                effective.get("auto_send_recurring_invoices", False),
+            )
+        ),
+        "discount_approval_rules": (
+            raw_settings.get("discount_approval_rules")
+            if isinstance(raw_settings.get("discount_approval_rules"), list)
+            else []
+        ),
         **{
             k: v
             for k, v in raw_settings.items()
-            if k not in ("auto_create_contract_on_estimate_accept", "auto_create_project_on_contract_sign")
+            if k not in (
+                "auto_create_contract_on_estimate_accept",
+                "auto_create_project_on_contract_sign",
+                "auto_send_recurring_invoices",
+                "discount_approval_rules",
+            )
         },
     }
     effective["settings"] = effective_settings

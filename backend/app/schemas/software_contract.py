@@ -176,8 +176,13 @@ class SoftwareContractResponse(BaseModel):
     description: str | None
 
     currency: str
-    billing_type: Literal["Fixed Price", "Time & Material"]
+    billing_type: Literal["Fixed Price", "Time & Material", "Monthly Retainer"]
     hourly_rate: Decimal | None
+    retainer_amount: Decimal | None = None
+    included_hours: Decimal | None = None
+    overage_hourly_rate: Decimal | None = None
+    billing_cycle: str | None = None
+    unused_hours_policy: str | None = None
     contract_value: Decimal
 
     issue_date: date

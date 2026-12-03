@@ -19,6 +19,13 @@ class TimerStartRequest(BaseModel):
     is_billable: bool = False
 
 
+class SoftwareTimeEntryUpdate(BaseModel):
+    duration_minutes: int | None = Field(default=None, gt=0, le=1440)
+    work_date: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    is_billable: bool | None = None
+
+
 class SoftwareTimeEntryResponse(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -28,7 +35,8 @@ class SoftwareTimeEntryResponse(BaseModel):
     work_date: date
     notes: str | None
     is_billable: bool
-    billing_status: Literal["Unreviewed", "Approved", "Rejected"]
+    billing_status: Literal["Unreviewed", "Approved", "Rejected", "Invoiced"]
+    invoice_id: UUID | None = None
     source: Literal["manual", "timer"]
     started_at: datetime | None
     stopped_at: datetime | None

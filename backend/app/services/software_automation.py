@@ -1,3 +1,4 @@
+"""Idempotent, tenant-configurable Software CRM workflow automation helpers (Phase 3)."""
 from __future__ import annotations
 
 import logging
@@ -76,6 +77,11 @@ def on_software_estimate_accepted(
         currency=estimate.currency or "INR",
         billing_type=estimate.billing_type,
         hourly_rate=estimate.hourly_rate,
+        retainer_amount=getattr(estimate, "retainer_amount", None),
+        included_hours=getattr(estimate, "included_hours", None),
+        overage_hourly_rate=getattr(estimate, "overage_hourly_rate", None),
+        billing_cycle=getattr(estimate, "billing_cycle", None),
+        unused_hours_policy=getattr(estimate, "unused_hours_policy", None),
         contract_value=estimate.total_amount,
         issue_date=date.today(),
         status="Draft",

@@ -64,6 +64,10 @@ class SoftwareCreditNoteResponse(BaseModel):
     issue_date: date
     amount: Decimal
     reason: str
+    tax_regime: str | None = None
+    cgst_amount: Decimal | None = None
+    sgst_amount: Decimal | None = None
+    igst_amount: Decimal | None = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -79,6 +83,10 @@ class SoftwareInvoiceItemResponse(BaseModel):
     tax_percent: Decimal
     line_subtotal: Decimal
     line_tax: Decimal
+    sac_code: str | None = None
+    cgst_amount: Decimal | None = None
+    sgst_amount: Decimal | None = None
+    igst_amount: Decimal | None = None
     line_total: Decimal
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
@@ -111,10 +119,22 @@ class SoftwareInvoiceResponse(BaseModel):
     currency: str
     issue_date: date
     due_date: date | None
+    billing_period_start: date | None = None
+    billing_period_end: date | None = None
+    amc_id: UUID | None = None
     status: str
     subtotal: Decimal
     tax_total: Decimal
     total_amount: Decimal
+    supplier_gstin: str | None = None
+    customer_gstin: str | None = None
+    place_of_supply: str | None = None
+    tax_regime: str | None = None
+    cgst_amount: Decimal | None = None
+    sgst_amount: Decimal | None = None
+    igst_amount: Decimal | None = None
+    irn: str | None = None
+    ack_number: str | None = None
     amount_paid: Decimal
     credited_amount: Decimal
     balance_due: Decimal
@@ -128,3 +148,23 @@ class SoftwareInvoiceResponse(BaseModel):
     payments: list[SoftwareInvoicePaymentResponse]
     credit_notes: list[SoftwareCreditNoteResponse]
     model_config = ConfigDict(from_attributes=True)
+
+
+class GenerateInvoiceFromTimeRequest(BaseModel):
+    project_id: UUID | None = None
+    contract_id: UUID | None = None
+    period_start: date
+    period_end: date
+    tax_percent: Decimal = Field(default=Decimal("0.00"), ge=0, le=100)
+    issue_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    dry_run: bool = False
+
+    @model_validator(mode="after")
+    def validate_scope_and_period(self):
+        if self.project_id is None and self.contract_id is None:
+            raise ValueError("Provide either project_id or contract_id")
+        if self.period_end < self.period_start:
+            raise ValueError("period_end must be on or after period_start")
+        return self

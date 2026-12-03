@@ -50,6 +50,10 @@ from app.routes.software_delivery_reports import (
     router as software_delivery_reports_router,
 )
 from app.routes.software_invoices import router as software_invoices_router
+from app.routes.software_tax import router as software_tax_router
+from app.routes.software_meetings import router as software_meetings_router
+from app.routes.sales_targets import router as sales_targets_router
+from app.routes.webhooks import router as webhooks_router
 from app.routes.software_delivery_lifecycle import router as software_delivery_lifecycle_router
 from app.routes.software_support_sla import router as software_support_sla_router
 from app.routes.software_portal import router as software_portal_router, portal_pdf_router as software_portal_pdf_router
@@ -211,6 +215,10 @@ app.include_router(software_sprints_router)
 app.include_router(software_time_entries_router)
 app.include_router(software_delivery_reports_router)
 app.include_router(software_invoices_router)
+app.include_router(software_tax_router)
+app.include_router(software_meetings_router)
+app.include_router(sales_targets_router)
+app.include_router(webhooks_router)
 app.include_router(software_delivery_lifecycle_router)
 app.include_router(software_support_sla_router)
 app.include_router(software_portal_router)

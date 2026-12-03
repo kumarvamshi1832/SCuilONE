@@ -6,7 +6,10 @@ from app.models.role_permission import RolePermission
 
 role_permissions = {
     "Tenant Owner": [
-        "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view", "trash.view", "trash.restore", "trash.purge",
+        "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view",
+        "sales_target.manage", "trash.view", "trash.restore", "trash.purge",
+        "sales_target.manage",
+        "webhook.manage",
         "industry_config.update",
         "lead.view", "lead.create", "lead.update", "lead.delete", "lead.assignment.override",
         "contact.view", "contact.create", "contact.update", "contact.delete",
@@ -66,7 +69,10 @@ role_permissions = {
     ],
 
     "Tenant Admin": [
-        "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view", "trash.view", "trash.restore", "trash.purge",
+        "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view",
+        "sales_target.manage", "trash.view", "trash.restore", "trash.purge",
+        "sales_target.manage",
+        "webhook.manage",
         "industry_config.update",
         "lead.view", "lead.create", "lead.update", "lead.delete", "lead.assignment.override",
         "contact.view", "contact.create", "contact.update", "contact.delete",
@@ -126,7 +132,8 @@ role_permissions = {
     ],
 
     "Manager": [
-        "custom_field.view", "email.view", "email.create", "forecast.view", "trash.view", "trash.restore",
+        "custom_field.view", "email.view", "email.create", "forecast.view",
+        "sales_target.manage", "trash.view", "trash.restore",
         "lead.view", "lead.create", "lead.update", "lead.delete", "lead.assignment.override",
         "contact.view", "contact.create", "contact.update", "contact.delete",
         "account.view", "account.create", "account.update", "account.delete",
