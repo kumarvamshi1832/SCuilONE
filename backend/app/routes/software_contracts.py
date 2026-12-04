@@ -165,6 +165,11 @@ def build_estimate_snapshot(estimate: SoftwareEstimate):
         "currency": estimate.currency,
         "billing_type": estimate.billing_type,
         "hourly_rate": str(estimate.hourly_rate) if estimate.hourly_rate is not None else None,
+        "retainer_amount": str(estimate.retainer_amount) if estimate.retainer_amount is not None else None,
+        "included_hours": str(estimate.included_hours) if estimate.included_hours is not None else None,
+        "overage_hourly_rate": str(estimate.overage_hourly_rate) if estimate.overage_hourly_rate is not None else None,
+        "billing_cycle": estimate.billing_cycle,
+        "unused_hours_policy": estimate.unused_hours_policy,
         "issue_date": (
             estimate.issue_date.isoformat()
             if estimate.issue_date
@@ -271,10 +276,12 @@ def create_software_contract(
 
     if estimate.billing_type == "Fixed Price" and not payload.payment_milestones:
         raise HTTPException(status_code=422, detail="Fixed Price contracts require a payment milestone plan")
-    if estimate.billing_type == "Time & Material" and payload.payment_milestones:
-        raise HTTPException(status_code=422, detail="Time & Material contracts cannot have payment milestones")
+    if estimate.billing_type in {"Time & Material", "Monthly Retainer"} and payload.payment_milestones:
+        raise HTTPException(status_code=422, detail=f"{estimate.billing_type} contracts cannot have payment milestones")
     if estimate.billing_type == "Time & Material" and estimate.hourly_rate is None:
         raise HTTPException(status_code=422, detail="Time & Material estimates require an hourly rate")
+    if estimate.billing_type == "Monthly Retainer" and (estimate.retainer_amount is None or estimate.billing_cycle is None):
+        raise HTTPException(status_code=422, detail="Monthly Retainer estimates require retainer_amount and billing_cycle")
 
     validate_assignee(db, tenant_id, payload.assigned_to)
 
@@ -299,6 +306,11 @@ def create_software_contract(
         currency=estimate.currency,
         billing_type=estimate.billing_type,
         hourly_rate=estimate.hourly_rate,
+        retainer_amount=estimate.retainer_amount,
+        included_hours=estimate.included_hours,
+        overage_hourly_rate=estimate.overage_hourly_rate,
+        billing_cycle=estimate.billing_cycle,
+        unused_hours_policy=estimate.unused_hours_policy,
         contract_value=Decimal(str(estimate.total_amount)),
         issue_date=payload.issue_date or date.today(),
         start_date=payload.start_date,

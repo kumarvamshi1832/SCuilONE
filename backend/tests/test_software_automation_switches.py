@@ -471,3 +471,41 @@ def test_get_and_patch_industry_config_automation_flags(db_session, sw_client):
     assert r_get2.status_code == 200
     assert r_get2.json()["settings"]["auto_create_contract_on_estimate_accept"] is True
     assert r_get2.json()["settings"]["auto_create_project_on_contract_sign"] is True
+
+
+import pytest
+
+AUTO_KEYS = (
+    "auto_create_contract_on_estimate_accept",
+    "auto_create_project_on_contract_sign",
+)
+BAD_VALUES = ["false", "true", "yes", "no", "0", "1", 0, 1, None, "", [], {}]
+
+
+@pytest.mark.parametrize("key", AUTO_KEYS)
+@pytest.mark.parametrize("bad", BAD_VALUES, ids=lambda v: repr(v))
+def test_patch_rejects_non_boolean_automation_flag_and_saves_nothing(db_session, sw_client, key, bad):
+    _t, _u, _a, _c, _d, _k, _m, headers = _seed_sw_tenant(db_session, overrides=None)
+
+    # Turn the flag ON first, so a bad request that silently reset it would be visible.
+    r_on = sw_client.patch("/api/v1/industry/config", json={"settings": {key: True}}, headers=headers)
+    assert r_on.status_code == 200
+
+    r_bad = sw_client.patch("/api/v1/industry/config", json={"settings": {key: bad}}, headers=headers)
+    assert r_bad.status_code == 422
+    assert key in r_bad.text  # the error names the offending key
+
+    # Nothing was saved: the flag is still exactly True.
+    r_get = sw_client.get("/api/v1/industry/config", headers=headers)
+    assert r_get.status_code == 200
+    assert r_get.json()["settings"][key] is True
+
+
+@pytest.mark.parametrize("key", AUTO_KEYS)
+def test_patch_accepts_true_and_false_for_automation_flag(db_session, sw_client, key):
+    _t, _u, _a, _c, _d, _k, _m, headers = _seed_sw_tenant(db_session, overrides=None)
+    for value in (True, False):
+        r = sw_client.patch("/api/v1/industry/config", json={"settings": {key: value}}, headers=headers)
+        assert r.status_code == 200
+        r_get = sw_client.get("/api/v1/industry/config", headers=headers)
+        assert r_get.json()["settings"][key] is value

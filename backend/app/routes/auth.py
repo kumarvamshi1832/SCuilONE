@@ -8,6 +8,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
+from typing import Literal
+from pydantic import BaseModel, EmailStr, Field
+
 
 from app.core.mfa import (
     consume_recovery_code,
@@ -1541,4 +1544,220 @@ def accept_invitation(
         "token_type": "bearer",
         "email": user.email,
         "next_step": "complete_profile",
+    }
+
+class UnifiedLoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1)
+    account_type: Literal["staff", "customer"] | None = None
+    tenant_id: uuid.UUID | None = None
+
+
+@router.post("/unified-login")
+@limiter.limit("10/minute")
+def unified_login(
+    request: Request,
+    response: Response,
+    data: UnifiedLoginRequest,
+    db: Session = Depends(get_db),
+):
+    """Unified login across Staff (users) and Customer Portal (customer_portal_users) with switcher support."""
+    from sqlalchemy import func
+    from app.database.connection import settings
+    from app.core.timeutils import utcnow_naive
+    from app.models.account import Account
+    from app.models.customer_portal import CustomerPortalUser
+    from app.routes.customer_portal import (
+        ACTIVE_TENANT_STATUS,
+        build_linked_workspaces,
+        make_access_token,
+        make_refresh_token,
+    )
+
+    email = str(data.email).strip().lower()
+
+    # 1. Matching Staff accounts (User)
+    staff_rows = (
+        db.query(User, Tenant)
+        .join(Tenant, Tenant.id == User.tenant_id)
+        .filter(func.lower(User.email) == email)
+        .all()
+    )
+    matched_staff: list[tuple[User, Tenant, Role | None]] = []
+    staff_reset_blocked = False
+    for user, tenant in staff_rows:
+        if not verify_password(data.password, user.password):
+            continue
+        if tenant.status not in ACTIVE_TENANT_STATUSES:
+            continue
+        if user.status == "Inactive" and (user.must_change_password or user.profile_completed):
+            continue
+        pending_reset = db.query(PasswordResetOTP).filter(
+            func.lower(PasswordResetOTP.email) == email
+        ).first()
+        if pending_reset:
+            staff_reset_blocked = True
+            continue
+        role = (
+            db.query(Role)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .filter(UserRole.user_id == user.id)
+            .first()
+        )
+        matched_staff.append((user, tenant, role))
+
+    # 2. Matching Customer Portal accounts (CustomerPortalUser)
+    customer_rows = (
+        db.query(CustomerPortalUser, Tenant, Account)
+        .join(Tenant, Tenant.id == CustomerPortalUser.tenant_id)
+        .join(Account, Account.id == CustomerPortalUser.account_id)
+        .filter(
+            func.lower(CustomerPortalUser.email) == email,
+            CustomerPortalUser.status == "Active",
+            Tenant.status == ACTIVE_TENANT_STATUS,
+        )
+        .all()
+    )
+    matched_customers = [
+        (cu, tenant, acct)
+        for cu, tenant, acct in customer_rows
+        if cu.password_hash and verify_password(data.password, cu.password_hash)
+    ]
+
+    if not matched_staff and not matched_customers:
+        if staff_reset_blocked:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "You requested a password reset. Complete the reset before "
+                    "logging in. If your OTP expired, request a new one."
+                ),
+            )
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # 3. Apply explicit selection if provided
+    if data.account_type == "staff":
+        matched_customers = []
+        if data.tenant_id is not None:
+            matched_staff = [item for item in matched_staff if item[1].id == data.tenant_id]
+    elif data.account_type == "customer":
+        matched_staff = []
+        if data.tenant_id is not None:
+            matched_customers = [item for item in matched_customers if item[1].id == data.tenant_id]
+    elif data.tenant_id is not None:
+        matched_staff = [item for item in matched_staff if item[1].id == data.tenant_id]
+        matched_customers = [item for item in matched_customers if item[1].id == data.tenant_id]
+
+    total_matches = len(matched_staff) + len(matched_customers)
+    if total_matches == 0:
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+
+    # 4. Multiple matches -> return switcher options
+    if total_matches > 1:
+        options = []
+        for user, tenant, role in matched_staff:
+            options.append(
+                {
+                    "account_type": "staff",
+                    "dashboard": "Staff Dashboard",
+                    "user_id": str(user.id),
+                    "tenant_id": str(tenant.id),
+                    "tenant_name": tenant.name,
+                    "industry": tenant.industry,
+                    "role": role.name if role else None,
+                }
+            )
+        for cu, tenant, acct in matched_customers:
+            options.append(
+                {
+                    "account_type": "customer",
+                    "dashboard": "Customer Portal",
+                    "customer_id": str(cu.id),
+                    "tenant_id": str(tenant.id),
+                    "tenant_name": tenant.name,
+                    "industry": tenant.industry,
+                    "account_id": str(acct.id),
+                    "account_name": acct.name,
+                }
+            )
+        return {
+            "requires_selection": True,
+            "message": "Multiple accounts matched your credentials. Please select Staff Dashboard or Customer Portal to continue.",
+            "options": options,
+        }
+
+    # 5. Single Staff match -> proceed with Staff MFA/login flow
+    if matched_staff:
+        user, tenant, role = matched_staff[0]
+        ensure_tenant_active(db, user.tenant_id)
+        mfa = db.query(UserMFA).filter(UserMFA.user_id == user.id).first()
+        mfa_token_purpose = "mfa_challenge" if mfa and mfa.enabled else "mfa_enrollment"
+        mfa_token = create_mfa_token(
+            {
+                "user_id": str(user.id),
+                "tenant_id": str(user.tenant_id),
+                "role": role.name if role else None,
+            },
+            purpose=mfa_token_purpose,
+        )
+        return {
+            "requires_selection": False,
+            "account_type": "staff",
+            "dashboard": "Staff Dashboard",
+            "message": (
+                "MFA verification required"
+                if mfa_token_purpose == "mfa_challenge"
+                else "MFA enrollment required"
+            ),
+            "mfa_required": True,
+            "mfa_setup_required": mfa_token_purpose == "mfa_enrollment",
+            "mfa_token": mfa_token,
+            "next_step": (
+                "mfa_enrollment"
+                if mfa_token_purpose == "mfa_enrollment"
+                else "mfa_verification"
+            ),
+            "user": {
+                "id": str(user.id),
+                "name": user.full_name,
+                "email": user.email,
+                "status": user.status,
+                "must_change_password": user.must_change_password,
+                "profile_completed": user.profile_completed,
+            },
+            "tenant": {
+                "id": str(tenant.id),
+                "name": tenant.name,
+                "industry": tenant.industry,
+            },
+            "role": role.name if role else None,
+        }
+
+    # 6. Single Customer match -> issue Customer Portal tokens
+    portal_user, tenant, _acct = matched_customers[0]
+    all_matched_portal_users = [item[0] for item in matched_customers]
+    linked = build_linked_workspaces(all_matched_portal_users)
+    portal_user.last_login_at = utcnow_naive()
+    refresh_token = make_refresh_token(portal_user, db, linked=linked)
+    db.commit()
+    return {
+        "requires_selection": False,
+        "account_type": "customer",
+        "dashboard": "Customer Portal",
+        "access_token": make_access_token(portal_user, linked),
+        "token_type": "bearer",
+        "refresh_token": refresh_token,
+        "expires_in_minutes": settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES,
+        "customer": {
+            "id": str(portal_user.id),
+            "email": portal_user.email,
+            "tenant_id": str(portal_user.tenant_id),
+            "account_id": str(portal_user.account_id),
+            "contact_id": str(portal_user.contact_id),
+        },
+        "tenant": {
+            "id": str(tenant.id),
+            "name": tenant.name,
+            "industry": tenant.industry,
+        },
     }

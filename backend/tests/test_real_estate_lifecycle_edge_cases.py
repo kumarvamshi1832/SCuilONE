@@ -412,16 +412,28 @@ def test_alembic_single_head_and_migration_chain():
     heads = script.get_heads()
 
     assert len(heads) == 1
+    assert heads[0] == "6c4dc819c6ff"
 
-    # The single head is the merge point joining the Real Estate and Software CRM histories.
     head_rev = script.get_revision(heads[0])
-    assert set(head_rev.down_revision) == {"417a774b3d97", "p9h5e2j6f872"}
+    assert set(head_rev.down_revision) == {
+        "7b84fee8fb26",
+        "t4u5v6w7x8y9",
+    }
 
-    chain = {r.revision for r in script.iterate_revisions(heads[0], "base")}
+    chain = {
+        revision.revision
+        for revision in script.iterate_revisions(heads[0], "base")
+    }
+
+    assert "7b84fee8fb26" in chain
     assert "417a774b3d97" in chain
     assert "p9h5e2j6f872" in chain
 
-    # Preserve the existing Real Estate migration in the chain.
+    assert "q1r2s3t4u5v6" in chain
+    assert "r2s3t4u5v6w7" in chain
+    assert "s3t4u5v6w7x8" in chain
+    assert "t4u5v6w7x8y9" in chain
+
     rev = script.get_revision("e4b9c2f7a108")
     assert rev.down_revision == "a8c5d7e9f1b3"
     assert "e4b9c2f7a108" in chain

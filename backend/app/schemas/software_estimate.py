@@ -91,8 +91,13 @@ class SoftwareEstimateCreate(BaseModel):
         max_length=50,
     )
 
-    billing_type: Literal["Fixed Price", "Time & Material"] = "Fixed Price"
+    billing_type: Literal["Fixed Price", "Time & Material", "Monthly Retainer"] = "Fixed Price"
     hourly_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    retainer_amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    included_hours: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    overage_hourly_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    billing_cycle: Literal["Monthly", "Quarterly", "Annual"] | None = None
+    unused_hours_policy: Literal["Expire", "Carry Forward"] | None = None
 
     currency: CurrencyCode = "INR"
     issue_date: date = Field(default_factory=date.today)
@@ -114,10 +119,25 @@ class SoftwareEstimateCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self):
-        if self.billing_type == "Time & Material" and self.hourly_rate is None:
-            raise ValueError("hourly_rate is required for Time & Material estimates")
-        if self.billing_type == "Fixed Price" and self.hourly_rate is not None:
-            raise ValueError("hourly_rate is only applicable to Time & Material estimates")
+        if self.billing_type == "Time & Material":
+            if self.hourly_rate is None:
+                raise ValueError("hourly_rate is required for Time & Material estimates")
+            if self.retainer_amount is not None or self.billing_cycle is not None or self.included_hours is not None or self.overage_hourly_rate is not None or self.unused_hours_policy is not None:
+                raise ValueError("Retainer fields are only applicable to Monthly Retainer estimates")
+        elif self.billing_type == "Fixed Price":
+            if self.hourly_rate is not None:
+                raise ValueError("hourly_rate is only applicable to Time & Material estimates")
+            if self.retainer_amount is not None or self.billing_cycle is not None or self.included_hours is not None or self.overage_hourly_rate is not None or self.unused_hours_policy is not None:
+                raise ValueError("Retainer fields are only applicable to Monthly Retainer estimates")
+        elif self.billing_type == "Monthly Retainer":
+            if self.hourly_rate is not None:
+                raise ValueError("hourly_rate is not used for Monthly Retainer estimates; use overage_hourly_rate instead")
+            if self.retainer_amount is None:
+                raise ValueError("retainer_amount > 0 is required for Monthly Retainer estimates")
+            if self.billing_cycle is None:
+                raise ValueError("billing_cycle is required for Monthly Retainer estimates")
+            if self.unused_hours_policy is None:
+                self.unused_hours_policy = "Expire"
         if self.expiry_date and self.expiry_date < self.issue_date:
             raise ValueError("Expiry date cannot be before issue date")
         return self
@@ -128,8 +148,13 @@ class SoftwareEstimateUpdate(BaseModel):
     description: str | None = None
     assigned_to: UUID | None = None
 
-    billing_type: Literal["Fixed Price", "Time & Material"] | None = None
+    billing_type: Literal["Fixed Price", "Time & Material", "Monthly Retainer"] | None = None
     hourly_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    retainer_amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    included_hours: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    overage_hourly_rate: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    billing_cycle: Literal["Monthly", "Quarterly", "Annual"] | None = None
+    unused_hours_policy: Literal["Expire", "Carry Forward"] | None = None
 
     currency: CurrencyCode | None = None
     issue_date: date | None = None
@@ -175,6 +200,11 @@ class SoftwareEstimateResponse(BaseModel):
     currency: str
     billing_type: str
     hourly_rate: Decimal | None
+    retainer_amount: Decimal | None = None
+    included_hours: Decimal | None = None
+    overage_hourly_rate: Decimal | None = None
+    billing_cycle: str | None = None
+    unused_hours_policy: str | None = None
     issue_date: date
     expiry_date: date | None
 

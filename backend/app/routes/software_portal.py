@@ -546,6 +546,48 @@ def portal_sign_contract_with_evidence(request: Request, response: Response,
     return {"contract_id": str(contract.id), "status": contract.status, "signed_at": now, "document_sha256": sha}
 
 
+@router.get("/projects/{project_id}/meetings")
+@limiter.limit("30/minute")
+def portal_list_project_meetings(
+    request: Request,
+    response: Response,
+    project_id: UUID,
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    """Read-only list of meetings marked visible_to_customer for the customer's project."""
+    from app.models.software_growth_and_integrations import SoftwareMeeting
+
+    proj = _portal_owns_project(db, portal, project_id)
+    rows = (
+        db.query(SoftwareMeeting)
+        .filter(
+            SoftwareMeeting.tenant_id == portal["tenant_id"],
+            SoftwareMeeting.project_id == proj.id,
+            SoftwareMeeting.visible_to_customer.is_(True),
+        )
+        .order_by(SoftwareMeeting.scheduled_start.asc())
+        .all()
+    )
+    return {
+        "project_id": str(proj.id),
+        "items": [
+            {
+                "id": str(m.id),
+                "meeting_type": m.meeting_type,
+                "subject": m.subject,
+                "scheduled_start": m.scheduled_start.isoformat() if m.scheduled_start else None,
+                "scheduled_end": m.scheduled_end.isoformat() if m.scheduled_end else None,
+                "location_or_link": m.location_or_link,
+                "status": m.status,
+                "outcome": m.outcome,
+                "next_step": m.next_step,
+            }
+            for m in rows
+        ],
+    }
+
+
 @router.get("/warranties")
 @limiter.limit("30/minute")
 def portal_list_warranties(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):

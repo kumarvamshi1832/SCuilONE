@@ -463,7 +463,7 @@ def get_project_time_summary(
                         (
                             and_(
                                 SoftwareTimeEntry.is_billable.is_(True),
-                                SoftwareTimeEntry.billing_status == "Approved",
+                                SoftwareTimeEntry.billing_status.in_(("Approved", "Invoiced")),
                             ),
                             SoftwareTimeEntry.duration_minutes,
                         ),

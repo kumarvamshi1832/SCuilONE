@@ -1,3 +1,4 @@
+"""Completion gate for hourly (Time & Material) software deals."""
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -41,6 +42,7 @@ def maybe_mark_hourly_deal_won(db: Session, tenant_id, project_id) -> bool:
         ~SoftwareTimeEntry.id.in_(db.query(SoftwareInvoiceItem.time_entry_id).filter(
             SoftwareInvoiceItem.tenant_id == tenant_id,
             SoftwareInvoiceItem.time_entry_id.is_not(None),
+            SoftwareInvoiceItem.is_voided.is_(False),
         )),
     ).first()
     if uninvoiced:

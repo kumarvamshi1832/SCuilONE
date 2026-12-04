@@ -582,6 +582,6 @@ def test_verify_all_63_software_crm_routes_registered():
                 if m not in ("HEAD", "OPTIONS"):
                     expected.add((m.upper(), r.path))
 
-    assert len(expected) == 63, f"Expected 63 routes, found {len(expected)}"
+    assert len(expected) == 64, f"Expected 63 routes, found {len(expected)}"
     missing = expected - mounted
     assert not missing, f"Unmounted Software CRM routes: {missing}"

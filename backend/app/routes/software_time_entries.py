@@ -18,6 +18,7 @@ from app.models.software_time_entry import SoftwareTimeEntry
 from app.schemas.software_time_entry import (
     ManualTimeEntryCreate,
     SoftwareTimeEntryResponse,
+    SoftwareTimeEntryUpdate,
     TimerStartRequest,
 )
 from app.services.audit_service import log_audit
@@ -224,6 +225,11 @@ def approve_time_entry_for_billing(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Time entry must be completed before billing approval",
         )
+    if entry.billing_status == "Invoiced":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invoiced time entries cannot be modified or re-approved; void the linked invoice first",
+        )
     if entry.billing_status == "Rejected":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -322,3 +328,105 @@ def list_time_entries(
         )
 
     return query.order_by(SoftwareTimeEntry.work_date.desc(), SoftwareTimeEntry.created_at.desc()).all()
+
+
+@router.post(
+    "/{entry_id}/reject-billing",
+    response_model=SoftwareTimeEntryResponse,
+)
+def reject_time_entry_for_billing(
+    entry_id: UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("software_contract.update")),
+    db: Session = Depends(get_db),
+):
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    user_id = UUID(str(current_user["user_id"]))
+    entry = get_time_entry_or_404(db, tenant_id, entry_id)
+    if entry.billing_status == "Invoiced":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invoiced time entries cannot be rejected; void the linked invoice first",
+        )
+    old_status = entry.billing_status
+    entry.billing_status = "Rejected"
+    log_audit(
+        db, tenant_id, user_id, "billing_rejected", "software_time_entry", entry.id,
+        "Rejected billable time entry",
+        before_data={"billing_status": old_status},
+        after_data={"billing_status": "Rejected"},
+    )
+    try:
+        db.commit()
+        db.refresh(entry)
+    except Exception:
+        db.rollback()
+        raise
+    return entry
+
+
+@router.patch(
+    "/{entry_id}",
+    response_model=SoftwareTimeEntryResponse,
+)
+def update_time_entry(
+    entry_id: UUID,
+    payload: SoftwareTimeEntryUpdate,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("activity.update")),
+    db: Session = Depends(get_db),
+):
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    user_id = UUID(str(current_user["user_id"]))
+    entry = get_time_entry_or_404(db, tenant_id, entry_id)
+    if entry.billing_status == "Invoiced":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invoiced time entries cannot be edited; void the linked invoice first",
+        )
+    changes = payload.model_dump(exclude_unset=True)
+    for field in ("duration_minutes", "work_date", "notes", "is_billable"):
+        if field in changes and changes[field] is not None:
+            setattr(entry, field, changes[field])
+    log_audit(
+        db, tenant_id, user_id, "update", "software_time_entry", entry.id,
+        "Updated software time entry",
+        after_data=changes,
+    )
+    try:
+        db.commit()
+        db.refresh(entry)
+    except Exception:
+        db.rollback()
+        raise
+    return entry
+
+
+@router.delete(
+    "/{entry_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_time_entry(
+    entry_id: UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("activity.delete")),
+    db: Session = Depends(get_db),
+):
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    user_id = UUID(str(current_user["user_id"]))
+    entry = get_time_entry_or_404(db, tenant_id, entry_id)
+    if entry.billing_status == "Invoiced":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Invoiced time entries cannot be deleted; void the linked invoice first",
+        )
+    db.delete(entry)
+    log_audit(
+        db, tenant_id, user_id, "delete", "software_time_entry", entry_id,
+        "Deleted software time entry",
+    )
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
