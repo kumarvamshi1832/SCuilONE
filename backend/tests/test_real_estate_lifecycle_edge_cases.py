@@ -412,12 +412,13 @@ def test_alembic_single_head_and_migration_chain():
     heads = script.get_heads()
 
     assert len(heads) == 1
-    assert heads[0] == "6c4dc819c6ff"
+    assert heads[0] == "f8e2c6a1b903"
 
     head_rev = script.get_revision(heads[0])
     assert set(head_rev.down_revision) == {
-        "7b84fee8fb26",
-        "t4u5v6w7x8y9",
+        "6c4dc819c6ff",
+        "d5f9b2c8e013",
+        "n8a4b2c9f701",
     }
 
     chain = {
