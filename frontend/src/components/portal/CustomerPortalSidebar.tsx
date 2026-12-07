@@ -16,6 +16,7 @@ import {
   ClockIcon,
   ChevronLeftIcon,
   MailIcon,
+  ShieldIcon,
   XIcon,
 } from "../common/SupportPortalIcons";
 
@@ -118,6 +119,21 @@ export const CustomerPortalSidebar: React.FC<CustomerPortalSidebarProps> = ({
           icon: <LayoutDashboardIcon size={19} />,
         },
         {
+          name: "Requirements",
+          path: "/portal/software-requirements",
+          icon: <FileSignatureIcon size={19} />,
+        },
+        {
+          name: "AI Assistant",
+          path: "/portal/ai-assistant",
+          icon: <MailIcon size={19} />,
+        },
+        {
+          name: "Change Requests",
+          path: "/portal/change-requests",
+          icon: <LayersIcon size={19} />,
+        },
+        {
           name: "Estimates",
           path: "/portal/estimates",
           icon: <CalculatorIcon size={19} />,
@@ -136,6 +152,11 @@ export const CustomerPortalSidebar: React.FC<CustomerPortalSidebarProps> = ({
           name: "Invoices",
           path: "/portal/invoices",
           icon: <ReceiptIcon size={19} />,
+        },
+        {
+          name: "Warranty & AMC",
+          path: "/portal/warranties",
+          icon: <ShieldIcon size={19} />,
         },
         {
           name: "Documents",

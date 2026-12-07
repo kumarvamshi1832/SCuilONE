@@ -1,5 +1,7 @@
 export interface PortalInviteCreate {
   contact_id: string;
+  /** Give a contact without an Account (e.g. an agency buyer) its own individual Account. */
+  create_account_if_missing?: boolean;
 }
 
 export interface PortalInviteResponse {
@@ -484,6 +486,13 @@ export interface PortalPayment {
 export interface PortalBooking {
   id: string;
   booking_number?: string;
+  /** Human-readable reference, e.g. BK-1A2B3C4D. */
+  booking_reference?: string;
+  /** Token (booking) amount and whether verified money covers it. */
+  token_amount?: string;
+  token_status?: "Verified" | "Under Verification" | "Pending";
+  /** Submitted payments awaiting verification; not counted as paid. */
+  pending_verification_amount?: string;
   property_id?: string;
   property_title?: string;
   status: string;

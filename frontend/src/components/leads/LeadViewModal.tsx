@@ -1,16 +1,24 @@
-import type { Lead } from "../../types/lead";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import type { Lead, LeadConversionAuditItem } from "../../types/lead";
+import type { AccountDetails } from "../../types/account";
 import { User } from "../../types/user";
 import { getLeadPermissions } from "../../utils/leadPermissions";
 import { formatDateTime } from "../../utils/dateFormatter";
 import { getLeadStatusLabel } from "../../utils/leadStatus";
+import { getLeadConversionHistory } from "../../services/leadService";
+import { getAccountById } from "../../services/accountService";
+import { getIndustryConfig } from "../../config/industryConfig";
 import CustomFieldsPanel from "../custom-fields/CustomFieldsPanel";
 import EmailTimeline from "../emails/EmailTimeline";
 
 interface LeadViewModalProps {
   lead: Lead;
   users: User[];
+  industrySlug?: string;
   onClose: () => void;
   onEdit: () => void;
+  onConvert?: () => void;
 }
 
 const permissions = getLeadPermissions();
@@ -50,7 +58,47 @@ function isValidReadableText(text?: string | null): boolean {
   return /[\p{L}\p{N}]/u.test(trimmed);
 }
 
-export default function LeadViewModal({ lead, users, onClose, onEdit }: LeadViewModalProps) {
+export default function LeadViewModal({
+  lead,
+  users,
+  industrySlug = "real-estate",
+  onClose,
+  onEdit,
+  onConvert,
+}: LeadViewModalProps) {
+  const industryConfig = getIndustryConfig(industrySlug);
+  const isRealEstate = industrySlug === "real-estate";
+
+  const [linkedAccount, setLinkedAccount] = useState<AccountDetails | null>(null);
+  const [auditHistory, setAuditHistory] = useState<LeadConversionAuditItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setHistoryLoading(true);
+    Promise.all([
+      lead.account_id ? getAccountById(lead.account_id).catch(() => null) : Promise.resolve(null),
+      getLeadConversionHistory(lead.id).catch(() => []),
+    ])
+      .then(([acc, history]) => {
+        if (!active) return;
+        setLinkedAccount(acc);
+        setAuditHistory(history);
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lead.id, lead.account_id]);
+
+  const conversionEvents = auditHistory.filter(
+    (item) =>
+      item.action.toLowerCase().includes("convert") ||
+      Boolean(item.after_data && ("contact_id" in item.after_data || "account_id" in item.after_data))
+  );
+
   const assignedUser = lead.assigned_to && typeof lead.assigned_to === "string" && lead.assigned_to.trim()
     ? users.find((u) => u.id && u.id.trim().toLowerCase() === lead.assigned_to?.trim().toLowerCase())
     : null;
@@ -172,6 +220,89 @@ export default function LeadViewModal({ lead, users, onClose, onEdit }: LeadView
             </div>
           )}
 
+          {/* Conversion Status & History */}
+          <div className="lead-conversion-history-box">
+            <div className="lead-conversion-history-header">
+              <span>
+                Conversion &amp; Linked {industryConfig.accountLabel}
+              </span>
+              {lead.status === "Converted" ? (
+                <span className="lead-status-badge status-converted">Converted</span>
+              ) : (
+                <span className="lead-status-badge status-qualified">Ready to Convert</span>
+              )}
+            </div>
+
+            {lead.account_id && (
+              <div className="lead-linked-record-row">
+                <span>Linked {industryConfig.accountLabel.replace(/s$/, "")}:</span>
+                <strong>{linkedAccount?.name || lead.account_id}</strong>
+                <Link
+                  to={`/${industrySlug}/accounts`}
+                  className="lead-inline-link"
+                  onClick={onClose}
+                >
+                  Open {industryConfig.accountLabel}
+                </Link>
+              </div>
+            )}
+
+            {isRealEstate && lead.status === "Converted" && (
+              <div className="lead-linked-record-row">
+                <span>Property Owner Portal:</span>
+                <Link
+                  to={`/${industrySlug}/owner-dashboard`}
+                  state={{
+                    prefillOwner: {
+                      full_name: lead.full_name,
+                      email: lead.email || "",
+                      phone: lead.phone || "",
+                    },
+                  }}
+                  className="lead-inline-link"
+                  onClick={onClose}
+                >
+                  Register as Managed Property Owner →
+                </Link>
+              </div>
+            )}
+
+            {historyLoading ? (
+              <p className="lead-history-muted">Loading conversion audit history...</p>
+            ) : conversionEvents.length > 0 ? (
+              <ul className="lead-history-list">
+                {conversionEvents.map((ev) => {
+                  const after = (ev.after_data || {}) as Record<string, unknown>;
+                  return (
+                    <li key={ev.id} className="lead-history-item">
+                      <div className="lead-history-item-top">
+                        <strong>{ev.description || ev.action}</strong>
+                        <span>{formatDateTime(ev.created_at)}</span>
+                      </div>
+                      <div className="lead-history-chips">
+                        {Boolean(after.contact_id) && (
+                          <span>Contact: {String(after.contact_id).slice(0, 8)}…</span>
+                        )}
+                        {Boolean(after.account_id) && (
+                          <span>Account: {String(after.account_id).slice(0, 8)}…</span>
+                        )}
+                        {Boolean(after.deal_id) && (
+                          <span>Deal: {String(after.deal_id).slice(0, 8)}…</span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="lead-history-muted">
+                {lead.status === "Converted"
+                  ? "Lead converted in CRM."
+                  : "No conversion recorded yet."}
+              </p>
+            )}
+          </div>
+
           <CustomFieldsPanel key={`cf-${lead.id}`} entity="lead" recordId={lead.id} canEdit={permissions.canEdit} />
           <EmailTimeline key={`em-${lead.id}`} entity="lead" recordId={lead.id} recipient={lead.email} />
         </div>
@@ -180,6 +311,11 @@ export default function LeadViewModal({ lead, users, onClose, onEdit }: LeadView
           <button className="btn-secondary" onClick={onClose}>
             Close
           </button>
+          {permissions.canEdit && lead.status !== "Converted" && onConvert && (
+            <button type="button" className="btn-convert-lead" onClick={onConvert}>
+              Convert Lead
+            </button>
+          )}
           {permissions.canEdit && (
             <button className="btn-primary" onClick={onEdit}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">

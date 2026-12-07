@@ -1,4 +1,15 @@
-export type SoftwareBillingType = "Fixed Price" | "Time & Material";
+export type SoftwareBillingType = "Fixed Price" | "Time & Material" | "Monthly Retainer";
+export type SoftwareBillingCycle = "Monthly" | "Quarterly" | "Annual";
+export type SoftwareUnusedHoursPolicy = "Expire" | "Carry Forward";
+
+/** Only filled when the billing type is "Monthly Retainer". */
+export interface SoftwareRetainerTerms {
+  retainer_amount: number | null;
+  billing_cycle: SoftwareBillingCycle | null;
+  included_hours: number | null;
+  overage_hourly_rate: number | null;
+  unused_hours_policy: SoftwareUnusedHoursPolicy | null;
+}
 
 export type SoftwareEstimateStatus =
   | "Draft"
@@ -37,7 +48,7 @@ export interface SoftwareEstimateItemCreate {
   sort_order?: number;
 }
 
-export interface SoftwareEstimate {
+export interface SoftwareEstimate extends Partial<SoftwareRetainerTerms> {
   id: string;
   tenant_id: string;
   created_by?: string | null;
@@ -75,7 +86,7 @@ export interface SoftwareEstimate {
   items: SoftwareEstimateItem[];
 }
 
-export interface SoftwareEstimateCreate {
+export interface SoftwareEstimateCreate extends Partial<SoftwareRetainerTerms> {
   software_requirement_id: string;
   title: string;
   description?: string | null;
@@ -101,7 +112,7 @@ export interface SoftwareEstimateCreate {
   items: SoftwareEstimateItemCreate[];
 }
 
-export interface SoftwareEstimateUpdate {
+export interface SoftwareEstimateUpdate extends Partial<SoftwareRetainerTerms> {
   title?: string;
   description?: string | null;
   assigned_to?: string | null;

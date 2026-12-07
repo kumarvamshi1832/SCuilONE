@@ -82,14 +82,24 @@ export type RentalPaymentPlan = (typeof RENTAL_PAYMENT_PLANS)[number];
  * request and cancel it while it is still open. Everything comes from /api/v1/customer-portal/rental-* - the backend holds the
  * property when the request is submitted, and decides whether it can be cancelled.
  */
-export default function PortalRentalRequests({ names, onChanged }: { names: Record<string, string>; onChanged?: () => void }) {
+export default function PortalRentalRequests({
+  names,
+  onChanged,
+  viewMode: propViewMode,
+  onViewModeChange,
+}: {
+  names: Record<string, string>;
+  onChanged?: () => void;
+  viewMode?: "grid" | "table";
+  onViewModeChange?: (mode: "grid" | "table") => void;
+}) {
   const [requests, setRequests] = useState<RentalBookingRequest[] | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [propertyNames, setPropertyNames] = useState<Record<string, string>>({});
-  const [viewMode, setViewMode] = useState<"grid" | "table">(() => {
+  const [localViewMode, setLocalViewMode] = useState<"grid" | "table">(() => {
     try {
       return (localStorage.getItem("cp_rental_requests_view") as "grid" | "table") || "grid";
     } catch {
@@ -97,8 +107,14 @@ export default function PortalRentalRequests({ names, onChanged }: { names: Reco
     }
   });
 
+  const viewMode = propViewMode ?? localViewMode;
+
   const handleToggleView = (mode: "grid" | "table") => {
-    setViewMode(mode);
+    if (onViewModeChange) {
+      onViewModeChange(mode);
+    } else {
+      setLocalViewMode(mode);
+    }
     try {
       localStorage.setItem("cp_rental_requests_view", mode);
     } catch {
@@ -109,7 +125,16 @@ export default function PortalRentalRequests({ names, onChanged }: { names: Reco
   const load = useCallback(async () => {
     setError(null);
     try {
-      setRequests(await getPortalRentalBookingRequests());
+      const [reqs, props] = await Promise.all([
+        getPortalRentalBookingRequests(),
+        getPortalRentalProperties().catch(() => [] as EligibleRentalProperty[]),
+      ]);
+      setRequests(reqs);
+      const map: Record<string, string> = {};
+      props.forEach((p) => {
+        map[p.id] = p.name;
+      });
+      setPropertyNames(map);
     } catch (err) {
       setError(getApiErrorMessage(err, "Failed to load your rental requests."));
       setRequests((prev) => prev ?? []);

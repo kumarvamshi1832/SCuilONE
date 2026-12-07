@@ -344,6 +344,32 @@
   border-top: 1px solid #e2e8f0;
 }
 
+/* ─── Change password rules ─── */
+.profile-password-rules {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 6px 16px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.profile-password-rules li.met {
+  color: #15803d;
+}
+
+body.dark .profile-password-rules,
+[data-theme="dark"] .profile-password-rules {
+  color: #94a3b8;
+}
+
+body.dark .profile-password-rules li.met,
+[data-theme="dark"] .profile-password-rules li.met {
+  color: #4ade80;
+}
+
 /* ─── Alerts & Messages ─── */
 .profile-alert,
 .profile-message {

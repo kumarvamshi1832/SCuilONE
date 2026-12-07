@@ -41,6 +41,7 @@ async function run() {
   const axios = axiosModule.default;
   const { apiClient } = await import("./authService");
   const { platformApiClient } = await import("./platformApiClient");
+  const { isAgencyPortalSession } = await import("../utils/authRouting");
   const {
     completeAuthenticatedLogin,
     invalidateVerifiedSessionCache,
@@ -48,6 +49,17 @@ async function run() {
     signOutAndRedirect,
     verifyExistingSession,
   } = await import("./authSession");
+  const {
+    AGENCY_ACCESS_TOKEN_KEY,
+    AGENCY_DATA_KEY,
+    AGENCY_MEMBER_KEY,
+    AGENCY_REFRESH_TOKEN_KEY,
+    agencyLogout,
+    getAgencyAccessToken,
+    getAgencyMember,
+    getCachedAgencyActorMe,
+    setAgencyAuthSession,
+  } = await import("./agencyAuthService");
 
   const revokedTokens: string[] = [];
 
@@ -107,6 +119,35 @@ async function run() {
           user_id: "u-re-sales",
           tenant_id: "t-re",
           role: "Sales User",
+          status: "active",
+          must_change_password: false,
+        },
+        "Bearer crm-re-agency-owner-token": {
+          user_id: "u-re-ag-owner",
+          tenant_id: "t-re-ag",
+          role: "Tenant Owner",
+          status: "active",
+          must_change_password: false,
+        },
+        "Bearer crm-re-company-owner-token": {
+          user_id: "u-re-co-owner",
+          tenant_id: "t-re-co",
+          role: "Tenant Owner",
+          status: "active",
+          must_change_password: false,
+        },
+        "Bearer crm-re-agency-agent-token": {
+          user_id: "u-re-ag-agent",
+          tenant_id: "t-re-ag",
+          role: "Sales User",
+          status: "active",
+          must_change_password: false,
+        },
+        "Bearer crm-re-agency-new-token": {
+          user_id: "u-re-ag-new",
+          tenant_id: "t-re-ag-new",
+          email: "owner@apexhorizon.test",
+          role: "Tenant Owner",
           status: "active",
           must_change_password: false,
         },
@@ -191,6 +232,26 @@ async function run() {
           company_name: "Acme Homes",
           industry: "Real Estate",
         },
+        "Bearer crm-re-agency-owner-token": {
+          tenant_id: "t-re-ag",
+          company_name: "Skyline Realty Agency",
+          industry: "Real Estate",
+        },
+        "Bearer crm-re-company-owner-token": {
+          tenant_id: "t-re-co",
+          company_name: "Skyline Developers",
+          industry: "Real Estate",
+        },
+        "Bearer crm-re-agency-agent-token": {
+          tenant_id: "t-re-ag",
+          company_name: "Skyline Realty Agency",
+          industry: "Real Estate",
+        },
+        "Bearer crm-re-agency-new-token": {
+          tenant_id: "t-re-ag-new",
+          company_name: "Apex Horizon Agency",
+          industry: "Real Estate",
+        },
         "Bearer invalid-role-token": {
           tenant_id: "t-re",
           company_name: "Acme Homes",
@@ -214,6 +275,105 @@ async function run() {
       }
       return {
         data: profile,
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    }
+
+    if (url.includes("/api/v1/real-estate/business-profile")) {
+      const profiles: Record<string, any> = {
+        "Bearer crm-re-sales-token": {
+          tenant_id: "t-re",
+          tenant_name: "Acme Homes",
+          industry: "Real Estate",
+          business_type: "real_estate_company",
+          dashboard_type: "real_estate_company",
+          agency_id: null,
+          agency_code: null,
+        },
+        "Bearer crm-re-agency-owner-token": {
+          tenant_id: "t-re-ag",
+          tenant_name: "Skyline Realty Agency",
+          industry: "Real Estate",
+          business_type: "real_estate_agency",
+          dashboard_type: "real_estate_agency",
+          agency_id: "ag-1",
+          agency_code: "AGN-2026-0001",
+        },
+        "Bearer crm-re-company-owner-token": {
+          tenant_id: "t-re-co",
+          tenant_name: "Skyline Developers",
+          industry: "Real Estate",
+          business_type: "real_estate_company",
+          dashboard_type: "real_estate_company",
+          agency_id: null,
+          agency_code: null,
+        },
+        "Bearer crm-re-agency-agent-token": {
+          tenant_id: "t-re-ag",
+          tenant_name: "Skyline Realty Agency",
+          industry: "Real Estate",
+          business_type: "real_estate_agency",
+          dashboard_type: "real_estate_agency",
+          agency_id: "ag-1",
+          agency_code: "AGN-2026-0001",
+        },
+        "Bearer crm-re-agency-new-token": {
+          tenant_id: "t-re-ag-new",
+          tenant_name: "Apex Horizon Agency",
+          industry: "Real Estate",
+          business_type: "real_estate_agency",
+          dashboard_type: "real_estate_agency",
+          agency_id: "ag-new",
+          agency_code: "AGN-2026-9999",
+        },
+      };
+      return {
+        data: profiles[auth] || { tenant_id: "t-re", tenant_name: "Acme", industry: "Real Estate" },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      };
+    }
+
+    if (url.includes("/api/v1/agency-auth/me")) {
+      const actors: Record<string, any> = {
+        "Bearer crm-re-agency-owner-token": {
+          agency_id: "ag-1",
+          agency_code: "AGN-2026-0001",
+          display_name: "Skyline Realty Agency",
+          operating_mode: "paid_tenant",
+          tenant_id: "t-re-ag",
+          email: "owner@skylinerealty.test",
+          role: "agency_owner",
+          can_manage_independent_crm: true,
+        },
+        "Bearer crm-re-agency-agent-token": {
+          agency_id: "ag-1",
+          agency_code: "AGN-2026-0001",
+          display_name: "Skyline Realty Agency",
+          operating_mode: "paid_tenant",
+          tenant_id: "t-re-ag",
+          email: "agent@skylinerealty.test",
+          role: "agency_agent",
+          can_manage_independent_crm: true,
+        },
+        "Bearer crm-re-agency-new-token": {
+          agency_id: "ag-new",
+          agency_code: "AGN-2026-9999",
+          display_name: "Apex Horizon Agency",
+          operating_mode: "paid_tenant",
+          tenant_id: "t-re-ag-new",
+          email: "owner@apexhorizon.test",
+          role: "agency_owner",
+          can_manage_independent_crm: true,
+        },
+      };
+      return {
+        data: actors[auth],
         status: 200,
         statusText: "OK",
         headers: {},
@@ -400,6 +560,225 @@ async function run() {
   const afterLogout = await verifyExistingSession();
   assert.equal(afterLogout.status, "unauthenticated");
   console.log("✓ Test 7: Logout revokes token, clears storage, and invalidates verification cache");
+
+  // Test 8: Real Estate Agency Owner routes to /agency/dashboard and survives reload & storage tampering
+  sessionStorage.clear();
+  invalidateVerifiedSessionCache();
+  const agOwnerRes = await completeAuthenticatedLogin({
+    access_token: "crm-re-agency-owner-token",
+    refresh_token: "ag-owner-rt",
+    token_type: "bearer",
+    role: "Tenant Owner",
+    tenant: {
+      id: "t-re-ag",
+      name: "Skyline Realty Agency",
+      industry: "Real Estate",
+      business_type: "real_estate_agency",
+      dashboard_type: "real_estate_agency",
+    },
+    message: "ok",
+  });
+  assert.equal(agOwnerRes.ok, true);
+  if (agOwnerRes.ok) {
+    assert.equal(agOwnerRes.session.kind, "crm");
+    assert.equal(agOwnerRes.session.destination, "/agency/dashboard");
+    assert.equal(agOwnerRes.session.tenant?.business_type, "real_estate_agency");
+  }
+  const storedAgencyTenant = JSON.parse(sessionStorage.getItem("tenant") || "{}");
+  assert.equal(storedAgencyTenant.business_type, "real_estate_agency");
+  assert.equal(storedAgencyTenant.agency_id, "ag-1");
+
+  // Simulate tampered local tenant business_type and re-verify against server
+  sessionStorage.setItem(
+    "tenant",
+    JSON.stringify({ id: "t-re-ag", name: "Tampered", industry: "Real Estate", business_type: "real_estate_company" })
+  );
+  const agOwnerReload = await verifyExistingSession({ force: true });
+  assert.equal(agOwnerReload.status, "authenticated");
+  if (agOwnerReload.status === "authenticated") {
+    assert.equal(agOwnerReload.session.destination, "/agency/dashboard");
+  }
+  console.log("✓ Test 8: Real Estate Agency Owner routed to /agency/dashboard using server business_type & agency membership");
+
+  // Test 9: Individual / Real Estate Company Owner retains /real-estate/dashboard
+  sessionStorage.clear();
+  invalidateVerifiedSessionCache();
+  const coOwnerRes = await completeAuthenticatedLogin({
+    access_token: "crm-re-company-owner-token",
+    refresh_token: "co-owner-rt",
+    token_type: "bearer",
+    role: "Tenant Owner",
+    tenant: {
+      id: "t-re-co",
+      name: "Skyline Developers",
+      industry: "Real Estate",
+      business_type: "real_estate_company",
+      dashboard_type: "real_estate_company",
+    },
+    message: "ok",
+  });
+  assert.equal(coOwnerRes.ok, true);
+  if (coOwnerRes.ok) {
+    assert.equal(coOwnerRes.session.destination, "/real-estate/dashboard");
+  }
+  console.log("✓ Test 9: Real Estate Company / Individual Owner retains /real-estate/dashboard");
+
+  // Test 10: Paid Agency non-owner member (Sales User / agency_agent) retains role dashboard
+  sessionStorage.clear();
+  invalidateVerifiedSessionCache();
+  const agAgentRes = await completeAuthenticatedLogin({
+    access_token: "crm-re-agency-agent-token",
+    refresh_token: "ag-agent-rt",
+    token_type: "bearer",
+    role: "Sales User",
+    tenant: {
+      id: "t-re-ag",
+      name: "Skyline Realty Agency",
+      industry: "Real Estate",
+      business_type: "real_estate_agency",
+      dashboard_type: "real_estate_agency",
+    },
+    message: "ok",
+  });
+  assert.equal(agAgentRes.ok, true);
+  if (agAgentRes.ok) {
+    assert.equal(agAgentRes.session.destination, "/sales/dashboard");
+  }
+  console.log("✓ Test 10: Non-owner Paid Agency Sales User retains /sales/dashboard");
+
+  // Test 11: Stale Free External Agency session ("Rock's") MUST NOT shadow a newly logged-in Paid Agency
+  sessionStorage.clear();
+  localStorage.clear();
+  localStorage.setItem("portal_theme", "dark");
+  invalidateVerifiedSessionCache();
+
+  setAgencyAuthSession({
+    access_token: "free-rocks-token",
+    refresh_token: "free-rocks-rt",
+    refresh_token_expires_at: "2099-01-01T00:00:00Z",
+    token_type: "bearer",
+    agency: {
+      id: "ag-rocks",
+      agency_code: "AGN-ROCKS-1",
+      display_name: "Rock's",
+      operating_mode: "free_external",
+    },
+    member: {
+      id: "mem-rocks",
+      full_name: "Rock Broker",
+      email: "rock@rocks.test",
+      role: "agency_owner",
+    },
+  });
+  assert.equal(getAgencyAccessToken(), "free-rocks-token");
+  assert.equal(getCachedAgencyActorMe()?.display_name, "Rock's");
+
+  // Now simulate registering & logging in as a brand-new Paid Agency without clicking logout first
+  const newAgencyRes = await completeAuthenticatedLogin({
+    access_token: "crm-re-agency-new-token",
+    refresh_token: null,
+    token_type: "bearer",
+    role: "Tenant Owner",
+    user: { id: "u-re-ag-new", name: "Apex Owner", email: "owner@apexhorizon.test" },
+    tenant: {
+      id: "t-re-ag-new",
+      name: "Apex Horizon Agency",
+      industry: "Real Estate",
+      business_type: "real_estate_agency",
+      dashboard_type: "real_estate_agency",
+    },
+    message: "ok",
+  });
+  assert.equal(newAgencyRes.ok, true);
+  assert.equal(localStorage.getItem(AGENCY_ACCESS_TOKEN_KEY), null);
+  assert.equal(localStorage.getItem(AGENCY_REFRESH_TOKEN_KEY), null);
+  assert.equal(localStorage.getItem(AGENCY_DATA_KEY), null);
+  assert.equal(localStorage.getItem(AGENCY_MEMBER_KEY), null);
+  assert.equal(getAgencyAccessToken(), "crm-re-agency-new-token");
+  assert.equal(getAgencyMember(), null);
+  assert.equal(getCachedAgencyActorMe()?.display_name, "Apex Horizon Agency");
+  assert.equal(getCachedAgencyActorMe()?.email, "owner@apexhorizon.test");
+  assert.equal(localStorage.getItem("portal_theme"), "dark");
+  console.log("✓ Test 11: Free Agency session cleared on CRM Agency login; new account never inherits Rock's token or profile");
+
+  // Test 12: Account switch back to Free Agency clears Paid CRM tokens, and logout preserves theme only
+  setAgencyAuthSession({
+    access_token: "free-rocks-token-2",
+    refresh_token: "free-rocks-rt-2",
+    refresh_token_expires_at: "2099-01-01T00:00:00Z",
+    token_type: "bearer",
+    agency: {
+      id: "ag-rocks",
+      agency_code: "AGN-ROCKS-1",
+      display_name: "Rock's",
+      operating_mode: "free_external",
+    },
+    member: {
+      id: "mem-rocks",
+      full_name: "Rock Broker",
+      email: "rock@rocks.test",
+      role: "agency_owner",
+    },
+  });
+  assert.equal(sessionStorage.getItem("access_token"), null);
+  assert.equal(localStorage.getItem("access_token"), null);
+  assert.equal(getAgencyAccessToken(), "free-rocks-token-2");
+  agencyLogout({ includePaidCrm: true });
+  assert.equal(getAgencyAccessToken(), null);
+  assert.equal(localStorage.getItem("portal_theme"), "dark");
+  console.log("✓ Test 12: Account switching and full logout isolate sessions cleanly while preserving theme preference");
+
+  // Test 13: Role/portal separation guard + account switching (Agency -> Tenant -> Agency)
+  sessionStorage.clear();
+  localStorage.clear();
+  invalidateVerifiedSessionCache();
+
+  // TEST A: Login as Paid Agency -> lands exclusively on /agency/dashboard and isAgencyPortalSession is true
+  const agStepA = await completeAuthenticatedLogin({
+    access_token: "crm-re-agency-owner-token",
+    refresh_token: "ag-switch-1",
+    token_type: "bearer",
+    message: "ok",
+  });
+  assert.equal(agStepA.ok, true);
+  if (agStepA.ok) {
+    assert.equal(agStepA.session.destination, "/agency/dashboard");
+    assert.equal(isAgencyPortalSession(agStepA.session), true, "Agency user must be isolated from Tenant CRM routes");
+  }
+  const agRefresh = await verifyExistingSession({ force: true });
+  assert.equal(agRefresh.status, "authenticated");
+  if (agRefresh.status === "authenticated") {
+    assert.equal(isAgencyPortalSession(agRefresh.session), true);
+  }
+
+  // Sign out of Agency, then TEST B: Login as Individual / Tenant Company -> lands on /real-estate/dashboard & isAgencyPortalSession is false
+  await signOutAndRedirect();
+  const tenantStepB = await completeAuthenticatedLogin({
+    access_token: "crm-re-company-owner-token",
+    refresh_token: "co-switch-1",
+    token_type: "bearer",
+    message: "ok",
+  });
+  assert.equal(tenantStepB.ok, true);
+  if (tenantStepB.ok) {
+    assert.equal(tenantStepB.session.destination, "/real-estate/dashboard");
+    assert.equal(isAgencyPortalSession(tenantStepB.session), false, "Tenant Company user keeps CRM Workspace routes");
+  }
+
+  // Sign out of Tenant, then TEST C: Login as Agency again -> isolated back to /agency/dashboard
+  await signOutAndRedirect();
+  const agStepC = await completeAuthenticatedLogin({
+    access_token: "crm-re-agency-new-token",
+    refresh_token: "ag-switch-2",
+    token_type: "bearer",
+    message: "ok",
+  });
+  assert.equal(agStepC.ok, true);
+  if (agStepC.ok) {
+    assert.equal(agStepC.session.destination, "/agency/dashboard");
+    assert.equal(isAgencyPortalSession(agStepC.session), true);
+  }
+  console.log("✓ Test 13: Agency vs Tenant portal boundaries and A->B->A account switching verified");
 
   console.log("=== All Auth Session Integration Tests Passed! ===");
 }

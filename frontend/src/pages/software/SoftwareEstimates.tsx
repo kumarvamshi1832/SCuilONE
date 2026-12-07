@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useLocation } from "react-router-dom";
 import {
   getSoftwareEstimates,
@@ -9,7 +9,7 @@ import {
 } from "../../services/softwareEstimateService";
 import { clearSoftwareForbidden, extractBackendDetail } from "../../services/softwareRequestManager";
 import { getSoftwareRequirements } from "../../services/softwareRequirementService";
-import { getUsers } from "../../services/userService";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
 import type {
   SoftwareEstimate,
   SoftwareEstimateCreate,
@@ -17,7 +17,16 @@ import type {
   SoftwareEstimateItemCreate,
   SoftwareEstimateStatus,
   SoftwareBillingType,
+  SoftwareBillingCycle,
+  SoftwareUnusedHoursPolicy,
+  SoftwareRetainerTerms,
 } from "../../types/softwareEstimate";
+import {
+  getRetainerError,
+  getRetainerPayload,
+  readRetainerTerms,
+  retainerCycleUnit,
+} from "../../utils/softwareRetainer";
 import {
   SOFTWARE_ESTIMATE_STATUSES,
   ESTIMATE_STATUS_TRANSITIONS,
@@ -28,6 +37,8 @@ import type { User } from "../../types/user";
 
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
+import { useEstimateGst } from "../../components/software-tax/useEstimateGst";
 import "./SoftwareModules.css";
 
 const INR = new Intl.NumberFormat("en-IN", {
@@ -128,7 +139,7 @@ export default function SoftwareEstimates() {
   const [submitting, setSubmitting] = useState(false);
 
   // Form State
-  const [formData, setFormData] = useState<{
+  const [formData, setFormData] = useState<SoftwareRetainerTerms & {
     software_requirement_id: string;
     title: string;
     description: string;
@@ -151,6 +162,7 @@ export default function SoftwareEstimates() {
     currency: "INR",
     billing_type: "Fixed Price",
     hourly_rate: null,
+    ...readRetainerTerms({}),
     issue_date: new Date().toISOString().slice(0, 10),
     expiry_date: "",
     status: "Draft",
@@ -257,6 +269,25 @@ export default function SoftwareEstimates() {
   }, [loadData]);
 
   const reqMap = useMemo(() => new Map(requirements.map((r) => [r.id, r.title])), [requirements]);
+
+  // GST for the customer behind the chosen requirement
+  const gst = useEstimateGst(
+    isModalOpen,
+    requirements.find((r) => r.id === formData.software_requirement_id)?.account_id
+  );
+  const autoTaxRef = useRef(0);
+
+  // A new estimate takes the GST rate from settings; a Tax % typed by hand is left alone
+  useEffect(() => {
+    const previous = autoTaxRef.current;
+    const next = gst.rate;
+    if (!isModalOpen || editingItem || next === null || next === previous) return;
+    autoTaxRef.current = next;
+    setFormData((prev) => ({
+      ...prev,
+      items: prev.items.map((it) => (Number(it.tax_percent || 0) === previous ? { ...it, tax_percent: next } : it)),
+    }));
+  }, [isModalOpen, editingItem, gst.rate]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u.full_name])), [users]);
 
   // Filtered List
@@ -287,7 +318,7 @@ export default function SoftwareEstimates() {
           quantity: 1,
           unit_price: 50000,
           discount_percent: 0,
-          tax_percent: 18,
+          tax_percent: gst.rate ?? 18,
           sort_order: prev.items.length + 1,
         },
       ],
@@ -322,6 +353,19 @@ export default function SoftwareEstimates() {
     });
   };
 
+  // For line item boxes that start at 0: the typed number replaces the 0 instead of joining it
+  const zeroStartInput = (index: number, field: "unit_price" | "discount_percent" | "tax_percent") => ({
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
+      if (formData.items[index]?.[field] === 0) e.target.select();
+    },
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      // "05000" -> "5000". React leaves the box alone when the number is unchanged.
+      const typed = e.target.value.replace(/^0+(?=\d)/, "");
+      if (typed !== e.target.value) e.target.value = typed;
+      handleItemChange(index, field, Number(typed));
+    },
+  });
+
   // Live calculation preview
   const previewTotals = useMemo(() => {
     let subtotal = 0;
@@ -348,6 +392,7 @@ export default function SoftwareEstimates() {
   const handleOpenCreate = async () => {
     setEditingItem(null);
     setFormError(null);
+    autoTaxRef.current = 0;
     let activeReqs = requirements;
     if (activeReqs.length === 0) {
       activeReqs = await loadRequirements(true);
@@ -360,6 +405,7 @@ export default function SoftwareEstimates() {
       currency: "INR",
       billing_type: "Fixed Price",
       hourly_rate: null,
+      ...readRetainerTerms({}),
       issue_date: new Date().toISOString().slice(0, 10),
       expiry_date: "",
       status: "Draft",
@@ -392,6 +438,7 @@ export default function SoftwareEstimates() {
       currency: item.currency || "INR",
       billing_type: (item.billing_type as SoftwareBillingType) || "Fixed Price",
       hourly_rate: item.hourly_rate != null ? Number(item.hourly_rate) : null,
+      ...readRetainerTerms(item),
       issue_date: item.issue_date || new Date().toISOString().slice(0, 10),
       expiry_date: item.expiry_date || "",
       status: (item.status as SoftwareEstimateStatus) || "Draft",
@@ -451,6 +498,14 @@ export default function SoftwareEstimates() {
       }
     }
 
+    if (formData.billing_type === "Monthly Retainer" && !isLockedAfterDraft) {
+      const retainerError = getRetainerError(formData);
+      if (retainerError) {
+        setFormError(retainerError);
+        return;
+      }
+    }
+
     // Client-side status transition guard based on backend state machine
     if (editingItem) {
       const currentStatus = (editingItem.status as SoftwareEstimateStatus) || "Draft";
@@ -502,6 +557,7 @@ export default function SoftwareEstimates() {
             currency: formData.currency,
             billing_type: formData.billing_type,
             hourly_rate: formData.billing_type === "Time & Material" ? Number(formData.hourly_rate) : null,
+            ...getRetainerPayload(formData.billing_type, formData),
             issue_date: formData.issue_date,
             expiry_date: formData.expiry_date || null,
             status: formData.status,
@@ -535,6 +591,7 @@ export default function SoftwareEstimates() {
           currency: formData.currency,
           billing_type: formData.billing_type,
           hourly_rate: formData.billing_type === "Time & Material" ? Number(formData.hourly_rate) : null,
+          ...getRetainerPayload(formData.billing_type, formData),
           issue_date: formData.issue_date,
           expiry_date: formData.expiry_date || null,
           status: "Draft",
@@ -740,6 +797,10 @@ export default function SoftwareEstimates() {
                         <div style={{ fontSize: "0.75rem", color: "#0ea5e9" }}>
                           {formatCurrency(est.hourly_rate, est.currency)}/hr
                         </div>
+                      ) : est.billing_type === "Monthly Retainer" && est.retainer_amount != null ? (
+                        <div style={{ fontSize: "0.75rem", color: "#0ea5e9" }}>
+                          {formatCurrency(est.retainer_amount, est.currency)}/{retainerCycleUnit(est.billing_cycle)}
+                        </div>
                       ) : (
                         <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
                           Fixed Scope
@@ -851,6 +912,10 @@ export default function SoftwareEstimates() {
                           {est.billing_type === "Time & Material" && est.hourly_rate != null ? (
                             <span style={{ color: "#0ea5e9", fontWeight: 600 }}>
                               {formatCurrency(est.hourly_rate, est.currency)}/hr
+                            </span>
+                          ) : est.billing_type === "Monthly Retainer" && est.retainer_amount != null ? (
+                            <span style={{ color: "#0ea5e9", fontWeight: 600 }}>
+                              {formatCurrency(est.retainer_amount, est.currency)}/{retainerCycleUnit(est.billing_cycle)}
                             </span>
                           ) : (
                             <span>Fixed Scope</span>
@@ -1154,12 +1219,13 @@ export default function SoftwareEstimates() {
                         setFormData((prev) => ({
                           ...prev,
                           billing_type: val,
-                          hourly_rate: val === "Fixed Price" ? null : prev.hourly_rate,
+                          hourly_rate: val === "Time & Material" ? prev.hourly_rate : null,
                         }));
                       }}
                     >
                       <option value="Fixed Price">Fixed Price</option>
                       <option value="Time & Material">Time & Material</option>
+                      <option value="Monthly Retainer">Monthly Retainer</option>
                     </select>
                   </div>
 
@@ -1187,6 +1253,109 @@ export default function SoftwareEstimates() {
                         Rate per hour for Time & Material billing (&gt; 0).
                       </span>
                     </div>
+                  )}
+
+                  {formData.billing_type === "Monthly Retainer" && (
+                    <>
+                      <div className="sw-form-group">
+                        <label>Billing Cycle *</label>
+                        <select
+                          className="sw-form-select"
+                          value={formData.billing_cycle || "Monthly"}
+                          disabled={isLockedAfterDraft}
+                          onChange={(e) => {
+                            const val = e.target.value as SoftwareBillingCycle;
+                            setFormData((prev) => ({ ...prev, billing_cycle: val }));
+                          }}
+                        >
+                          <option value="Monthly">Monthly</option>
+                          <option value="Quarterly">Quarterly</option>
+                          <option value="Annual">Annual</option>
+                        </select>
+                      </div>
+
+                      <div className="sw-form-group">
+                        <label>
+                          Retainer Fee ({formData.currency} per {retainerCycleUnit(formData.billing_cycle)}) *
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="sw-form-input"
+                          required
+                          placeholder="e.g. 50000"
+                          disabled={isLockedAfterDraft}
+                          value={formData.retainer_amount ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              retainer_amount: val === "" ? null : parseFloat(val),
+                            }));
+                          }}
+                        />
+                        <span style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "4px", display: "block" }}>
+                          The Estimated Total below still comes from the line items.
+                        </span>
+                      </div>
+
+                      <div className="sw-form-group">
+                        <label>Included Hours (per {retainerCycleUnit(formData.billing_cycle)})</label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          className="sw-form-input"
+                          placeholder="e.g. 40"
+                          disabled={isLockedAfterDraft}
+                          value={formData.included_hours ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              included_hours: val === "" ? null : parseFloat(val),
+                            }));
+                          }}
+                        />
+                      </div>
+
+                      <div className="sw-form-group">
+                        <label>Extra Hour Rate ({formData.currency}/hr)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="sw-form-input"
+                          placeholder="e.g. 1500"
+                          disabled={isLockedAfterDraft}
+                          value={formData.overage_hourly_rate ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              overage_hourly_rate: val === "" ? null : parseFloat(val),
+                            }));
+                          }}
+                        />
+                      </div>
+
+                      <div className="sw-form-group">
+                        <label>Unused Hours</label>
+                        <select
+                          className="sw-form-select"
+                          value={formData.unused_hours_policy || "Expire"}
+                          disabled={isLockedAfterDraft}
+                          onChange={(e) => {
+                            const val = e.target.value as SoftwareUnusedHoursPolicy;
+                            setFormData((prev) => ({ ...prev, unused_hours_policy: val }));
+                          }}
+                        >
+                          <option value="Expire">Expire</option>
+                          <option value="Carry Forward">Carry Forward</option>
+                        </select>
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -1273,9 +1442,7 @@ export default function SoftwareEstimates() {
                             step="any"
                             required
                             value={item.unit_price}
-                            onChange={(e) =>
-                              handleItemChange(idx, "unit_price", Number(e.target.value))
-                            }
+                            {...zeroStartInput(idx, "unit_price")}
                           />
                         </div>
                         <div className="sw-estimate-item-field sw-field-disc">
@@ -1288,9 +1455,7 @@ export default function SoftwareEstimates() {
                             max="100"
                             step="0.01"
                             value={item.discount_percent ?? ""}
-                            onChange={(e) =>
-                              handleItemChange(idx, "discount_percent", Number(e.target.value))
-                            }
+                            {...zeroStartInput(idx, "discount_percent")}
                           />
                         </div>
                         <div className="sw-estimate-item-field sw-field-tax">
@@ -1303,9 +1468,7 @@ export default function SoftwareEstimates() {
                             max="100"
                             step="0.01"
                             value={item.tax_percent ?? ""}
-                            onChange={(e) =>
-                              handleItemChange(idx, "tax_percent", Number(e.target.value))
-                            }
+                            {...zeroStartInput(idx, "tax_percent")}
                           />
                         </div>
                         <div className="sw-estimate-item-action">
@@ -1349,6 +1512,9 @@ export default function SoftwareEstimates() {
                       </span>
                     </div>
                   </div>
+                  {gst.message && (
+                    <p style={{ margin: "8px 0 0", fontSize: "0.82rem", color: "#94a3b8" }}>{gst.message}</p>
+                  )}
                 </div>
 
                 {/* Terms & Conditions */}
@@ -1409,8 +1575,26 @@ export default function SoftwareEstimates() {
                   {viewingItem.billing_type === "Time & Material" && viewingItem.hourly_rate != null
                     ? ` (${formatCurrency(viewingItem.hourly_rate, viewingItem.currency)}/hr)`
                     : ""}
+                  {viewingItem.billing_type === "Monthly Retainer" && viewingItem.retainer_amount != null
+                    ? ` (${formatCurrency(viewingItem.retainer_amount, viewingItem.currency)}/${retainerCycleUnit(viewingItem.billing_cycle)})`
+                    : ""}
                 </span>
               </div>
+              {viewingItem.billing_type === "Monthly Retainer" && (
+                <p>
+                  <strong>Included Hours:</strong>{" "}
+                  {viewingItem.included_hours != null ? Number(viewingItem.included_hours) : "—"}
+                  <span style={{ marginLeft: "16px" }}>
+                    <strong>Extra Hour Rate:</strong>{" "}
+                    {viewingItem.overage_hourly_rate != null
+                      ? `${formatCurrency(viewingItem.overage_hourly_rate, viewingItem.currency)}/hr`
+                      : "—"}
+                  </span>
+                  <span style={{ marginLeft: "16px" }}>
+                    <strong>Unused Hours:</strong> {viewingItem.unused_hours_policy || "Expire"}
+                  </span>
+                </p>
+              )}
               <p>
                 <strong>Requirement:</strong> {reqMap.get(viewingItem.software_requirement_id) || "—"}
                 {viewingItem.assigned_to && (
@@ -1451,6 +1635,7 @@ export default function SoftwareEstimates() {
               )}
             </div>
             <div className="sw-modal-footer">
+              <PdfDownloadButton kind="estimate" id={viewingItem.id} reference={viewingItem.estimate_number} audience="staff" />
               <button className="sw-btn-secondary" onClick={() => setViewingItem(null)}>Close</button>
             </div>
           </div>

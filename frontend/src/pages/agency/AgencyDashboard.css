@@ -1,0 +1,945 @@
+/* ==========================================================================
+   Agency dashboard (Agency Overview)
+   --------------------------------------------------------------------------
+   Layout and scale for the dashboard only. Builds on the agency tokens in
+   components/agency/AgencyPremium.css; every rule is scoped to `.agd`, so no
+   other agency screen changes.
+   ========================================================================== */
+
+/* Type and spacing grow with the screen. The first value is the size on a
+   laptop; on wide monitors text, padding and gaps scale up together, so wide
+   cards are not left holding small text. Other agency screens are untouched. */
+.agency-layout .agd {
+  --ag-font-xs: clamp(0.8125rem, 0.5rem + 0.36vw, 1rem);
+  --ag-font-sm: clamp(0.875rem, 0.55rem + 0.38vw, 1.0625rem);
+  --ag-font-base: clamp(0.9375rem, 0.58rem + 0.41vw, 1.1875rem);
+  --ag-font-md: clamp(1rem, 0.62rem + 0.44vw, 1.25rem);
+  --ag-font-lg: clamp(1.1875rem, 0.78rem + 0.52vw, 1.4375rem);
+  --agd-gap: clamp(20px, 1.4vw, 32px);
+  --agd-pad: clamp(20px, 1.5vw, 32px);
+  gap: var(--agd-gap);
+  font-size: var(--ag-font-base);
+}
+
+/* Dark theme readability: supporting text and lines are a step brighter on the dashboard,
+   so descriptions do not look faded or disabled against the navy surfaces. */
+.agency-layout:not(.light) .agd {
+  --ag-text-soft: #d5dceb;
+  --ag-text-muted: #adb9cf;
+  --ag-border: rgba(160, 174, 204, 0.26);
+  --ag-border-subtle: rgba(160, 174, 204, 0.18);
+  --ag-border-strong: rgba(160, 174, 204, 0.44);
+}
+
+/* Light theme: supporting text one step darker for the same reason */
+.agency-layout.light .agd {
+  --ag-text-muted: #55637a;
+}
+
+/* Use the screen: the dashboard may grow wider than the reading width of other pages. */
+.agency-layout .agency-content > .agd {
+  max-width: 2200px;
+}
+
+/* ---- Header ------------------------------------------------------------- */
+.agency-layout .agd > .agency-page-header {
+  align-items: center;
+  gap: 20px 32px;
+  margin-bottom: 0;
+  padding: var(--agd-pad);
+  border: 1px solid var(--ag-border);
+  border-radius: 18px;
+  background: var(--ag-card-bg);
+  box-shadow: var(--agd-kpi-shadow);
+}
+
+.agency-layout .agd .agency-page-header-title {
+  font-size: clamp(1.625rem, 1rem + 1.3vw, 2.375rem);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.agency-layout .agd .agency-page-header-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  font-size: var(--ag-font-base);
+  line-height: 1.5;
+  color: var(--ag-text-soft);
+}
+
+/* Today's date as a small chip in front of the summary line */
+.agency-layout .agd .agd-head-date {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: var(--ag-radius-pill);
+  border: 1px solid var(--ag-border);
+  background: var(--ag-surface-2);
+  color: var(--ag-text);
+  font-size: var(--ag-font-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Live status: same height as the buttons beside it, clear dot, room for the pulse ring */
+.agency-layout .agd .ag-live {
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 16px 0 18px;
+  font-size: var(--ag-font-sm);
+  color: var(--ag-text-soft);
+}
+
+.agency-layout .agd .ag-live-dot {
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 3px var(--ag-success-soft);
+}
+
+.agency-layout .agd .agency-page-header-actions {
+  align-items: center;
+  gap: 12px;
+}
+
+.agency-layout .agd .agency-page-header-actions > .agency-btn-secondary,
+.agency-layout .agd .agency-page-header-actions > .agency-btn-action {
+  min-height: 42px;
+  font-size: var(--ag-font-base);
+}
+
+.agency-layout .agd .agd-head-icon-btn {
+  width: 42px;
+  padding: 0;
+  justify-content: center;
+}
+
+.agency-layout .agd .agd-primary-cta {
+  padding-inline: 18px;
+}
+
+.agency-layout .agd .agd-section-title {
+  margin: 8px 0 -8px;
+  font-size: var(--ag-font-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ag-text-muted);
+}
+
+/* ---- Cards -------------------------------------------------------------- */
+.agency-layout .agd .agency-card {
+  padding: var(--agd-pad);
+  border-radius: 18px;
+}
+
+/* Paid-workspace panels and headings follow the same rhythm */
+.agency-layout .agd .pad-grid-3,
+.agency-layout .agd .pad-grid-2 {
+  gap: var(--agd-gap);
+}
+
+.agency-layout .agd .pad-section-head {
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 2px;
+}
+
+.agency-layout .agd .pad-section-title {
+  font-size: clamp(1.25rem, 0.85rem + 0.55vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.agency-layout .agd .pad-section-desc {
+  margin-top: 6px;
+  line-height: 1.55;
+  color: var(--ag-text-soft);
+}
+
+.agency-layout .agd .pad-scope-tag {
+  padding: 6px 14px;
+  border-radius: var(--ag-radius-pill);
+  font-size: var(--ag-font-xs);
+  color: var(--ag-text);
+}
+
+.agency-layout .agd .pad-section-desc,
+.agency-layout .agd .pad-note {
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agency-card-desc {
+  margin-top: 4px;
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agency-badge {
+  font-size: var(--ag-font-xs);
+}
+
+/* Empty states: quiet centred text, no box, so an empty card never shows a big blank block */
+.agency-layout .agd .agd-empty {
+  height: auto;
+  min-height: 0;
+  padding: clamp(20px, 2vw, 36px) var(--agd-pad);
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agd-empty strong {
+  font-size: var(--ag-font-base);
+}
+
+.agency-layout .agd .agency-card-title {
+  font-weight: 700;
+}
+
+.agency-layout .agd .agd-panel > .agency-card-head {
+  margin-bottom: 18px;
+}
+
+.agency-layout .agd .agd-panel-link {
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agd-grid-2,
+.agency-layout .agd .agd-grid-3,
+.agency-layout .agd .agd-top {
+  gap: var(--agd-gap);
+}
+
+/* The Today row holds two panels: recent bookings and activity */
+.agency-layout .agd .agd-grid-3 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- Key figures: shared ------------------------------------------------- */
+/* Each card carries one accent family, used for its icon and a short marker only. */
+.agency-layout .agd .agd-kpi {
+  --kpi-tone: var(--ag-accent);
+  --kpi-tone-soft: var(--ag-accent-soft);
+  --kpi-tone-text: var(--ag-accent-text);
+}
+
+.agency-layout .agd .agd-kpi.tone-teal {
+  --kpi-tone: var(--ag-teal);
+  --kpi-tone-soft: var(--ag-teal-soft);
+  --kpi-tone-text: var(--ag-teal-text);
+}
+
+.agency-layout .agd .agd-kpi.tone-success {
+  --kpi-tone: var(--ag-success-solid);
+  --kpi-tone-soft: var(--ag-success-soft);
+  --kpi-tone-text: var(--ag-success);
+}
+
+.agency-layout .agd .agd-kpi.tone-warning {
+  --kpi-tone: var(--ag-warning-solid);
+  --kpi-tone-soft: var(--ag-warning-soft);
+  --kpi-tone-text: var(--ag-warning);
+}
+
+/* Dark: a faint top highlight lifts the surface. Light: a soft, wide shadow. */
+.agency-layout .agd {
+  --agd-kpi-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 28px -18px rgba(0, 0, 0, 0.7);
+  --agd-kpi-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 36px -18px rgba(0, 0, 0, 0.85);
+}
+
+.agency-layout.light .agd {
+  --agd-kpi-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 24px -14px rgba(15, 23, 42, 0.14);
+  --agd-kpi-shadow-hover: 0 1px 2px rgba(15, 23, 42, 0.05), 0 18px 34px -16px rgba(15, 23, 42, 0.22);
+}
+
+.agency-layout .agd .agd-kpi-value {
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ag-heading);
+}
+
+.agency-layout .agd .agd-kpi-foot {
+  font-size: var(--ag-font-sm);
+  line-height: 1.45;
+}
+
+.agency-layout .agd .agd-trend {
+  padding: 2px 8px;
+  border-radius: var(--ag-radius-pill);
+  font-size: var(--ag-font-xs);
+  font-weight: 700;
+}
+
+/* ---- Lead figures: four prominent cards --------------------------------- */
+.agency-layout .agd .agd-kpis--primary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--agd-gap);
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi {
+  position: relative;
+  gap: 0;
+  min-height: 0;
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  box-shadow: var(--agd-kpi-shadow);
+  overflow: hidden;
+}
+
+/* Accent line across the top edge of the card */
+.agency-layout .agd .agd-kpis--primary .agd-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--kpi-tone);
+}
+
+.agency-layout .agd .agd-kpis--primary a.agd-kpi:hover {
+  border-color: color-mix(in srgb, var(--kpi-tone) 45%, var(--ag-border));
+  box-shadow: var(--agd-kpi-shadow-hover);
+  transform: translateY(-2px);
+}
+
+/* Title on the left, icon in the top-right corner */
+.agency-layout .agd .agd-kpis--primary .agd-kpi-top {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--kpi-tone) 18%, var(--ag-card-bg));
+  border: 1px solid color-mix(in srgb, var(--kpi-tone) 42%, transparent);
+  color: var(--kpi-tone-text);
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-label {
+  padding-top: 4px;
+  font-size: var(--ag-font-sm);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  color: var(--ag-text-soft);
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-value {
+  font-size: 1.875rem;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+/* Supporting line sits on the card's bottom edge, so every card lines up */
+.agency-layout .agd .agd-kpis--primary .agd-kpi-foot {
+  margin-top: auto;
+  color: var(--ag-text-soft);
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-value + .agd-kpi-foot {
+  margin-top: auto;
+}
+
+.agency-layout .agd .agd-kpis--primary .agd-kpi-value {
+  margin-bottom: 6px;
+}
+
+/* ---- Supporting figures: four small cards, number first ------------------ */
+.agency-layout .agd .agd-kpis--secondary {
+  /* the money figure and its two-part note need a little more room */
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr);
+  gap: var(--agd-gap);
+}
+
+/* value | title + note | icon */
+.agency-layout .agd .agd-kpis--secondary .agd-kpi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "value label icon"
+    "value foot icon";
+  align-items: center;
+  column-gap: 18px;
+  row-gap: 2px;
+  min-height: clamp(88px, 5.6vw, 116px);
+  padding: 16px var(--agd-pad);
+  border-radius: 16px;
+  box-shadow: var(--agd-kpi-shadow);
+}
+
+.agency-layout .agd .agd-kpis--secondary a.agd-kpi:hover {
+  border-color: var(--ag-border-strong);
+  background: var(--ag-hover);
+  transform: none;
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-top {
+  display: contents;
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-icon {
+  grid-area: icon;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--kpi-tone) 16%, var(--ag-card-bg));
+  border: 1px solid color-mix(in srgb, var(--kpi-tone) 36%, transparent);
+  color: var(--kpi-tone-text);
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-label {
+  grid-area: label;
+  align-self: end;
+  font-size: var(--ag-font-base);
+  font-weight: 600;
+  color: var(--ag-text);
+  white-space: normal;
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-foot {
+  grid-area: foot;
+  align-self: start;
+  min-height: 0;
+  font-size: var(--ag-font-xs);
+  color: var(--ag-text-muted);
+}
+
+.agency-layout .agd .agd-kpis--secondary .agd-kpi-value {
+  grid-area: value;
+  justify-self: start;
+  min-width: 1.4em;
+  padding-right: 18px;
+  border-right: 1px solid var(--ag-border);
+  white-space: nowrap;
+  font-size: clamp(1.75rem, 1rem + 1vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.agency-layout .agd .agd-kpis--secondary .ag-skeleton {
+  grid-column: 2 / -1;
+}
+
+/* ---- Action center ------------------------------------------------------ */
+/* Action center and quick actions each take the full width, so neither is stretched
+   to match the other and no card is left half empty. */
+.agency-layout .agd .agd-top {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agency-layout .agd .agd-attention-total {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-warning-soft);
+  border: 1px solid var(--ag-warning-border);
+  color: var(--ag-warning);
+  font-size: var(--ag-font-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.agency-layout .agd .agd-attention-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agency-layout .agd .agd-attention-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: clamp(56px, 3.6vw, 72px);
+  padding: 10px 16px 10px 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: 12px;
+  background: var(--ag-card-bg);
+  color: var(--ag-text);
+  text-decoration: none;
+  transition: border-color 0.14s var(--ag-ease), background-color 0.14s var(--ag-ease);
+}
+
+.agency-layout .agd .agd-attention-row:hover {
+  border-color: var(--ag-border-strong);
+  background: var(--ag-hover);
+}
+
+.agency-layout .agd .agd-attention-count {
+  flex: 0 0 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--ag-surface-3);
+  color: var(--ag-text);
+  font-size: var(--ag-font-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.agency-layout .agd .agd-attention-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.agency-layout .agd .agd-attention-label::first-letter {
+  text-transform: uppercase;
+}
+
+.agency-layout .agd .agd-attention-status {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-neutral-soft);
+  border: 1px solid var(--ag-neutral-border);
+  color: var(--ag-neutral);
+  font-size: var(--ag-font-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.agency-layout .agd .agd-attention-row > svg {
+  flex-shrink: 0;
+  color: var(--ag-text-muted);
+}
+
+/* The agency has the next step: amber marker, never colour alone (the pill says it). */
+.agency-layout .agd .agd-attention-row.is-action {
+  border-left: 3px solid var(--ag-warning-solid);
+}
+
+.agency-layout .agd .agd-attention-row.is-action .agd-attention-count {
+  background: var(--ag-warning-soft);
+  color: var(--ag-warning);
+}
+
+.agency-layout .agd .agd-attention-row.is-action .agd-attention-status {
+  background: var(--ag-warning-soft);
+  border-color: var(--ag-warning-border);
+  color: var(--ag-warning);
+}
+
+.agency-layout .agd .agd-attention-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--ag-success-soft);
+  border: 1px solid var(--ag-success-border);
+}
+
+.agency-layout .agd .agd-attention-clear-icon {
+  display: inline-flex;
+  color: var(--ag-success);
+}
+
+.agency-layout .agd .agd-attention-clear strong {
+  display: block;
+  color: var(--ag-text);
+  font-size: var(--ag-font-md);
+}
+
+.agency-layout .agd .agd-attention-clear span {
+  color: var(--ag-text-soft);
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agd-attention-note {
+  margin: 14px 0 0;
+  font-size: var(--ag-font-xs);
+  color: var(--ag-text-muted);
+}
+
+/* ---- Quick actions ------------------------------------------------------ */
+.agency-layout .agd .agd-actions {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(12px, 0.8vw, 16px);
+}
+
+.agency-layout .agd .agd-action {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 0;
+  padding: clamp(14px, 1vw, 20px);
+  border-radius: 14px;
+  background: var(--ag-card-bg);
+  border: 1px solid var(--ag-border);
+}
+
+.agency-layout .agd .agd-action:hover {
+  border-color: var(--ag-accent-soft-border);
+  background: var(--ag-accent-soft);
+}
+
+.agency-layout .agd .agd-action-icon {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ag-accent-soft);
+  color: var(--ag-accent-text);
+}
+
+.agency-layout .agd .agd-action:hover .agd-action-icon {
+  background: var(--ag-card-bg);
+}
+
+.agency-layout .agd .agd-action-text strong {
+  font-size: var(--ag-font-base);
+}
+
+/* ---- Lists -------------------------------------------------------------- */
+.agency-layout .agd .agd-list-item {
+  gap: 14px;
+  padding: 14px 0;
+}
+
+.agency-layout .agd .agd-list-item:first-child {
+  padding-top: 0;
+}
+
+.agency-layout .agd .agd-list-title {
+  font-size: var(--ag-font-base);
+}
+
+.agency-layout .agd .agd-list-desc {
+  font-size: var(--ag-font-sm);
+  line-height: 1.5;
+}
+
+.agency-layout .agd .agd-list-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.agency-layout .agd .agd-list-link:hover {
+  color: var(--ag-accent-text);
+  text-decoration: underline;
+}
+
+.agency-layout .agd .agd-date-chip {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+}
+
+.agency-layout .agd .agd-date-chip strong {
+  font-size: 1.125rem;
+}
+
+/* Recent activity as a timeline: a line joins the icons */
+.agency-layout .agd .agd-timeline .agd-list-item {
+  position: relative;
+  border-bottom: 0;
+  padding: 0 0 20px;
+}
+
+.agency-layout .agd .agd-timeline .agd-list-item:last-child {
+  padding-bottom: 0;
+}
+
+.agency-layout .agd .agd-timeline .agd-list-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: 2px;
+  left: 16px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ag-border);
+}
+
+.agency-layout .agd .agd-timeline .agd-list-meta {
+  padding-top: 2px;
+  font-size: var(--ag-font-xs);
+  white-space: nowrap;
+}
+
+/* ---- Analytics ---------------------------------------------------------- */
+.agency-layout .agd .agd-chart {
+  height: clamp(300px, 20vw, 400px);
+}
+
+.agency-layout .agd .agd-legend {
+  gap: 8px 20px;
+  margin-bottom: 14px;
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agd-funnel {
+  gap: 16px;
+}
+
+.agency-layout .agd .agd-funnel-row {
+  grid-template-columns: minmax(150px, 11em) minmax(0, 1fr) 40px;
+  gap: 14px;
+  font-size: var(--ag-font-sm);
+}
+
+.agency-layout .agd .agd-funnel-track {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.agency-layout .agd .agd-funnel-value {
+  font-size: var(--ag-font-base);
+}
+
+/* ---- Responsive --------------------------------------------------------- */
+/* Laptop (sidebar open): figures stay four across; the three daily lists become two + one,
+   and the shortcuts keep to one line each */
+@media (max-width: 1560px) {
+  .agency-layout .agd {
+    --agd-gap: 20px;
+  }
+
+  .agency-layout .agd .agd-actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .agency-layout .agd .agd-action {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi {
+    padding: 14px 18px;
+    column-gap: 12px;
+  }
+}
+
+/* Laptop: the heading keeps one line (buttons move below it) and the small cards
+   drop their icons so the four figures still fit in one row */
+@media (max-width: 1560px) {
+  .agency-layout .agd > .agency-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .agency-layout .agd > .agency-page-header .agency-page-header-main {
+    flex: 0 0 auto;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi-icon {
+    display: none;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "value label"
+      "value foot";
+    column-gap: 14px;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi-value {
+    padding-right: 14px;
+  }
+}
+
+/* Small laptop: the four small cards become two by two so their text stays on one or two lines */
+@media (max-width: 1360px) {
+  .agency-layout .agd .agd-kpis--secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Tablet: two columns of figures, single-column panels */
+@media (max-width: 1100px) {
+  .agency-layout .agd .agd-kpis--primary,
+  .agency-layout .agd .agd-kpis--secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agency-layout .agd .agd-top,
+  .agency-layout .agd .agd-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .agency-layout .agd .agd-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agency-layout .agd .agd-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agency-layout .agd .agd-action-text span {
+    display: none;
+  }
+
+  .agency-layout .agd > .agency-page-header {
+    align-items: stretch;
+  }
+}
+
+/* Phone */
+@media (max-width: 560px) {
+  .agency-layout .agd {
+    --agd-gap: 16px;
+  }
+
+  .agency-layout .agd .agency-card {
+    padding: 18px 16px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary {
+    gap: 12px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi {
+    min-height: 0;
+    padding: 18px 14px 12px;
+  }
+
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-top {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-foot {
+    min-height: 0;
+    padding-top: 10px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-value {
+    margin-bottom: 12px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-label {
+    font-size: var(--ag-font-sm);
+    white-space: normal;
+  }
+
+  .agency-layout .agd .agd-kpis--primary .agd-kpi-value {
+    font-size: 1.75rem;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "label"
+      "value"
+      "foot";
+    row-gap: 4px;
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi-icon {
+    display: none;
+  }
+
+  .agency-layout .agd .agd-kpis--secondary .agd-kpi-value {
+    padding-right: 0;
+    border-right: 0;
+    font-size: 1.5rem;
+  }
+
+  .agency-layout .agd .agd-head-icon-btn {
+    display: none;
+  }
+
+  .agency-layout .agd .agd-attention-row {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 12px;
+  }
+
+  .agency-layout .agd .agd-attention-label {
+    flex-basis: calc(100% - 48px);
+  }
+
+  .agency-layout .agd .agd-attention-status {
+    margin-left: 48px;
+  }
+
+  .agency-layout .agd .agd-attention-row > svg {
+    margin-left: auto;
+  }
+
+  .agency-layout .agd .agd-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .agency-layout .agd .agd-action {
+    padding: 12px;
+  }
+
+  .agency-layout .agd .agd-chart {
+    height: 230px;
+  }
+
+  .agency-layout .agd .agd-funnel-row {
+    grid-template-columns: 112px minmax(0, 1fr) 32px;
+    gap: 10px;
+  }
+
+  .agency-layout .agd .agd-timeline .agd-list-item {
+    flex-wrap: wrap;
+  }
+
+  .agency-layout .agd .agd-timeline .agd-list-main {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .agency-layout .agd .agd-timeline .agd-list-meta {
+    margin-left: 50px;
+  }
+}
+
+/* Long figure names wrap onto a second line instead of being cut off */
+.agency-layout .agd .agd-kpis--primary .agd-kpi-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

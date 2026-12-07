@@ -9,6 +9,11 @@ export interface RegisterRequest {
   company_email: string;
   phone: string;
   industry: string;
+  business_type?: "real_estate_company" | "real_estate_agency";
+  rera_registration_number?: string;
+  city?: string;
+  state?: string;
+  office_address?: string;
   full_name: string;
   email: string;
   password: string;
@@ -121,6 +126,10 @@ export interface TokenResponse {
     name: string;
     industry?: string | null;
     is_platform?: boolean;
+    business_type?: string | null;
+    dashboard_type?: string | null;
+    agency_id?: string | null;
+    agency_code?: string | null;
   };
 
   account_type?: "platform" | "tenant" | string;

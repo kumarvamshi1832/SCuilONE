@@ -40,3 +40,41 @@ export interface ContactUpdate {
   assigned_to?: string | null;
   notes?: string | null;
 }
+
+/** A booking linked to a contact (e.g. an approved agency booking). */
+export interface ContactBookingLink {
+  booking_id: string;
+  booking_reference: string;
+  booking_status: string;
+  request_id: string | null;
+  request_status: string | null;
+  property_id: string;
+  property_name: string | null;
+  property_city: string | null;
+  agency_id: string | null;
+  agency_name: string | null;
+  agreed_price: string | null;
+  booking_amount: string | null;
+}
+
+/** Agency origin, bookings and customer portal state of one contact. */
+export interface ContactRelationship {
+  contact_id: string;
+  source: string | null;
+  agency_name: string | null;
+  alternate_phone: string | null;
+  bookings: ContactBookingLink[];
+  portal_status?:
+    | "Not Invited"
+    | "Invitation Pending"
+    | "Invitation Sent"
+    | "Registered"
+    | "Invitation Expired"
+    | "Invitation Failed"
+    | "Suspended";
+  contact_status?: "Active" | "Pending Invitation";
+  portal_user_id?: string | null;
+  invited_at?: string | null;
+  invitation_expires_at?: string | null;
+  last_error?: string | null;
+}

@@ -2,10 +2,55 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getTenantDetails } from "../../services/dashboardService";
 import { getUsers } from "../../services/userService";
+import { getCompanyDetails, updateCompanyDetails } from "../../services/companyService";
+import { readStoredUser, getUserRoleName } from "../../utils/industryAccess";
+import { normalizeRoleKey } from "../../utils/authRouting";
 import { getIndustryDisplayName, normalizeIndustry } from "../../utils/industryUtils";
-import { TenantDetails } from "../../types/dashboard";
+import { CompanyDetails, TenantDetails } from "../../types/dashboard";
 import { User } from "../../types/user";
 import "./CompanyProfile.css";
+
+interface CompanyForm {
+  name: string;
+  city: string;
+  state: string;
+  country: string;
+  address: string;
+}
+
+const EMPTY_FORM: CompanyForm = { name: "", city: "", state: "", country: "", address: "" };
+
+/** Keep the cached session copy in step so the rest of the app shows the saved company name. */
+function syncStoredTenant(saved: CompanyDetails) {
+  const patch = { name: saved.name, city: saved.city, state: saved.state, country: saved.country, address: saved.address };
+  for (const storage of [sessionStorage, localStorage]) {
+    try {
+      const tenantRaw = storage.getItem("tenant");
+      if (tenantRaw) storage.setItem("tenant", JSON.stringify({ ...JSON.parse(tenantRaw), ...patch }));
+      const userRaw = storage.getItem("user");
+      if (userRaw) {
+        const user = JSON.parse(userRaw);
+        if (user?.tenant && typeof user.tenant === "object") {
+          storage.setItem("user", JSON.stringify({ ...user, tenant: { ...user.tenant, ...patch } }));
+        }
+      }
+    } catch {}
+  }
+}
+
+/** Empty values show muted "Not added yet" text; editors also get an "Add" link that opens edit mode. */
+function EmptyFieldValue({ onAdd }: { onAdd?: () => void }) {
+  return (
+    <div className="company-field-empty">
+      <span className="company-field-empty-text">Not added yet</span>
+      {onAdd && (
+        <button type="button" className="company-field-add-link" onClick={onAdd}>
+          Add
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function CompanyProfile() {
   const navigate = useNavigate();
@@ -14,6 +59,16 @@ export default function CompanyProfile() {
   const [tenant, setTenant] = useState<TenantDetails | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [company, setCompany] = useState<CompanyDetails | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<CompanyForm>(EMPTY_FORM);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Only the Tenant Owner and Tenant Admin may edit. The server checks the role again on save.
+  const canEdit = ["TENANT_OWNER", "TENANT_ADMIN"].includes(normalizeRoleKey(getUserRoleName(readStoredUser())));
 
   useEffect(() => {
     let isMounted = true;
@@ -21,12 +76,16 @@ export default function CompanyProfile() {
     async function loadData() {
       try {
         setLoading(true);
-        const [tenantData, usersData] = await Promise.allSettled([
+        const [tenantData, usersData, companyData] = await Promise.allSettled([
           getTenantDetails(),
           getUsers(),
+          getCompanyDetails(),
         ]);
 
         if (isMounted) {
+          if (companyData.status === "fulfilled") {
+            setCompany(companyData.value);
+          }
           if (tenantData.status === "fulfilled") {
             setTenant(tenantData.value);
           }
@@ -50,6 +109,12 @@ export default function CompanyProfile() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
   // Compute base path for Back to Dashboard
   const activeIndustry = routeIndustry || tenant?.industry || "real-estate";
   const normalizedIndustry = normalizeIndustry(activeIndustry);
@@ -57,6 +122,9 @@ export default function CompanyProfile() {
 
   // 1. Company Name
   const companyName = (() => {
+    if (company?.name && company.name.trim()) {
+      return company.name.trim();
+    }
     if (tenant?.name && tenant.name.trim() && tenant.name !== "Unknown") {
       return tenant.name.trim();
     }
@@ -124,71 +192,33 @@ export default function CompanyProfile() {
     return "Not available";
   })();
 
-  // 3. Location fields (City, State, Country, Address)
+  // 3. Location fields (City, State, Country, Address). The server record wins; the cached session
+  // values are only a fallback when the record could not be loaded. Empty stays empty.
   const { city, state, country, address, location } = (() => {
-    let c = "";
-    let s = "";
-    let co = "";
-    let addr = "";
-
-    const anyTenant = tenant as any;
-    if (anyTenant) {
-      if (anyTenant.city) c = anyTenant.city;
-      if (anyTenant.state) s = anyTenant.state;
-      if (anyTenant.country) co = anyTenant.country;
-      if (anyTenant.address) addr = anyTenant.address;
-      else if (anyTenant.location) addr = anyTenant.location;
-    }
-
-    try {
-      const stored = sessionStorage.getItem("tenant");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (!c && parsed?.city) c = parsed.city;
-        if (!s && parsed?.state) s = parsed.state;
-        if (!co && parsed?.country) co = parsed.country;
-        if (!addr && parsed?.address) addr = parsed.address;
-        else if (!addr && parsed?.location) addr = parsed.location;
+    const pick = (key: "city" | "state" | "country" | "address"): string => {
+      if (company) return (company[key] || "").trim();
+      const sources: unknown[] = [tenant];
+      try {
+        sources.push(JSON.parse(sessionStorage.getItem("tenant") || "null"));
+      } catch {}
+      try {
+        sources.push(JSON.parse(sessionStorage.getItem("user") || "null")?.tenant);
+      } catch {}
+      for (const source of sources) {
+        const value = (source as Record<string, unknown> | null)?.[key];
+        if (typeof value === "string" && value.trim()) return value.trim();
       }
-    } catch {}
+      return "";
+    };
 
-    try {
-      const storedUser = sessionStorage.getItem("user");
-      if (storedUser) {
-        const parsedUser = JSON.parse(storedUser);
-        const uTenant = parsedUser?.tenant;
-        if (uTenant) {
-          if (!c && uTenant.city) c = uTenant.city;
-          if (!s && uTenant.state) s = uTenant.state;
-          if (!co && uTenant.country) co = uTenant.country;
-          if (!addr && uTenant.address) addr = uTenant.address;
-          else if (!addr && uTenant.location) addr = uTenant.location;
-        }
-      }
-    } catch {}
-
-    const resolvedCity = c.trim() ? c.trim() : "Not available";
-    const resolvedState = s.trim() ? s.trim() : "Not available";
-    const resolvedCountry = co.trim() ? co.trim() : "Not available";
-    const resolvedAddress = addr.trim() ? addr.trim() : "Not available";
-
-    let loc = "Not available";
-    if (resolvedCity !== "Not available" && resolvedState !== "Not available") {
-      loc = `${resolvedCity}, ${resolvedState}`;
-    } else if (resolvedCity !== "Not available") {
-      loc = resolvedCity;
-    } else if (resolvedState !== "Not available") {
-      loc = resolvedState;
-    } else if (resolvedAddress !== "Not available") {
-      loc = resolvedAddress;
-    }
-
+    const c = pick("city");
+    const s = pick("state");
     return {
-      city: resolvedCity,
-      state: resolvedState,
-      country: resolvedCountry,
-      address: resolvedAddress,
-      location: loc,
+      city: c,
+      state: s,
+      country: pick("country"),
+      address: pick("address"),
+      location: [c, s].filter(Boolean).join(", "),
     };
   })();
 
@@ -244,6 +274,62 @@ export default function CompanyProfile() {
     };
   })();
 
+  const startEditing = () => {
+    setForm({ name: companyName === "Not available" ? "" : companyName, city, state, country, address });
+    setNameError(null);
+    setSaveError(null);
+    setEditing(true);
+  };
+
+  const cancelEditing = () => {
+    if (saving) return;
+    setEditing(false);
+    setNameError(null);
+    setSaveError(null);
+  };
+
+  const setField = (key: keyof CompanyForm) => (event: { target: { value: string } }) => {
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
+    if (key === "name") setNameError(null);
+    setSaveError(null);
+  };
+
+  const saveCompany = async () => {
+    const name = form.name.trim();
+    if (name.length < 2) {
+      setNameError("Company name is required.");
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const saved = await updateCompanyDetails({
+        name,
+        city: form.city.trim() || null,
+        state: form.state.trim() || null,
+        country: form.country.trim() || null,
+        address: form.address.trim() || null,
+      });
+      setCompany(saved);
+      setTenant((prev) => (prev ? { ...prev, name: saved.name } : prev));
+      syncStoredTenant(saved);
+      setEditing(false);
+      setToast("Company details updated successfully.");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      const message =
+        typeof detail === "string"
+          ? detail
+          : Array.isArray(detail) && typeof detail[0]?.msg === "string"
+            ? String(detail[0].msg).replace(/^Value error, /, "")
+            : "Could not save company details. Please try again.";
+      if (err?.response?.status === 422 || err?.response?.status === 409) setNameError(message);
+      else setSaveError(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="company-profile-page">
@@ -262,6 +348,31 @@ export default function CompanyProfile() {
           <p>View your company information and tenant details.</p>
         </div>
 
+        <div className="company-heading-actions">
+        {canEdit && !editing && (
+          <button
+            type="button"
+            className="profile-primary-button company-edit-btn"
+            onClick={startEditing}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ marginRight: 6 }}
+              aria-hidden="true"
+            >
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+            </svg>
+            Edit Details
+          </button>
+        )}
         <button
           type="button"
           className="profile-secondary-button company-back-btn"
@@ -286,6 +397,7 @@ export default function CompanyProfile() {
           </svg>
           Back to Dashboard
         </button>
+        </div>
       </div>
 
       {/* Company identity card */}
@@ -329,7 +441,11 @@ export default function CompanyProfile() {
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
-              <span>{location}</span>
+              {location ? (
+                <span>{location}</span>
+              ) : (
+                <span className="company-field-empty-text">Not added yet</span>
+              )}
             </div>
 
             <div className="profile-badges">
@@ -360,13 +476,26 @@ export default function CompanyProfile() {
 
         <div className="profile-fields-grid">
           <div className="profile-field">
-            <label htmlFor="company_name">Company Name</label>
+            <label htmlFor="company_name">
+              Company Name{editing && <span className="company-required" aria-hidden="true"> *</span>}
+            </label>
             <input
               id="company_name"
-              value={companyName}
-              disabled
-              readOnly
+              value={editing ? form.name : companyName}
+              onChange={setField("name")}
+              disabled={!editing}
+              readOnly={!editing}
+              maxLength={150}
+              required={editing}
+              aria-invalid={editing && !!nameError}
+              aria-describedby={nameError ? "company_name_error" : undefined}
+              className={editing && nameError ? "has-error" : undefined}
             />
+            {editing && nameError && (
+              <span id="company_name_error" className="company-field-error" role="alert">
+                {nameError}
+              </span>
+            )}
           </div>
 
           <div className="profile-field">
@@ -379,46 +508,58 @@ export default function CompanyProfile() {
             />
           </div>
 
-          <div className="profile-field">
-            <label htmlFor="company_city">City</label>
-            <input
-              id="company_city"
-              value={city}
-              disabled
-              readOnly
-            />
-          </div>
-
-          <div className="profile-field">
-            <label htmlFor="company_state">State</label>
-            <input
-              id="company_state"
-              value={state}
-              disabled
-              readOnly
-            />
-          </div>
-
-          <div className="profile-field">
-            <label htmlFor="company_country">Country</label>
-            <input
-              id="company_country"
-              value={country}
-              disabled
-              readOnly
-            />
-          </div>
-
-          <div className="profile-field">
-            <label htmlFor="company_address">Company Address</label>
-            <input
-              id="company_address"
-              value={address}
-              disabled
-              readOnly
-            />
-          </div>
+          {(
+            [
+              { key: "city", id: "company_city", label: "City", value: city, max: 100 },
+              { key: "state", id: "company_state", label: "State", value: state, max: 100 },
+              { key: "country", id: "company_country", label: "Country", value: country, max: 100 },
+              { key: "address", id: "company_address", label: "Company Address", value: address, max: 500 },
+            ] as const
+          ).map((field) => (
+            <div className="profile-field" key={field.key}>
+              <label htmlFor={field.id}>{field.label}</label>
+              {editing ? (
+                <input
+                  id={field.id}
+                  value={form[field.key]}
+                  onChange={setField(field.key)}
+                  maxLength={field.max}
+                  disabled={saving}
+                />
+              ) : field.value ? (
+                <input id={field.id} value={field.value} disabled readOnly />
+              ) : (
+                <EmptyFieldValue onAdd={canEdit ? startEditing : undefined} />
+              )}
+            </div>
+          ))}
         </div>
+
+        {editing && (
+          <div className="company-form-actions">
+            {saveError && (
+              <span className="company-field-error company-save-error" role="alert">
+                {saveError}
+              </span>
+            )}
+            <button
+              type="button"
+              className="profile-secondary-button"
+              onClick={cancelEditing}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="profile-primary-button"
+              onClick={() => void saveCompany()}
+              disabled={saving}
+            >
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </div>
+        )}
 
         {/* Tenant owner section */}
         <div className="profile-section-heading company-owner-heading">
@@ -460,6 +601,15 @@ export default function CompanyProfile() {
           </div>
         </div>
       </section>
+
+      {toast && (
+        <div className="company-toast" role="status" aria-live="polite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

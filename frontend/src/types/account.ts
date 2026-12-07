@@ -1,4 +1,11 @@
-export interface Account {
+/** Customer GST details, used by Software Company invoices. */
+export interface AccountGstValues {
+  gstin?: string | null;
+  billing_state_code?: string | null;
+  is_export_sez_zero_rated?: boolean;
+}
+
+export interface Account extends AccountGstValues {
   id: string;
   tenant_id: string;
   name: string;
@@ -20,7 +27,7 @@ export interface Account {
   updated_at: string;
 }
 
-export interface AccountCreate {
+export interface AccountCreate extends AccountGstValues {
   name: string;
   email?: string | null;
   phone?: string | null;
@@ -38,7 +45,7 @@ export interface AccountCreate {
   notes?: string | null;
 }
 
-export interface AccountUpdate {
+export interface AccountUpdate extends AccountGstValues {
   name?: string | null;
   email?: string | null;
   phone?: string | null;

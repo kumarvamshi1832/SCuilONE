@@ -1112,33 +1112,38 @@
 .cp-view-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   padding: 3px;
-  background: rgba(15, 23, 42, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9px;
+  background: #0d1726;
+  border: 1px solid rgba(48, 68, 95, 0.75);
+  border-radius: 8px;
   box-sizing: border-box;
 }
 
+.cp-layout.dark .cp-view-toggle {
+  background: #0d1726;
+  border: 1px solid rgba(59, 130, 246, 0.28);
+}
+
 .cp-layout:not(.dark) .cp-view-toggle {
-  background: rgba(241, 245, 249, 0.85);
-  border: 1px solid #E2E8F0;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
 }
 
 .cp-view-toggle-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: none;
-  border-radius: 7px;
+  gap: 7px;
+  padding: 5px 13px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
-  color: #94A3B8;
+  color: #8FA0B5;
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.2;
   cursor: pointer;
   transition: all 0.15s ease;
   white-space: nowrap;
@@ -1150,8 +1155,8 @@
 }
 
 .cp-view-toggle-btn:hover:not(.active) {
-  color: #F1F5F9;
-  background: rgba(255, 255, 255, 0.06);
+  color: #E2E8F0;
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .cp-layout:not(.dark) .cp-view-toggle-btn:hover:not(.active) {
@@ -1160,14 +1165,18 @@
 }
 
 .cp-view-toggle-btn.active {
-  background: #1E293B;
+  background: #122744;
+  border: 1px solid rgba(59, 130, 246, 0.45);
   color: #FFFFFF;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .cp-layout:not(.dark) .cp-view-toggle-btn.active {
   background: #FFFFFF;
+  border: 1px solid #CBD5E1;
   color: #0F172A;
+  font-weight: 700;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -1180,8 +1189,32 @@
    Rentals & Leases Data Table View
    ========================================================================== */
 
+.cp-table-card {
+  background: var(--cp-card-bg, #152238);
+  border: 1px solid var(--cp-border, rgba(59, 130, 246, 0.28));
+  border-radius: 12px;
+  box-shadow: var(--cp-shadow-sm);
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.cp-layout.dark .cp-table-card {
+  background: #101c30;
+  border-color: rgba(59, 130, 246, 0.22);
+}
+
+.cp-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .cp-rentals-table {
+  width: 100%;
   min-width: 820px;
+  border-collapse: collapse;
+  text-align: left;
 }
 
 .cp-rentals-table th {
@@ -1191,8 +1224,15 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--cp-text-muted, #94A3B8);
+  background: rgba(13, 22, 38, 0.7);
   border-bottom: 1px solid var(--cp-border, rgba(255, 255, 255, 0.08));
   white-space: nowrap;
+}
+
+.cp-layout.dark .cp-rentals-table th {
+  background: #0d1626;
+  border-bottom-color: rgba(59, 130, 246, 0.2);
+  color: #94A3B8;
 }
 
 .cp-rentals-table td {
@@ -1205,6 +1245,19 @@
 
 .cp-layout.dark .cp-rentals-table td {
   color: #E2E8F0;
+  border-bottom-color: rgba(48, 68, 95, 0.45);
+}
+
+.cp-rentals-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.cp-rentals-table tbody tr:hover {
+  background: rgba(59, 130, 246, 0.05);
+}
+
+.cp-rentals-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .cp-table-cell-title {

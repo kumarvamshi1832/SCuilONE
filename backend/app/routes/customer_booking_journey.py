@@ -275,7 +275,8 @@ def get_customer_booking_request(request_id: UUID, portal: dict = Depends(requir
 @router.get("/api/v1/customer-booking-workflow/requests", dependencies=[Depends(require_permission("booking.view"))])
 def staff_list_customer_booking_requests(current_user: dict = Depends(require_active_user), db: Session = Depends(get_db)):
     tenant_id, _ = staff_context(current_user)
-    rows = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.tenant_id == tenant_id).order_by(CustomerBookingRequest.created_at.asc()).all()
+    # Newest first, so a request a customer just sent is the first row staff see.
+    rows = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.tenant_id == tenant_id).order_by(CustomerBookingRequest.created_at.desc(), CustomerBookingRequest.id.desc()).all()
     for row in rows: _expire_if_needed(db, row)
     db.commit()
     return [_request_payload(r) for r in rows]

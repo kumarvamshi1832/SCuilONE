@@ -9,6 +9,7 @@ import "./Roles.css";
 interface RoleUI {
   name: string;
   users: number;
+  permissions: number;
 }
 
 export default function Roles() {
@@ -32,6 +33,7 @@ export default function Roles() {
         roleDetails.map((r) => ({
           name: r.name,
           users: r.users_count || 0,
+          permissions: r.permissions_count || 0,
         }))
       );
     } catch (err: any) {
@@ -105,7 +107,7 @@ export default function Roles() {
               name: r.name,
               description: `${r.name} system role`,
               users_count: r.users,
-              permissions_count: r.name === "Admin" ? 71 : 25,
+              permissions_count: r.permissions,
             }))}
           />
         </div>

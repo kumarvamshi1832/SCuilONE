@@ -1,8 +1,20 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { NEW_NOTIFICATIONS_EVENT, compareNewestFirst } from "../../utils/requestOrdering";
+import NewRequestTag from "../../components/common/NewRequestTag";
+import { useSearchParams } from "react-router-dom";
 import {
   getSiteVisits,
   createSiteVisit,
 } from "../../services/siteVisitService";
+import {
+  companySiteVisitDecision,
+  companySiteVisitFeedback,
+} from "../../services/agencyWorkflowService";
+import { getNotifications, type NotificationItem } from "../../services/notificationService";
+import {
+  assessSiteVisitConflict,
+  sortVisitsFirstComeFirstServed,
+} from "../../utils/agencyCollaborationView";
 import { getBuyerRequirements } from "../../services/buyerRequirementService";
 import { fetchApiMatchesForRequirement } from "../../services/propertyMatchService";
 import { getProperties } from "../../services/propertyService";
@@ -26,6 +38,7 @@ import type { Contact } from "../../types/contact";
 import UpdateSiteVisitModal from "../../components/site-visits/UpdateSiteVisitModal";
 import SiteVisitJourney from "../../components/site-visits/SiteVisitJourney";
 import SiteVisitHistory from "../../components/history/SiteVisitHistory";
+import { Pagination } from "../../components/common/Pagination";
 import { FollowUpBadge, SiteVisitStatusBadge } from "../../components/site-visits/SiteVisitWidgets";
 import { followUpState } from "../../utils/siteVisitHelpers";
 import "./SiteVisits.css";
@@ -51,6 +64,14 @@ const EMPTY_SCHEDULE_FORM: ScheduleForm = {
   endTime: "",
 };
 
+/** A partner agency's request: no property match, and not the tenant's own listing requested from its agency portal. */
+const isPartnerAgencyVisit = (visit: SiteVisit): boolean => !visit.property_match_id && !visit.is_own_listing_visit;
+
+const ownListingVisitLabel = (visit: SiteVisit): string =>
+  `${visit.status === "Requested" ? "Awaiting your confirmation" : "From your agency portal"}${
+    visit.customer_name ? ` · ${visit.customer_name}` : ""
+  }`;
+
 /** Local-time instant for a date input (YYYY-MM-DD) and time input (HH:mm). */
 const toLocalDate = (date: string, time: string): Date => new Date(`${date}T${time}`);
 
@@ -75,13 +96,19 @@ export default function SiteVisits() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // View mode
+  // View mode & Pagination
+  const ITEMS_PER_PAGE = 10;
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Filters
+  const [searchParams] = useSearchParams();
+  const focusVisitId = searchParams.get("visitId") || "";
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [assignedFilter, setAssignedFilter] = useState("");
+  const [queueFilter, setQueueFilter] = useState<"all" | "partner" | "fcfs" | "completed">("all");
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   // Modals
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -93,6 +120,22 @@ export default function SiteVisits() {
   // Schedule Site Visit form
   const [scheduleForm, setScheduleForm] = useState<ScheduleForm>(EMPTY_SCHEDULE_FORM);
   const [fieldErrors, setFieldErrors] = useState<ScheduleFieldErrors>({});
+
+  // Partner / Agency Visit Decision & Company Feedback modal (Real Estate Company side)
+  const [partnerDecisionVisit, setPartnerDecisionVisit] = useState<SiteVisit | null>(null);
+  const [partnerDecision, setPartnerDecision] = useState<"Approve" | "Reschedule" | "Reject">("Approve");
+  const [partnerAssignedTo, setPartnerAssignedTo] = useState("");
+  const [partnerInstructions, setPartnerInstructions] = useState("");
+  const [partnerReason, setPartnerReason] = useState("");
+  const [partnerStart, setPartnerStart] = useState("");
+  const [partnerEnd, setPartnerEnd] = useState("");
+  const [partnerFeedbackMode, setPartnerFeedbackMode] = useState(false);
+  const [companyFeedbackText, setCompanyFeedbackText] = useState("");
+  const [companyInterestLevel, setCompanyInterestLevel] = useState<"High" | "Medium" | "Low" | "Not Interested">("High");
+  const [companyMarkCompleted, setCompanyMarkCompleted] = useState(true);
+  const [partnerConfirmed, setPartnerConfirmed] = useState(false);
+  const [partnerBusy, setPartnerBusy] = useState(false);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
 
   // Toast
   const [toastMessage, setToastMessage] = useState<{
@@ -140,14 +183,16 @@ export default function SiteVisits() {
       getContacts().catch(() => [] as Contact[]),
       getProperties().catch(() => [] as Property[]),
       getUsers().catch(() => [] as User[]),
+      getNotifications(100, 0).catch(() => ({ items: [] as NotificationItem[], total: 0, unread_count: 0, limit: 100, offset: 0 })),
     ])
-      .then(async ([reqs, leadList, contactList, props, usrList]) => {
+      .then(async ([reqs, leadList, contactList, props, usrList, notifRes]) => {
         if (cancelled) return;
         setRequirements(reqs);
         setLeads(leadList);
         setContacts(contactList);
         setProperties(props);
         setUsers(usrList);
+        setNotifications(Array.isArray(notifRes?.items) ? notifRes.items : []);
 
         // Matches come from the backend only: a site visit can only be created for a real match id.
         let failed = false;
@@ -244,7 +289,7 @@ export default function SiteVisits() {
   /** Every visit of the viewed visit's customer + property (for the visit history), read from the API. */
   const [matchVisits, setMatchVisits] = useState<SiteVisit[] | null>(null);
   useEffect(() => {
-    if (!viewingVisit) {
+    if (!viewingVisit || !viewingVisit.property_match_id) {
       setMatchVisits(null);
       return;
     }
@@ -265,7 +310,9 @@ export default function SiteVisits() {
       const data = await getSiteVisits({
         status: statusFilter || undefined,
         assigned_to: assignedFilter || undefined,
-        limit: 100,
+        limit: 500,
+        // Most recently received first, so the newest agency/customer requests are always loaded.
+        sort: "newest",
       });
       setSiteVisits(data);
     } catch (err: any) {
@@ -278,6 +325,14 @@ export default function SiteVisits() {
 
   useEffect(() => {
     fetchVisitsList();
+  }, [fetchVisitsList]);
+
+  // Reload when the dashboard's notification poll sees something new (e.g. an agency or a
+  // customer just requested a visit), so the request appears at the top.
+  useEffect(() => {
+    const onNewNotifications = () => void fetchVisitsList();
+    window.addEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
+    return () => window.removeEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
   }, [fetchVisitsList]);
 
   // Statistics
@@ -295,32 +350,121 @@ export default function SiteVisits() {
     return { total, scheduled, completed, cancelled, requested, followPending, followOverdue };
   }, [siteVisits]);
 
-  // Filtered visits
+  const partnerNotifByVisitId = useMemo(() => {
+    const map = new Map<string, NotificationItem>();
+    for (const n of notifications) {
+      const mod = String(n.related_module || "").toLowerCase();
+      if (n.related_record_id && (mod.includes("site_visit") || mod.includes("agency"))) {
+        if (!map.has(n.related_record_id)) {
+          map.set(n.related_record_id, n);
+        }
+      }
+    }
+    return map;
+  }, [notifications]);
+
+  const resolveVisitProperty = useCallback(
+    (visit: SiteVisit): Property | null => {
+      if (visit.is_own_listing_visit && visit.property_id) return propertyMap.get(visit.property_id) || null;
+      if (visit.property_match_id) {
+        const match = matchMap.get(visit.property_match_id);
+        if (match) return propertyMap.get(match.property_id) || null;
+      }
+      const notif = partnerNotifByVisitId.get(visit.id);
+      if (notif) {
+        const hay = `${notif.title} ${notif.message}`.toLowerCase();
+        const found = properties.find((p) => p.name && hay.includes(p.name.toLowerCase()));
+        if (found) return found;
+      }
+      return null;
+    },
+    [matchMap, partnerNotifByVisitId, properties, propertyMap]
+  );
+
+  // Filtered visits (with FCFS chronological ordering when viewing partner/FCFS queue)
   const filteredVisits = useMemo(() => {
-    return siteVisits.filter((v) => {
+    const base = siteVisits.filter((v) => {
+      const isPartnerVisit = isPartnerAgencyVisit(v);
+      if (queueFilter === "partner" && !isPartnerVisit) return false;
+      if (queueFilter === "fcfs") {
+        const st = String(v.status || "").toLowerCase();
+        if (st === "completed" || st === "cancelled" || st === "no-show") return false;
+      }
+      if (queueFilter === "completed" && v.status !== "Completed") return false;
+
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
-        const match = matchMap.get(v.property_match_id);
-        const prop = match ? propertyMap.get(match.property_id) : null;
-        const propName = prop?.name?.toLowerCase() || "";
+        const prop = resolveVisitProperty(v);
+        const notif = partnerNotifByVisitId.get(v.id);
+        const propName = prop?.name?.toLowerCase() || (isPartnerAgencyVisit(v) ? `agency partner visit ${v.id}` : "");
         const city = prop?.city?.toLowerCase() || "";
         const agent = (v.assigned_to ? userMap.get(v.assigned_to) || "" : "").toLowerCase();
         const feedback = (v.buyer_feedback || "").toLowerCase();
         const outcome = (v.outcome || "").toLowerCase();
+        const notifText = `${notif?.title || ""} ${notif?.message || ""} ${v.customer_name || ""}`.toLowerCase();
 
         if (
           !propName.includes(q) &&
           !city.includes(q) &&
           !agent.includes(q) &&
           !feedback.includes(q) &&
-          !outcome.includes(q)
+          !outcome.includes(q) &&
+          !notifText.includes(q) &&
+          !v.id.toLowerCase().includes(q)
         ) {
           return false;
         }
       }
       return true;
     });
-  }, [siteVisits, searchQuery, matchMap, propertyMap, userMap]);
+
+    // The FCFS queue is the processing order (oldest request first). Every other view lists the
+    // most recently received request first; FCFS rank badges still show the processing order.
+    if (queueFilter === "fcfs") {
+      return sortVisitsFirstComeFirstServed(base);
+    }
+    return [...base].sort(compareNewestFirst);
+  }, [siteVisits, queueFilter, searchQuery, resolveVisitProperty, partnerNotifByVisitId, userMap]);
+
+  const conflictAssessmentByVisitId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof assessSiteVisitConflict>>();
+    const resolvePropId = (visitId: string) => {
+      const v = siteVisits.find((item) => item.id === visitId);
+      return v ? resolveVisitProperty(v)?.id : undefined;
+    };
+    for (const v of siteVisits) {
+      map.set(
+        v.id,
+        assessSiteVisitConflict({
+          allVisits: siteVisits,
+          targetVisit: v,
+          resolvedProperty: resolveVisitProperty(v),
+          propertyIdLookup: resolvePropId,
+        })
+      );
+    }
+    return map;
+  }, [siteVisits, resolveVisitProperty]);
+
+  useEffect(() => {
+    if (focusVisitId && siteVisits.length > 0) {
+      const match = siteVisits.find((v) => v.id === focusVisitId);
+      if (match && isPartnerAgencyVisit(match)) {
+        setQueueFilter("partner");
+      }
+    }
+  }, [focusVisitId, siteVisits]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, assignedFilter, queueFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredVisits.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedVisits = useMemo(() => {
+    const start = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredVisits.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredVisits, safePage]);
 
   // Date formatters
   const formatDateTimeRange = (startStr: string, endStr: string) => {
@@ -474,6 +618,95 @@ export default function SiteVisits() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleOpenPartnerDecision = (visit: SiteVisit, feedbackMode = false) => {
+    setPartnerDecisionVisit(visit);
+    setPartnerDecision("Approve");
+    setPartnerAssignedTo(visit.assigned_to || "");
+    setPartnerInstructions("");
+    setPartnerReason("");
+    setPartnerStart(visit.scheduled_start ? visit.scheduled_start.slice(0, 16) : "");
+    setPartnerEnd(visit.scheduled_end ? visit.scheduled_end.slice(0, 16) : "");
+    setPartnerFeedbackMode(feedbackMode);
+    setCompanyFeedbackText("");
+    setCompanyInterestLevel("High");
+    setCompanyMarkCompleted(true);
+    setPartnerConfirmed(false);
+    setPartnerError(null);
+  };
+
+  const handleSubmitPartnerAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partnerDecisionVisit) return;
+    setPartnerError(null);
+    if (!partnerConfirmed) {
+      setPartnerError("Please confirm this action before submitting.");
+      return;
+    }
+
+    if (partnerFeedbackMode) {
+      if (!companyFeedbackText.trim()) {
+        setPartnerError("Please enter company feedback for this visit.");
+        return;
+      }
+      setPartnerBusy(true);
+      try {
+        const res = await companySiteVisitFeedback(partnerDecisionVisit.id, {
+          feedback: companyFeedbackText.trim(),
+          interest_level: companyInterestLevel,
+          mark_completed: companyMarkCompleted,
+        });
+        setSiteVisits((prev) =>
+          prev.map((v) => (v.id === res.id ? { ...v, status: res.status || v.status } : v))
+        );
+        setPartnerDecisionVisit(null);
+        showToast("Company site visit feedback recorded.");
+        await fetchVisitsList();
+      } catch (err: any) {
+        setPartnerError(formatApiError(err, "Failed to record company feedback."));
+      } finally {
+        setPartnerBusy(false);
+      }
+      return;
+    }
+
+    if (partnerDecision === "Reschedule") {
+      if (!partnerStart || !partnerEnd) {
+        setPartnerError("Provide both new start and end date/time to reschedule.");
+        return;
+      }
+      if (new Date(partnerEnd) <= new Date(partnerStart)) {
+        setPartnerError("Rescheduled end time must be after start time.");
+        return;
+      }
+    }
+    if (partnerDecision === "Reject" && !partnerReason.trim()) {
+      setPartnerError("Please provide a brief rejection reason for the partner agency.");
+      return;
+    }
+
+    setPartnerBusy(true);
+    try {
+      const res = await companySiteVisitDecision(partnerDecisionVisit.id, {
+        decision: partnerDecision,
+        assigned_to: partnerDecision !== "Reject" ? (partnerAssignedTo || undefined) : undefined,
+        scheduled_start: partnerDecision === "Reschedule" ? new Date(partnerStart).toISOString() : undefined,
+        scheduled_end: partnerDecision === "Reschedule" ? new Date(partnerEnd).toISOString() : undefined,
+        visit_instructions: partnerInstructions.trim() || undefined,
+        reason: partnerDecision === "Reject" ? partnerReason.trim() : undefined,
+      });
+      setSiteVisits((prev) =>
+        prev.map((v) => (v.id === res.id ? { ...v, status: res.status || v.status } : v))
+      );
+      setPartnerDecisionVisit(null);
+      showToast(`Partner visit ${partnerDecision.toLowerCase()}d (${res.company_approval_status}). Agency notified.`);
+      await fetchVisitsList();
+    } catch (err: any) {
+      setPartnerError(formatApiError(err, "Failed to submit company decision."));
+    } finally {
+      setPartnerBusy(false);
     }
   };
 
@@ -652,6 +885,54 @@ export default function SiteVisits() {
         </div>
       </div>
 
+      {/* Queue & FCFS View Pills */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+          marginBottom: 12,
+        }}
+      >
+        <div className="view-mode-toggle" style={{ flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={`toggle-btn ${queueFilter === "all" ? "active" : ""}`}
+            onClick={() => setQueueFilter("all")}
+          >
+            All Visits ({siteVisits.length})
+          </button>
+          <button
+            type="button"
+            className={`toggle-btn ${queueFilter === "partner" ? "active" : ""}`}
+            onClick={() => setQueueFilter("partner")}
+          >
+            Partner Agency Requests ({siteVisits.filter(isPartnerAgencyVisit).length})
+          </button>
+          <button
+            type="button"
+            className={`toggle-btn ${queueFilter === "fcfs" ? "active" : ""}`}
+            onClick={() => setQueueFilter("fcfs")}
+          >
+            FCFS Queue
+          </button>
+          <button
+            type="button"
+            className={`toggle-btn ${queueFilter === "completed" ? "active" : ""}`}
+            onClick={() => setQueueFilter("completed")}
+          >
+            Completed ({stats.completed})
+          </button>
+        </div>
+        <div style={{ fontSize: "0.78rem", color: "#0284c7", fontWeight: 600 }}>
+          {queueFilter === "fcfs"
+            ? "First-Come-First-Served: oldest request first"
+            : "Newest requests first"}
+        </div>
+      </div>
+
       {/* Filter Toolbar */}
       <div className="site-visits-filter-container">
         <div className="filter-search-box">
@@ -699,13 +980,14 @@ export default function SiteVisits() {
             ))}
           </select>
 
-          {(searchQuery || statusFilter || assignedFilter) && (
+          {(searchQuery || statusFilter || assignedFilter || queueFilter !== "all") && (
             <button
               className="btn-clear-filters"
               onClick={() => {
                 setSearchQuery("");
                 setStatusFilter("");
                 setAssignedFilter("");
+                setQueueFilter("all");
               }}
             >
               Clear Filters
@@ -751,11 +1033,18 @@ export default function SiteVisits() {
         </div>
       ) : viewMode === "grid" ? (
         /* Card Grid View */
-        <div className="site-visits-grid">
-          {filteredVisits.map((visit) => {
-            const match = matchMap.get(visit.property_match_id);
-            const prop = match ? propertyMap.get(match.property_id) : null;
+        <>
+          <div className="site-visits-grid">
+            {paginatedVisits.map((visit) => {
+            const prop = resolveVisitProperty(visit);
+            const notif = partnerNotifByVisitId.get(visit.id);
+            const assessment = conflictAssessmentByVisitId.get(visit.id);
             const badgeClass = getStatusBadgeClass(visit.status);
+            const isPartnerVisit = isPartnerAgencyVisit(visit);
+            const requestedDate = visit.created_at ? parseBackendDate(visit.created_at) : null;
+            const hasConflict =
+              Boolean(assessment?.hasEarlierRequestForSameSlot) ||
+              (assessment?.conflictingVisitIds.length || 0) > 0;
 
             return (
               <div key={visit.id} className="visit-card">
@@ -767,12 +1056,69 @@ export default function SiteVisits() {
                     </svg>
                     <span>{formatDateTimeRange(visit.scheduled_start, visit.scheduled_end)}</span>
                   </div>
-                  <span className={`badge ${badgeClass}`}>{visit.status}</span>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <NewRequestTag createdAt={visit.created_at} show={visit.status === "Requested"} />
+                    {assessment &&
+                      assessment.fcfsRank > 0 &&
+                      !["Completed", "Cancelled", "No-show"].includes(visit.status) && (
+                        <span
+                          className="badge"
+                          style={{
+                            background: assessment.fcfsRank === 1 ? "rgba(16,185,129,0.14)" : "rgba(59,130,246,0.14)",
+                            color: assessment.fcfsRank === 1 ? "#059669" : "#2563eb",
+                          }}
+                          title="First-Come-First-Served queue order from backend created_at"
+                        >
+                          FCFS #{assessment.fcfsRank}
+                        </span>
+                      )}
+                    <span className={`badge ${badgeClass}`}>{visit.status}</span>
+                  </div>
                 </div>
 
                 <h3 className="visit-prop-name">
-                  {prop ? prop.name : `Property #${visit.property_match_id.substring(0, 8)}`}
+                  {prop
+                    ? prop.name
+                    : visit.property_match_id
+                    ? `Property #${visit.property_match_id.substring(0, 8)}`
+                    : visit.is_own_listing_visit
+                    ? `Own Listing Visit #${visit.id.substring(0, 8)}`
+                    : `Partner Visit #${visit.id.substring(0, 8)}`}
                 </h3>
+                {requestedDate && (
+                  <div style={{ fontSize: "0.75rem", color: "#64748b", marginBottom: 4 }}>
+                    Requested: {requestedDate.toLocaleString()}
+                  </div>
+                )}
+                {isPartnerVisit && (
+                  <div style={{ fontSize: "0.75rem", color: "#0284c7", fontWeight: 600, marginBottom: 6 }}>
+                    {notif?.title || "Agency collaboration site visit request"}
+                  </div>
+                )}
+                {visit.is_own_listing_visit && (
+                  <div style={{ fontSize: "0.75rem", color: "#0284c7", fontWeight: 600, marginBottom: 6 }}>
+                    {ownListingVisitLabel(visit)}
+                  </div>
+                )}
+                {(hasConflict || assessment?.propertyUnavailable) && (
+                  <div
+                    style={{
+                      fontSize: "0.75rem",
+                      color: "#b45309",
+                      background: "rgba(245,158,11,0.12)",
+                      border: "1px solid rgba(245,158,11,0.3)",
+                      borderRadius: 6,
+                      padding: "4px 8px",
+                      marginBottom: 8,
+                    }}
+                  >
+                    {assessment?.hasEarlierRequestForSameSlot
+                      ? `Earlier FCFS request exists in queue for overlapping slot (${assessment.earlierRequestIds.length} ahead).`
+                      : hasConflict
+                      ? `Overlapping slot conflict with ${assessment?.conflictingVisitIds.length} other active visit(s).`
+                      : `Property status is ${assessment?.propertyStatus || "unavailable"} — review before approving.`}
+                  </div>
+                )}
 
                 <div className="visit-buyer-line">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -836,6 +1182,18 @@ export default function SiteVisits() {
                       </svg>
                     </button>
 
+                    {userPermissions.canUpdate && isPartnerVisit && (
+                      <button
+                        className="btn-action-icon"
+                        title="Company Partner Decision / Feedback"
+                        onClick={() => handleOpenPartnerDecision(visit, false)}
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                      </button>
+                    )}
+
                     {userPermissions.canUpdate && (
                       <button
                         className="btn-action-icon"
@@ -856,26 +1214,43 @@ export default function SiteVisits() {
               </div>
             );
           })}
-        </div>
+          </div>
+          <Pagination
+            currentPage={safePage}
+            totalItems={filteredVisits.length}
+            pageSize={ITEMS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            entityName="site visits"
+            showPageIndicator
+            className="site-visits-pagination site-visits-grid-pagination"
+          />
+        </>
       ) : (
         /* Table View */
         <div className="site-visits-table-container">
-          <table className="site-visits-table">
-            <thead>
-              <tr>
-                <th>Scheduled Date & Time</th>
-                <th>Property</th>
-                <th>Assigned Agent</th>
-                <th>Status</th>
-                <th>Feedback / Outcome</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredVisits.map((visit) => {
-                const match = matchMap.get(visit.property_match_id);
-                const prop = match ? propertyMap.get(match.property_id) : null;
+          <div className="site-visits-table-scroll">
+            <table className="site-visits-table">
+              <thead>
+                <tr>
+                  <th>Scheduled Date & Time</th>
+                  <th>Property</th>
+                  <th>Assigned Agent</th>
+                  <th>Status</th>
+                  <th>Feedback / Outcome</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedVisits.map((visit) => {
+                const prop = resolveVisitProperty(visit);
+                const notif = partnerNotifByVisitId.get(visit.id);
+                const assessment = conflictAssessmentByVisitId.get(visit.id);
                 const badgeClass = getStatusBadgeClass(visit.status);
+                const isPartnerVisit = isPartnerAgencyVisit(visit);
+                const requestedDate = visit.created_at ? parseBackendDate(visit.created_at) : null;
+                const hasConflict =
+                  Boolean(assessment?.hasEarlierRequestForSameSlot) ||
+                  (assessment?.conflictingVisitIds.length || 0) > 0;
 
                 return (
                   <tr key={visit.id}>
@@ -887,15 +1262,60 @@ export default function SiteVisits() {
                         </svg>
                         <span>{formatDateTimeRange(visit.scheduled_start, visit.scheduled_end)}</span>
                       </div>
+                      {requestedDate && (
+                        <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: 4 }}>
+                          Req: {requestedDate.toLocaleString()}
+                        </div>
+                      )}
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>
-                        {prop ? prop.name : `Property #${visit.property_match_id.substring(0, 8)}...`}
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: 600 }}>
+                          {prop
+                            ? prop.name
+                            : visit.property_match_id
+                            ? `Property #${visit.property_match_id.substring(0, 8)}...`
+                            : visit.is_own_listing_visit
+                            ? `Own Listing Visit #${visit.id.substring(0, 8)}`
+                            : `Partner Visit #${visit.id.substring(0, 8)}`}
+                        </span>
+                        <NewRequestTag createdAt={visit.created_at} show={visit.status === "Requested"} />
+                        {assessment &&
+                          assessment.fcfsRank > 0 &&
+                          !["Completed", "Cancelled", "No-show"].includes(visit.status) && (
+                            <span
+                              className="badge"
+                              style={{
+                                background: assessment.fcfsRank === 1 ? "rgba(16,185,129,0.14)" : "rgba(59,130,246,0.14)",
+                                color: assessment.fcfsRank === 1 ? "#059669" : "#2563eb",
+                                fontSize: "0.7rem",
+                              }}
+                              title="First-Come-First-Served queue rank (backend created_at)"
+                            >
+                              FCFS #{assessment.fcfsRank}
+                            </span>
+                          )}
+                        {hasConflict && (
+                          <span
+                            className="badge badge-requested"
+                            style={{ fontSize: "0.7rem" }}
+                            title="Overlapping time slot with another active visit"
+                          >
+                            Slot Conflict
+                          </span>
+                        )}
                       </div>
-                      {prop && (
+                      {prop ? (
                         <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                          {prop.city} • ₹{Number(prop.price).toLocaleString("en-IN")}
+                          {prop.city} • ₹{Number(prop.price).toLocaleString("en-IN")} • {prop.status}
                         </div>
+                      ) : isPartnerVisit ? (
+                        <div style={{ fontSize: "0.75rem", color: "#0284c7" }}>
+                          {notif?.title || "Agency collaboration or unlinked visit"}
+                        </div>
+                      ) : null}
+                      {visit.is_own_listing_visit && (
+                        <div style={{ fontSize: "0.75rem", color: "#0284c7" }}>{ownListingVisitLabel(visit)}</div>
                       )}
                     </td>
                     <td>
@@ -943,6 +1363,18 @@ export default function SiteVisits() {
                           </svg>
                         </button>
 
+                        {userPermissions.canUpdate && isPartnerVisit && (
+                          <button
+                            className="btn-action-icon"
+                            title="Company Partner Decision / Feedback"
+                            onClick={() => handleOpenPartnerDecision(visit, false)}
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <polyline points="20 6 9 17 4 12"></polyline>
+                            </svg>
+                          </button>
+                        )}
+
                         {userPermissions.canUpdate && (
                           <button
                             className="btn-action-icon"
@@ -963,8 +1395,18 @@ export default function SiteVisits() {
                   </tr>
                 );
               })}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            currentPage={safePage}
+            totalItems={filteredVisits.length}
+            pageSize={ITEMS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            entityName="site visits"
+            showPageIndicator
+            className="site-visits-pagination"
+          />
         </div>
       )}
 
@@ -1175,14 +1617,25 @@ export default function SiteVisits() {
 
       {/* ─── View Visit Modal: details, follow-up and the visit history of this customer and property ─── */}
       {viewingVisit && (() => {
-        const viewMatch = matchMap.get(viewingVisit.property_match_id);
-        const viewProp = viewMatch ? propertyMap.get(viewMatch.property_id) : undefined;
-        const viewCustomer = customerInfoForMatch(viewingVisit.property_match_id);
-        const propertyLabel = viewProp?.name ?? "Property";
+        const viewMatch = viewingVisit.property_match_id ? matchMap.get(viewingVisit.property_match_id) : undefined;
+        const viewPropertyId = viewMatch?.property_id ?? (viewingVisit.is_own_listing_visit ? viewingVisit.property_id : null);
+        const viewProp = viewPropertyId ? propertyMap.get(viewPropertyId) : undefined;
+        const viewCustomer = viewingVisit.property_match_id
+          ? customerInfoForMatch(viewingVisit.property_match_id)
+          : viewingVisit.is_own_listing_visit
+          ? { name: viewingVisit.customer_name || "", phone: viewingVisit.customer_phone || "" }
+          : { name: "", phone: "" };
+        const propertyLabel =
+          viewProp?.name ?? (isPartnerAgencyVisit(viewingVisit) ? "Agency Collaboration Visit" : "Property");
         // All visits of this customer + property; always includes the one being viewed.
-        const journeyVisits = (matchVisits && matchVisits.length > 0 ? matchVisits : siteVisits.filter((v) => v.property_match_id === viewingVisit.property_match_id)).some((v) => v.id === viewingVisit.id)
-          ? (matchVisits && matchVisits.length > 0 ? matchVisits : siteVisits.filter((v) => v.property_match_id === viewingVisit.property_match_id))
-          : [...(matchVisits ?? []), viewingVisit];
+        const matchingVisits = viewingVisit.property_match_id
+          ? matchVisits && matchVisits.length > 0
+            ? matchVisits
+            : siteVisits.filter((v) => v.property_match_id === viewingVisit.property_match_id)
+          : [viewingVisit];
+        const journeyVisits = matchingVisits.some((v) => v.id === viewingVisit.id)
+          ? matchingVisits
+          : [...matchingVisits, viewingVisit];
         const followState = followUpState(viewingVisit);
         const label: React.CSSProperties = { fontSize: "0.75rem", textTransform: "uppercase", color: "#64748b" };
         const tile: React.CSSProperties = { background: "rgba(100,116,139,0.08)", padding: "10px 14px", borderRadius: "8px" };
@@ -1226,7 +1679,7 @@ export default function SiteVisits() {
                   </div>
                   <div style={tile}>
                     <div style={label}>Property ID</div>
-                    <div style={{ fontFamily: "monospace", fontSize: "0.78rem", marginTop: "2px", wordBreak: "break-all" }}>{viewMatch?.property_id ?? "—"}</div>
+                    <div style={{ fontFamily: "monospace", fontSize: "0.78rem", marginTop: "2px", wordBreak: "break-all" }}>{viewPropertyId ?? "—"}</div>
                   </div>
                 </div>
 
@@ -1283,6 +1736,18 @@ export default function SiteVisits() {
                 <button className="btn-secondary" onClick={() => setViewingVisit(null)}>
                   Close
                 </button>
+                {userPermissions.canUpdate && isPartnerAgencyVisit(viewingVisit) && (
+                  <button
+                    className="btn-secondary"
+                    onClick={() => {
+                      const visit = viewingVisit;
+                      setViewingVisit(null);
+                      handleOpenPartnerDecision(visit, false);
+                    }}
+                  >
+                    Partner Decision / Feedback
+                  </button>
+                )}
                 {userPermissions.canUpdate && (
                   <button
                     className="btn-primary"
@@ -1300,6 +1765,323 @@ export default function SiteVisits() {
           </div>
         );
       })()}
+
+      {/* ─── Partner Agency Site Visit Decision & Company Feedback Modal ─── */}
+      {partnerDecisionVisit && (
+        <div className="modal-overlay" onClick={() => !partnerBusy && setPartnerDecisionVisit(null)}>
+          <div
+            className="modal-card"
+            style={{ maxWidth: "540px" }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sv-partner-decision-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <h2 id="sv-partner-decision-title">
+                  {partnerFeedbackMode ? "Record Company Visit Feedback" : "Agency Site Visit Decision"}
+                </h2>
+                <div style={{ fontSize: "0.82rem", color: "#64748b" }}>
+                  Visit #{partnerDecisionVisit.id.substring(0, 8).toUpperCase()}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Close"
+                onClick={() => !partnerBusy && setPartnerDecisionVisit(null)}
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitPartnerAction}>
+              <div className="modal-body">
+                {(() => {
+                  const notif = partnerNotifByVisitId.get(partnerDecisionVisit.id);
+                  const prop = resolveVisitProperty(partnerDecisionVisit);
+                  const assessment = conflictAssessmentByVisitId.get(partnerDecisionVisit.id);
+                  const requestedDt = partnerDecisionVisit.created_at
+                    ? parseBackendDate(partnerDecisionVisit.created_at)
+                    : null;
+                  const hasConflict =
+                    Boolean(assessment?.hasEarlierRequestForSameSlot) ||
+                    (assessment?.conflictingVisitIds.length || 0) > 0;
+                  return (
+                    <div
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: 8,
+                        background: "rgba(59, 130, 246, 0.08)",
+                        border: "1px solid rgba(59, 130, 246, 0.22)",
+                        marginBottom: 14,
+                        fontSize: "0.82rem",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                        <strong>
+                          {prop
+                            ? `${prop.name} (${prop.city}) • ${prop.status}`
+                            : notif?.title || "Partner Agency Visit Request"}
+                        </strong>
+                        {assessment && assessment.fcfsRank > 0 && (
+                          <span style={{ fontWeight: 700, color: "#0284c7" }}>
+                            FCFS Priority #{assessment.fcfsRank}
+                          </span>
+                        )}
+                      </div>
+                      <div>
+                        <strong>Requested Window:</strong>{" "}
+                        {formatDateTimeRange(
+                          partnerDecisionVisit.scheduled_start,
+                          partnerDecisionVisit.scheduled_end
+                        )}
+                      </div>
+                      {requestedDt && (
+                        <div>
+                          <strong>Request Timestamp (FCFS):</strong> {requestedDt.toLocaleString()}
+                        </div>
+                      )}
+                      {notif?.message && (
+                        <div style={{ color: "#64748b" }}>{notif.message}</div>
+                      )}
+                      {(hasConflict || assessment?.propertyUnavailable) && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            padding: "6px 8px",
+                            borderRadius: 6,
+                            background: "rgba(245, 158, 11, 0.14)",
+                            color: "#b45309",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {assessment?.hasEarlierRequestForSameSlot
+                            ? `FCFS Warning: ${assessment.earlierRequestIds.length} earlier active request(s) overlap this time slot.`
+                            : hasConflict
+                            ? `Scheduling Warning: ${assessment?.conflictingVisitIds.length} active visit(s) overlap this time slot.`
+                            : `Property Status Warning: Property is currently ${assessment?.propertyStatus || "Unavailable"}.`}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+                  <button
+                    type="button"
+                    className={!partnerFeedbackMode ? "btn-primary" : "btn-secondary"}
+                    onClick={() => {
+                      setPartnerFeedbackMode(false);
+                      setPartnerConfirmed(false);
+                      setPartnerError(null);
+                    }}
+                  >
+                    Approve / Reschedule / Reject
+                  </button>
+                  <button
+                    type="button"
+                    className={partnerFeedbackMode ? "btn-primary" : "btn-secondary"}
+                    onClick={() => {
+                      setPartnerFeedbackMode(true);
+                      setPartnerConfirmed(false);
+                      setPartnerError(null);
+                    }}
+                  >
+                    Company Feedback
+                  </button>
+                </div>
+
+                {partnerError && (
+                  <div className="sv-form-alert" role="alert">
+                    {partnerError}
+                  </div>
+                )}
+
+                {partnerFeedbackMode ? (
+                  <>
+                    <div className="form-group">
+                      <label htmlFor="sv-company-interest">Client Interest Level</label>
+                      <select
+                        id="sv-company-interest"
+                        value={companyInterestLevel}
+                        onChange={(e) =>
+                          setCompanyInterestLevel(e.target.value as "High" | "Medium" | "Low" | "Not Interested")
+                        }
+                        disabled={partnerBusy}
+                      >
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                        <option value="Not Interested">Not Interested</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor="sv-company-feedback">Company Visit Notes &amp; Outcome *</label>
+                      <textarea
+                        id="sv-company-feedback"
+                        rows={3}
+                        value={companyFeedbackText}
+                        onChange={(e) => setCompanyFeedbackText(e.target.value)}
+                        placeholder="Summarize buyer reactions, inspection findings, and next actions..."
+                        disabled={partnerBusy}
+                        required
+                      />
+                    </div>
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.875rem", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={companyMarkCompleted}
+                        onChange={(e) => setCompanyMarkCompleted(e.target.checked)}
+                        disabled={partnerBusy}
+                      />
+                      <span>Mark Site Visit as Completed</span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <div className="form-group">
+                      <label htmlFor="sv-partner-decision">Decision *</label>
+                      <select
+                        id="sv-partner-decision"
+                        value={partnerDecision}
+                        onChange={(e) => setPartnerDecision(e.target.value as "Approve" | "Reschedule" | "Reject")}
+                        disabled={partnerBusy}
+                      >
+                        <option value="Approve">Approve Visit Request</option>
+                        <option value="Reschedule">Propose New Time (Reschedule)</option>
+                        <option value="Reject">Reject Visit Request</option>
+                      </select>
+                    </div>
+
+                    {partnerDecision !== "Reject" && (
+                      <div className="form-group">
+                        <label htmlFor="sv-partner-agent">Assign Company Coordinator (Optional)</label>
+                        <select
+                          id="sv-partner-agent"
+                          value={partnerAssignedTo}
+                          onChange={(e) => setPartnerAssignedTo(e.target.value)}
+                          disabled={partnerBusy}
+                        >
+                          <option value="">Keep existing / unassigned</option>
+                          {eligibleAgents.map((agent) => (
+                            <option key={agent.id} value={agent.id}>
+                              {agent.full_name || agent.email}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {partnerDecision === "Reschedule" && (
+                      <div className="sv-schedule-grid">
+                        <div className="form-group">
+                          <label htmlFor="sv-partner-start">New Start *</label>
+                          <input
+                            id="sv-partner-start"
+                            type="datetime-local"
+                            value={partnerStart}
+                            onChange={(e) => setPartnerStart(e.target.value)}
+                            disabled={partnerBusy}
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label htmlFor="sv-partner-end">New End *</label>
+                          <input
+                            id="sv-partner-end"
+                            type="datetime-local"
+                            value={partnerEnd}
+                            onChange={(e) => setPartnerEnd(e.target.value)}
+                            disabled={partnerBusy}
+                            required
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {partnerDecision === "Reject" ? (
+                      <div className="form-group">
+                        <label htmlFor="sv-partner-reason">Rejection Reason *</label>
+                        <textarea
+                          id="sv-partner-reason"
+                          rows={3}
+                          value={partnerReason}
+                          onChange={(e) => setPartnerReason(e.target.value)}
+                          placeholder="Explain why this slot cannot be confirmed..."
+                          disabled={partnerBusy}
+                          required
+                        />
+                      </div>
+                    ) : (
+                      <div className="form-group">
+                        <label htmlFor="sv-partner-instructions">Visit Instructions (Shared with Agency)</label>
+                        <textarea
+                          id="sv-partner-instructions"
+                          rows={3}
+                          value={partnerInstructions}
+                          onChange={(e) => setPartnerInstructions(e.target.value)}
+                          placeholder="Gate entry code, site contact, keys, or visitor instructions..."
+                          disabled={partnerBusy}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 8,
+                    fontSize: "0.84rem",
+                    marginTop: 14,
+                    padding: "10px 12px",
+                    borderRadius: 8,
+                    background: "rgba(15, 23, 42, 0.04)",
+                    border: "1px solid rgba(148, 163, 184, 0.25)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={partnerConfirmed}
+                    onChange={(e) => setPartnerConfirmed(e.target.checked)}
+                    disabled={partnerBusy}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    {partnerFeedbackMode
+                      ? "I confirm this inspection feedback and completion update should be sent to the partner agency."
+                      : `I confirm submitting this ${partnerDecision.toLowerCase()} decision (FCFS and conflict checks reviewed).`}
+                  </span>
+                </label>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setPartnerDecisionVisit(null)}
+                  disabled={partnerBusy}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={partnerBusy || !partnerConfirmed}>
+                  {partnerBusy
+                    ? "Submitting..."
+                    : partnerFeedbackMode
+                    ? "Save Company Feedback"
+                    : `Confirm ${partnerDecision}`}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

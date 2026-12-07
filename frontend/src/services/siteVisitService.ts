@@ -10,6 +10,8 @@ export interface SiteVisitFilterParams {
   scheduled_to?: string;
   skip?: number;
   limit?: number;
+  /** "scheduled" (default): by visit time. "newest": most recently received request first. */
+  sort?: "scheduled" | "newest";
 }
 
 const STORAGE_PREFIX = "scuilone_site_visits_tenant_";
@@ -98,9 +100,11 @@ export const getSiteVisits = async (
     if (params?.scheduled_to) query.append("scheduled_to", params.scheduled_to);
     if (params?.skip !== undefined) query.append("skip", String(params.skip));
     if (params?.limit !== undefined) {
-      const safeLimit = Math.min(Math.max(1, params.limit), 100);
+      // The API accepts up to 500 rows per page.
+      const safeLimit = Math.min(Math.max(1, params.limit), 500);
       query.append("limit", String(safeLimit));
     }
+    if (params?.sort) query.append("sort", params.sort);
 
     const url = `/api/v1/site-visits/${query.toString() ? `?${query.toString()}` : ""}`;
     const response = await apiClient.get<SiteVisit[]>(url);

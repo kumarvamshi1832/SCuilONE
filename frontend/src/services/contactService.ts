@@ -1,5 +1,5 @@
 import { apiClient } from "./authService";
-import type { Contact, ContactCreate, ContactUpdate } from "../types/contact";
+import type { Contact, ContactCreate, ContactRelationship, ContactUpdate } from "../types/contact";
 
 const getHeaders = () => {
   const token =
@@ -57,4 +57,13 @@ export const updateContact = async (id: string, data: ContactUpdate): Promise<Co
 
 export const deleteContact = async (id: string): Promise<void> => {
   await apiClient.delete(CONTACTS_ENDPOINTS.DETAIL(id), getHeaders());
+};
+
+/** Agency origin, linked bookings and customer portal status for contacts that have any. */
+export const getContactRelationships = async (): Promise<ContactRelationship[]> => {
+  const response = await apiClient.get<{ items: ContactRelationship[] }>(
+    "/api/v1/contacts/relationships",
+    getHeaders()
+  );
+  return Array.isArray(response.data?.items) ? response.data.items : [];
 };

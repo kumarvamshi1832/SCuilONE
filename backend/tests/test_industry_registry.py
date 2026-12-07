@@ -32,6 +32,28 @@ class IndustryRegistryTests(unittest.TestCase):
         self.assertEqual(normalize_industry_key("IT & Software"), "software_companies")
         self.assertEqual(normalize_industry_key("Software Services / IT Consulting"), "software_companies")
 
+    def test_singular_labels_offered_by_the_ui_map_to_registered_industries(self):
+        # Labels from frontend Register.tsx / PlatformTenantsPage.tsx and values
+        # stored on existing tenants. Unmapped labels block Leads with a 403.
+        expected = {
+            "Real Estate": "real_estate",
+            "Education Consulting": "education_consulting",
+            "Training Institute": "training_institutes",
+            "Digital Marketing Agency": "digital_marketing_agencies",
+            "Software Company": "software_companies",
+            "Software Development": "software_companies",
+            "Software Services": "software_companies",
+            "Insurance Agency": "insurance_agencies",
+            "Automobile Dealer": "automobile_dealers",
+            "Interior Designer": "interior_designers",
+            "Travel Company": "travel_companies",
+            "B2B Sales": "b2b_sales",
+        }
+        for label, key in expected.items():
+            with self.subTest(label=label):
+                self.assertEqual(normalize_industry_key(label), key)
+                self.assertIn(key, INDUSTRY_REGISTRY)
+
     def test_ambiguous_legacy_industries_are_not_reclassified(self):
         self.assertEqual(normalize_industry_key("Finance & Insurance"), "finance_&_insurance")
         self.assertEqual(normalize_industry_key("Professional Services"), "professional_services")

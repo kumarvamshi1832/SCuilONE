@@ -1796,3 +1796,96 @@
   color: #ef4444;
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
+
+/* Verify / reject dialog: other payments on the same booking still awaiting a decision */
+.payment-decision-others {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.payment-decision-others-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.dashboard-wrapper.dark .payment-decision-others-title {
+  color: #fbbf24;
+}
+
+.payment-decision-others ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.payment-decision-others li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: #475569;
+}
+
+.dashboard-wrapper.dark .payment-decision-others li {
+  color: #cbd5e1;
+}
+
+.payment-decision-others li strong {
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+}
+
+.dashboard-wrapper.dark .payment-decision-others li strong {
+  color: #f8fafc;
+}
+
+.payment-decision-ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.payment-decision-same {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.dashboard-wrapper.dark .payment-decision-same {
+  color: #fca5a5;
+}
+
+.payment-decision-others-hint {
+  margin: 10px 0 0;
+  color: #64748b;
+}
+
+.dashboard-wrapper.dark .payment-decision-others-hint {
+  color: #94a3b8;
+}
+
+/* ─── Payments pagination ───
+   The shared Pagination bar is built to sit flush under a table; here it sits below the
+   table or the card grid, so it gets its own border, corners and the page's dark colours. */
+.pagination-container.payments-pagination {
+  margin-top: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.dashboard-wrapper.dark .pagination-container.payments-pagination {
+  background: #0f172a;
+  border-color: #1e293b;
+}

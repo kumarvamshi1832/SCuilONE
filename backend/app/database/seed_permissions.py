@@ -104,6 +104,13 @@ permissions = [
     ("booking.refund.manage", "Manage booking refunds"),
     ("booking.sale.complete", "Complete property sales"),
 
+    ("agency_connection.manage", "Invite agencies and manage agency connections, agreements and property access"),
+    ("agency_commission.manage", "Create, approve, pay and reverse agency commission entries"),
+    ("owner.manage", "Create property owners and enable owner portal access"),
+    ("owner_mandate.manage", "Create owner management mandates"),
+    ("owner_payout.manage", "Record and mark owner payouts as paid"),
+    ("business_profile.update", "Update the real estate business profile"),
+
     ("software_requirement.view", "View software requirements"),
     ("software_requirement.create", "Create software requirements"),
     ("software_requirement.update", "Update software requirements"),

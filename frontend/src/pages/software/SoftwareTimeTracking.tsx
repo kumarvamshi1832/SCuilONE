@@ -9,7 +9,7 @@ import {
 import { getActivities } from "../../services/activityService";
 import { getSoftwareProjects } from "../../services/softwareProjectService";
 import { getSoftwareSprints } from "../../services/softwareSprintService";
-import { getUsers } from "../../services/userService";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
 import { getSoftwarePermissions } from "../../utils/softwarePermissions";
 import {
   isEntryBillable,
@@ -108,6 +108,29 @@ export function formatEntryDuration(
   return formatMinutes(durationMinutes);
 }
 
+/**
+ * Elapsed time of the running timer, derived from its start timestamp. Keeps its own
+ * once-a-second state so the page around it does not re-render while a timer runs.
+ */
+function LiveTimerText({ startedAt }: { startedAt: string | null | undefined }) {
+  const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!startedAt) {
+      setSeconds(0);
+      return;
+    }
+    const startMs = parseServerUtcTimestamp(startedAt);
+    const update = () => setSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    update();
+    // 500ms keeps second rollovers accurate without drift
+    const intervalId = window.setInterval(update, 500);
+    return () => window.clearInterval(intervalId);
+  }, [startedAt]);
+
+  return <>{formatDurationSeconds(seconds)}</>;
+}
+
 export default function SoftwareTimeTracking() {
   const perms = useMemo(() => getSoftwarePermissions(), []);
 
@@ -153,7 +176,6 @@ export default function SoftwareTimeTracking() {
   const [toDate, setToDate] = useState("");
 
   // Live Timer state
-  const [activeTimerSeconds, setActiveTimerSeconds] = useState(0);
 
   // Quick Live Timer Bar inputs
   const [timerSelectedProjectId, setTimerSelectedProjectId] = useState<string>("");
@@ -227,9 +249,11 @@ export default function SoftwareTimeTracking() {
       setSprints(Array.isArray(sprintsData) ? sprintsData : []);
 
       // If timer task is unselected, pre-select first task if available
-      if (actsData.length > 0 && !timerTaskId) {
+      // (functional update: keeps the user's choice and keeps this loader stable, so picking a
+      // task does not reload every list)
+      if (actsData.length > 0) {
         const firstTask = actsData.find((a) => (a.activity_type || "").toLowerCase() === "task") || actsData[0];
-        if (firstTask) setTimerTaskId(firstTask.id);
+        if (firstTask) setTimerTaskId((current) => current || firstTask.id);
       }
     } catch (err: any) {
       if (!isSilent) {
@@ -238,7 +262,7 @@ export default function SoftwareTimeTracking() {
     } finally {
       if (!isSilent) setLoading(false);
     }
-  }, [timerTaskId]);
+  }, []);
 
   useEffect(() => {
     void loadData(false);
@@ -301,31 +325,9 @@ export default function SoftwareTimeTracking() {
     );
   }, [entries, currentUserId]);
 
-  // Live real-time timer ticking derived from start timestamp
-  useEffect(() => {
-    if (!runningEntry || !runningEntry.started_at) {
-      setActiveTimerSeconds(0);
-      return;
-    }
-
-    const startMs = parseServerUtcTimestamp(runningEntry.started_at);
-
-    const updateTimer = () => {
-      const nowMs = Date.now();
-      const elapsed = Math.max(0, Math.floor((nowMs - startMs) / 1000));
-      setActiveTimerSeconds(elapsed);
-    };
-
-    // Calculate immediately on mount/update so it displays the correct second from t=0
-    updateTimer();
-
-    // High precision 500ms interval ensures accurate real-time second rollovers without drift
-    const intervalId = window.setInterval(updateTimer, 500);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [runningEntry?.id, runningEntry?.started_at]);
+  // The ticking clock lives in <LiveTimerText>, so each second redraws only that text and not
+  // the whole page with all its rows.
+  const runningStartedAt = runningEntry?.started_at ?? null;
 
   // Close actions dropdown on outside click, escape, scroll or resize
   useEffect(() => {
@@ -517,7 +519,6 @@ export default function SoftwareTimeTracking() {
 
       // Confirm success: store new entry in state and start timer from 0 seconds
       setEntries((prev) => [newEntry, ...prev.filter((e) => e.id !== newEntry.id)]);
-      setActiveTimerSeconds(0);
       setTimerNotes("");
 
       const taskName = activityMap.get(newEntry.activity_id) || "Task";
@@ -548,7 +549,6 @@ export default function SoftwareTimeTracking() {
 
       // Update entries with backend calculated duration
       setEntries((prev) => prev.map((e) => (e.id === stopped.id ? stopped : e)));
-      setActiveTimerSeconds(0);
 
       const loggedFormatted = formatEntryDuration(
         stopped.duration_minutes,
@@ -832,7 +832,7 @@ export default function SoftwareTimeTracking() {
           {runningEntry ? (
             <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
               <div className="sw-digital-timer" title="Elapsed Time (HH:MM:SS)">
-                {formatDurationSeconds(activeTimerSeconds)}
+                <LiveTimerText startedAt={runningStartedAt} />
               </div>
               <button
                 className="sw-timer-btn-stop"
@@ -1096,7 +1096,7 @@ export default function SoftwareTimeTracking() {
                       {isActive ? (
                         <span className="sw-running-duration">
                           <span className="dot" />
-                          Running ({formatDurationSeconds(activeTimerSeconds)})
+                          Running (<LiveTimerText startedAt={runningStartedAt} />)
                         </span>
                       ) : (
                         <span>
@@ -1251,7 +1251,7 @@ export default function SoftwareTimeTracking() {
                         {isActive ? (
                           <span className="sw-running-duration">
                             <span className="dot" />
-                            Running ({formatDurationSeconds(activeTimerSeconds)})
+                            Running (<LiveTimerText startedAt={runningStartedAt} />)
                           </span>
                         ) : (
                           <strong style={{ fontSize: "0.95rem", color: "#0ea5e9" }}>
@@ -1938,7 +1938,7 @@ export default function SoftwareTimeTracking() {
                     {isEntryActiveTimer(viewingEntry) ? (
                       <span className="sw-running-duration">
                         <span className="dot" />
-                        Running ({formatDurationSeconds(activeTimerSeconds)})
+                        Running (<LiveTimerText startedAt={runningStartedAt} />)
                       </span>
                     ) : (
                       formatEntryDuration(

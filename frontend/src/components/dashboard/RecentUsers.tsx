@@ -6,9 +6,12 @@ import ProfileAvatar from "../common/ProfileAvatar";
 
 interface RecentUsersProps {
   users: User[];
+  /** "compact" puts the email under the name and drops the email column (narrow side panels). */
+  variant?: "default" | "compact";
 }
 
-export default function RecentUsers({ users }: RecentUsersProps) {
+export default function RecentUsers({ users, variant = "default" }: RecentUsersProps) {
+  const compact = variant === "compact";
   const navigate = useNavigate();
   const { industry } = useParams();
 
@@ -27,7 +30,7 @@ export default function RecentUsers({ users }: RecentUsersProps) {
   const basePath = getBasePath();
 
   return (
-    <div className="dashboard-section-card recent-users-card">
+    <div className={`dashboard-section-card recent-users-card${compact ? " recent-users-card--compact" : ""}`}>
       <div className="section-header">
         <h3 className="section-title">Recent Users</h3>
         <Link to={`${basePath}/users`} className="view-all-link">
@@ -40,7 +43,7 @@ export default function RecentUsers({ users }: RecentUsersProps) {
           <thead>
             <tr>
               <th className="th-user-name">Name</th>
-              <th className="th-user-email">Email</th>
+              {!compact && <th className="th-user-email">Email</th>}
               <th className="th-user-role">Role</th>
               <th className="th-user-status">Status</th>
               <th className="th-user-date">Joined On</th>
@@ -58,16 +61,36 @@ export default function RecentUsers({ users }: RecentUsersProps) {
                       size={32}
                       className="avatar-small"
                     />
-                    <span className="user-full-name" title={user.full_name}>
-                      {user.full_name || "User"}
-                    </span>
+                    {compact ? (
+                      <span className="user-name-stack">
+                        <span className="user-full-name" title={user.full_name}>
+                          {user.full_name || "User"}
+                        </span>
+                        <span className="user-email-sub" title={user.email}>
+                          {user.email || "—"}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="user-full-name" title={user.full_name}>
+                        {user.full_name || "User"}
+                      </span>
+                    )}
                   </div>
                 </td>
-                <td className="td-user-email text-muted" title={user.email}>
-                  {user.email || "—"}
-                </td>
+                {!compact && (
+                  <td className="td-user-email text-muted" title={user.email}>
+                    {user.email || "—"}
+                  </td>
+                )}
                 <td className="td-user-role">
-                  <span className="role-badge">{user.role || "User"}</span>
+                  <span
+                    className={`role-badge role-badge--${String(user.role || "user")
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")}`}
+                    title={user.role || "User"}
+                  >
+                    {user.role || "User"}
+                  </span>
                 </td>
                 <td className="td-user-status">
                   <span
@@ -77,6 +100,7 @@ export default function RecentUsers({ users }: RecentUsersProps) {
                         : "inactive"
                     }`}
                   >
+                    <span className="status-dot" aria-hidden="true" />
                     {user.status || "Inactive"}
                   </span>
                 </td>
@@ -102,7 +126,7 @@ export default function RecentUsers({ users }: RecentUsersProps) {
             ))}
             {users.length === 0 && (
               <tr>
-                <td colSpan={6} className="table-empty-cell text-center py-4 text-muted">
+                <td colSpan={compact ? 5 : 6} className="table-empty-cell text-center py-4 text-muted">
                   No users found
                 </td>
               </tr>

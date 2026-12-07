@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 # --- Phase 5: Free/Paid Agency Team ---
@@ -34,6 +34,16 @@ class AgencyLeadCreateIn(BaseModel):
     customer_consent_given: bool = False
 
 
+class AgencyLeadUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    source: str | None = Field(default=None, max_length=50)
+    status: Literal["New", "Qualified", "Shortlisting", "Visiting", "Negotiating", "Booked", "Closed", "Lost"] | None = None
+    notes: str | None = Field(default=None, max_length=3000)
+    customer_consent_given: bool | None = None
+
+
 class AgencyRequirementCreateIn(BaseModel):
     agency_lead_id: UUID
     transaction_type: Literal["Sale", "Rent", "Lease"] = "Sale"
@@ -54,12 +64,49 @@ class AgencyRequirementCreateIn(BaseModel):
     def check_ranges(self):
         if self.min_budget is not None and self.max_budget is not None and self.min_budget > self.max_budget:
             raise ValueError("min_budget cannot exceed max_budget.")
+        if self.min_area is not None and self.max_area is not None and self.min_area > self.max_area:
+            raise ValueError("min_area cannot exceed max_area.")
+        return self
+
+
+class AgencyRequirementUpdateIn(BaseModel):
+    transaction_type: Literal["Sale", "Rent", "Lease"] | None = None
+    property_type: str | None = Field(default=None, max_length=50)
+    city: str | None = Field(default=None, max_length=100)
+    preferred_locality: str | None = Field(default=None, max_length=150)
+    bedrooms: int | None = Field(default=None, ge=0, le=20)
+    min_budget: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    max_budget: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    min_area: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    max_area: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    preferred_amenities: list[str] | None = None
+    lease_duration_months: int | None = Field(default=None, ge=1, le=360)
+    lock_in_months: int | None = Field(default=None, ge=0, le=120)
+    status: Literal["Active", "Fulfilled", "Closed", "Cancelled"] | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("transaction_type", "status")
+    @classmethod
+    def reject_explicit_null(cls, value, info):
+        # Field validators only run for values the client actually sent, so omitting these fields stays valid.
+        # transaction_type and status are NOT NULL columns, hence an explicit null is a validation error.
+        if value is None:
+            raise ValueError(f"{info.field_name} cannot be null.")
+        return value
+
+    @model_validator(mode="after")
+    def check_ranges(self):
+        if self.min_budget is not None and self.max_budget is not None and self.min_budget > self.max_budget:
+            raise ValueError("min_budget cannot exceed max_budget.")
+        if self.min_area is not None and self.max_area is not None and self.min_area > self.max_area:
+            raise ValueError("min_area cannot exceed max_area.")
         return self
 
 
 class AgencyShortlistAddIn(BaseModel):
     agency_requirement_id: UUID
-    connection_id: UUID
+    # Omitted for a paid agency's own listing, which no partner connection covers.
+    connection_id: UUID | None = None
     property_id: UUID
     notes: str | None = Field(default=None, max_length=1000)
 
@@ -67,7 +114,7 @@ class AgencyShortlistAddIn(BaseModel):
 # --- Phase 7: Site Visits & Offers ---
 
 class AgencySiteVisitRequestIn(BaseModel):
-    connection_id: UUID
+    connection_id: UUID | None = None
     property_id: UUID
     agency_lead_id: UUID
     scheduled_start: datetime
@@ -125,6 +172,28 @@ class AgencySaleBookingRequestCreateIn(BaseModel):
     payment_preference: Literal["Full Payment", "Installments"] = "Full Payment"
     customer_consent_confirmed: bool = True
     agency_notes: str | None = Field(default=None, max_length=2000)
+    # The actual buyer's details. Each one falls back to the agency lead when left out;
+    # name, mobile and email must be known one way or the other.
+    customer_name: str | None = Field(default=None, max_length=150)
+    customer_email: EmailStr | None = None
+    customer_phone: str | None = Field(default=None, max_length=30)
+    customer_alt_phone: str | None = Field(default=None, max_length=30)
+    customer_address: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("customer_name", "customer_phone", "customer_alt_phone", "customer_address", mode="before")
+    @classmethod
+    def blank_to_none(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
+
+    @field_validator("customer_email", mode="before")
+    @classmethod
+    def blank_email_to_none(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @model_validator(mode="after")
     def check_amounts(self):

@@ -1,5 +1,13 @@
 
 import { useState, useEffect } from "react";
+import { useParams } from "react-router-dom";
+import AccountGstFields from "./AccountGstFields";
+import {
+  getAccountGstChanges,
+  getGstinError,
+  isSoftwareWorkspace,
+  readAccountGst,
+} from "../../utils/softwareGst";
 import CrmFormModal from "../common/CrmFormModal";
 import type { Account, AccountCreate, AccountUpdate } from "../../types/account";
 import type { User } from "../../types/user";
@@ -69,9 +77,14 @@ export default function AccountFormModal({
   const [country, setCountry] = useState(account?.country || "");
   const [postalCode, setPostalCode] = useState(account?.postal_code || "");
   const [notes, setNotes] = useState(account?.notes || "");
+  const [gst, setGst] = useState(() => readAccountGst(account));
+  const { industry: routeIndustry } = useParams();
+  const showGst = isSoftwareWorkspace(routeIndustry);
 
   const [users, setUsers] = useState<User[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
+  const isLeadTaken = (lead: Lead) =>
+    Boolean(lead.account_id) && lead.account_id !== account?.id;
   const [templates, setTemplates] = useState<FormTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [customValues, setCustomValues] = useState<CustomValues>({});
@@ -262,6 +275,11 @@ export default function AccountFormModal({
       errors.email = "Please enter a valid email address.";
     }
 
+    const gstinError = showGst ? getGstinError(gst.gstin) : null;
+    if (gstinError) {
+      errors.gstin = gstinError;
+    }
+
     setFieldErrors(errors);
 
     if (Object.keys(errors).length > 0) return false;
@@ -307,6 +325,7 @@ export default function AccountFormModal({
           source: source || undefined,
           assigned_to: assignedTo || undefined,
           notes: notes.trim() || undefined,
+          ...(showGst ? getAccountGstChanges(gst, account) : {}),
         };
 
         savedAccount = await updateAccount(account.id, data);
@@ -338,6 +357,7 @@ export default function AccountFormModal({
           assigned_to: assignedTo || undefined,
           lead_id: leadId || undefined,
           notes: notes.trim() || undefined,
+          ...(showGst ? getAccountGstChanges(gst) : {}),
         };
 
         savedAccount = await createAccount(data);
@@ -685,19 +705,23 @@ export default function AccountFormModal({
                       : "-- Select Lead --"}
                   </option>
 
-                  {leads
-                    .filter(
-                      (lead) =>
-                        !lead.account_id ||
-                        (isEdit && lead.account_id === account?.id)
-                    )
+                  {/* A lead belongs to one account: taken ones are listed but cannot be picked */}
+                  {[...leads]
+                    .sort((a, b) => Number(isLeadTaken(a)) - Number(isLeadTaken(b)))
                     .map((lead) => (
-                      <option key={lead.id} value={lead.id}>
+                      <option key={lead.id} value={lead.id} disabled={isLeadTaken(lead)}>
                         {lead.full_name}
                         {lead.email ? ` (${lead.email})` : ""}
+                        {isLeadTaken(lead) ? " — already has an account" : ""}
                       </option>
                     ))}
                 </select>
+
+                {leads.length > 0 && leads.every(isLeadTaken) && (
+                  <span className="crm-muted-text">
+                    Every lead already has an account. Add a new lead on the Leads page to pick it here.
+                  </span>
+                )}
               </div>
             </div>
 
@@ -770,6 +794,20 @@ export default function AccountFormModal({
                 disabled={loading}
               />
             </div>
+
+            {showGst && (
+              <AccountGstFields
+                value={gst}
+                disabled={loading}
+                gstinError={fieldErrors.gstin}
+                stateError={fieldErrors.billing_state_code}
+                onChange={(next) => {
+                  setGst(next);
+                  setFieldErrors((previous) => ({ ...previous, gstin: "", billing_state_code: "" }));
+                  setError(null);
+                }}
+              />
+            )}
 
             <div className="crm-subsection">
               <h3 className="crm-subsection-title">Custom Form</h3>

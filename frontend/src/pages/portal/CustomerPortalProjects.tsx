@@ -11,6 +11,8 @@ import {
   getPortalProject,
 } from "../../services/customerPortalCommercialService";
 import type { PortalProject, PortalProjectDetailResponse } from "../../types/customerPortal";
+import PortalProjectProgress from "../../components/portal/PortalProjectProgress";
+import PortalProjectMeetings from "../../components/portal/PortalProjectMeetings";
 import "./CustomerPortalTickets.css";
 
 export default function CustomerPortalProjects() {
@@ -275,6 +277,11 @@ export default function CustomerPortalProjects() {
                   </table>
                 </div>
               )}
+            </div>
+
+            <div className="modal-body" style={{ paddingTop: 0 }}>
+              <PortalProjectProgress key={selectedProject.id} projectId={selectedProject.id} />
+              <PortalProjectMeetings key={`meetings-${selectedProject.id}`} projectId={selectedProject.id} />
             </div>
 
             <div className="modal-footer">

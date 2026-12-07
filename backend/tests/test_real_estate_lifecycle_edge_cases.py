@@ -412,29 +412,55 @@ def test_alembic_single_head_and_migration_chain():
     heads = script.get_heads()
 
     assert len(heads) == 1
-    assert heads[0] == "f8e2c6a1b903"
+    assert heads[0] == "c3f1a8e5b7d2"
 
+    # The single head joins the recovered migration merge with the own-listing agency shortlist migration.
     head_rev = script.get_revision(heads[0])
-    assert set(head_rev.down_revision) == {
+    assert set(head_rev.down_revision) == {"f8e2c6a1b903", "e1a7c4b9d320"}
+
+    recovered_merge_rev = script.get_revision("f8e2c6a1b903")
+    assert set(recovered_merge_rev.down_revision) == {
         "6c4dc819c6ff",
         "d5f9b2c8e013",
         "n8a4b2c9f701",
     }
+
+    # Own-listing agency shortlists follow the company location columns, which sit on the agency buyer contact link,
+    # which sits directly on the merge of the Real Estate / Software CRM head with the restored agency-registration
+    # migration.
+    own_listing_rev = script.get_revision("e1a7c4b9d320")
+    assert own_listing_rev.down_revision == "d5f9b2c8e013"
+    assert script.get_revision("d5f9b2c8e013").down_revision == "c4e8a1f7b902"
+    buyer_link_rev = script.get_revision("c4e8a1f7b902")
+    assert buyer_link_rev.down_revision == "bd0517853293"
+    merge_rev = script.get_revision("bd0517853293")
+    assert set(merge_rev.down_revision) == {"7b84fee8fb26", "m7f3a9d2e601"}
+
+    # The previous head is untouched: it still joins the Real Estate and Software CRM histories.
+    previous_head = script.get_revision("7b84fee8fb26")
+    assert set(previous_head.down_revision) == {"417a774b3d97", "p9h5e2j6f872"}
+
+    # The restored migration hangs off the same merge point as before.
+    restored = script.get_revision("m7f3a9d2e601")
+    assert restored.down_revision == "417a774b3d97"
 
     chain = {
         revision.revision
         for revision in script.iterate_revisions(heads[0], "base")
     }
 
+    assert "e1a7c4b9d320" in chain
     assert "7b84fee8fb26" in chain
     assert "417a774b3d97" in chain
     assert "p9h5e2j6f872" in chain
+    assert "m7f3a9d2e601" in chain
 
     assert "q1r2s3t4u5v6" in chain
     assert "r2s3t4u5v6w7" in chain
     assert "s3t4u5v6w7x8" in chain
     assert "t4u5v6w7x8y9" in chain
 
+    # Preserve the existing Real Estate migration in the chain.
     rev = script.get_revision("e4b9c2f7a108")
     assert rev.down_revision == "a8c5d7e9f1b3"
     assert "e4b9c2f7a108" in chain

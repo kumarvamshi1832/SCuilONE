@@ -7,6 +7,7 @@ import {
   type UserProfile,
 } from "../../services/profileService";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
+import ChangePasswordCard from "../../components/profile/ChangePasswordCard";
 import "./MyProfile.css";
 
 export default function MyProfile() {
@@ -497,6 +498,8 @@ export default function MyProfile() {
           </div>
         )}
       </form>
+
+      <ChangePasswordCard />
     </div>
   );
 }

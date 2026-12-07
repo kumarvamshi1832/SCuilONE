@@ -21,6 +21,7 @@ import {
 import { createSoftwareEstimate } from "../../services/softwareEstimateService";
 import type { PortalEstimate } from "../../types/customerPortal";
 import type { SoftwareBillingType, SoftwareEstimateItemCreate } from "../../types/softwareEstimate";
+import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
 import "./CustomerPortalTickets.css";
 
 export default function CustomerPortalEstimates() {
@@ -488,9 +489,12 @@ export default function CustomerPortalEstimates() {
             </div>
 
             <div className="modal-footer" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn-secondary" onClick={handleCloseDetail}>
-                Close
-              </button>
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <button type="button" className="btn-secondary" onClick={handleCloseDetail}>
+                  Close
+                </button>
+                <PdfDownloadButton kind="estimate" id={selectedEstimate.id} reference={selectedEstimate.estimate_number} audience="portal" className="btn-secondary" />
+              </div>
 
               {/* Accept & Reject buttons shown only if status is Sent / Pending Approval */}
               {isEstimatePendingApproval(selectedEstimate.status) && (

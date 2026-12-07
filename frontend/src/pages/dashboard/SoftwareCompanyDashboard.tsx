@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { useTheme } from "../../context/ThemeContext";
@@ -50,6 +50,9 @@ function safeExtractList<T = any>(val: any): T[] {
 }
 
 /* ─── Format Helpers ─── */
+/** Coming back to the window refreshes the dashboard at most this often. */
+const FOCUS_REFRESH_MIN_INTERVAL_MS = 60_000;
+
 const INR = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -147,15 +150,21 @@ export default function SoftwareCompanyDashboard() {
   const [apiError, setApiError] = useState<string | null>(null);
 
   /* ─── Real Dynamic API Data Loader ─── */
-  const loadAllData = useCallback(async (forceRetry = true) => {
+  const lastLoadStartedAt = useRef(0);
 
-    setApiError(null);
-    setProjectsLoading(true);
-    setRequirementsLoading(true);
-    setEstimatesLoading(true);
-    setContractsLoading(true);
-    setSprintsLoading(true);
-    setSharedLoading(true);
+  const loadAllData = useCallback(async (forceRetry = true, silent = false) => {
+    lastLoadStartedAt.current = Date.now();
+
+    // A silent refresh (window focus) keeps the figures on screen while new data loads
+    if (!silent) {
+      setApiError(null);
+      setProjectsLoading(true);
+      setRequirementsLoading(true);
+      setEstimatesLoading(true);
+      setContractsLoading(true);
+      setSprintsLoading(true);
+      setSharedLoading(true);
+    }
 
     if (forceRetry) {
       clearSoftwareForbidden();
@@ -172,6 +181,14 @@ export default function SoftwareCompanyDashboard() {
     }
 
     try {
+      // The large shared CRM lists start at the same moment but are awaited separately, so the
+      // software figures appear as soon as their own (smaller) requests finish.
+      const sharedRequests = Promise.allSettled([
+        getAccounts().catch(() => []),
+        getDeals().catch(() => []),
+        getActivities().catch(() => []),
+      ]);
+
       const [
         profRes,
         projRes,
@@ -179,9 +196,6 @@ export default function SoftwareCompanyDashboard() {
         estRes,
         contRes,
         sprRes,
-        accRes,
-        dealRes,
-        actRes,
       ] = await Promise.allSettled([
         getMyProfile().catch(() => null),
         getSoftwareProjects(undefined, { forceRetry }),
@@ -189,9 +203,6 @@ export default function SoftwareCompanyDashboard() {
         getSoftwareEstimates(undefined, { forceRetry }),
         getSoftwareContracts(undefined, { forceRetry }),
         getSoftwareSprints(undefined, { forceRetry }),
-        getAccounts().catch(() => []),
-        getDeals().catch(() => []),
-        getActivities().catch(() => []),
       ]);
 
       // Profile Greeting
@@ -327,6 +338,7 @@ export default function SoftwareCompanyDashboard() {
       }
 
       // 6. Shared CRM entities
+      const [accRes, dealRes, actRes] = await sharedRequests;
       setSharedLoading(false);
       if (accRes.status === "fulfilled") {
         setAccounts(safeExtractList<Account>(accRes.value));
@@ -381,7 +393,9 @@ export default function SoftwareCompanyDashboard() {
   /* ─── Window Focus Listener (e.g. after tab switch) ─── */
   useEffect(() => {
     const handleFocus = () => {
-      void loadAllData(false);
+      // Returning to the window refreshes quietly, and at most once a minute
+      if (Date.now() - lastLoadStartedAt.current < FOCUS_REFRESH_MIN_INTERVAL_MS) return;
+      void loadAllData(false, true);
     };
     window.addEventListener("focus", handleFocus);
     return () => {

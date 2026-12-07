@@ -11,6 +11,7 @@ import {
   getPortalInvoice,
 } from "../../services/customerPortalCommercialService";
 import type { PortalInvoice } from "../../types/customerPortal";
+import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
 import "./CustomerPortalTickets.css";
 
 const INVOICE_STATUSES = ["Sent", "Partially Paid", "Paid", "Credited"];
@@ -348,6 +349,7 @@ export default function CustomerPortalInvoices() {
             </div>
 
             <div className="modal-footer">
+              <PdfDownloadButton kind="invoice" id={selectedInvoice.id} reference={selectedInvoice.invoice_number} audience="portal" className="btn-secondary" />
               <button type="button" className="btn-secondary" onClick={() => setSelectedInvoice(null)}>
                 Close
               </button>

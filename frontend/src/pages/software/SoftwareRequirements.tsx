@@ -2,17 +2,18 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams, useLocation } from "react-router-dom";
 import {
   getSoftwareRequirements,
+  getSoftwareRequirement,
   createSoftwareRequirement,
   updateSoftwareRequirement,
   deleteSoftwareRequirement,
   extractErrorMessage,
 } from "../../services/softwareRequirementService";
 import { clearSoftwareForbidden } from "../../services/softwareRequestManager";
-import { getLeads } from "../../services/leadService";
-import { getAccounts } from "../../services/accountService";
-import { getContacts } from "../../services/contactService";
-import { getDeals } from "../../services/dealService";
-import { getUsers } from "../../services/userService";
+import { getLookupLeads as getLeads } from "../../services/softwareLookupCache";
+import { getLookupAccounts as getAccounts } from "../../services/softwareLookupCache";
+import { getLookupContacts as getContacts } from "../../services/softwareLookupCache";
+import { getLookupDeals as getDeals } from "../../services/softwareLookupCache";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
 
 import type {
   SoftwareRequirement,
@@ -35,6 +36,7 @@ import ErrorBoundary from "../../components/common/ErrorBoundary";
 
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import RequirementLifecyclePanel from "../../components/software-delivery/RequirementLifecyclePanel";
 import "./SoftwareModules.css";
 
 const INR = new Intl.NumberFormat("en-IN", {
@@ -176,8 +178,9 @@ function SoftwareRequirementsContent() {
   const [isForbidden, setIsForbidden] = useState(false);
   const [forbiddenDetail, setForbiddenDetail] = useState<string | null>(null);
 
-  const loadData = useCallback(async (forceRetry = false) => {
-    setLoading(true);
+  // `silent` refreshes the lists in the background without replacing the table with a spinner
+  const loadData = useCallback(async (forceRetry = false, silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     if (forceRetry) {
       clearSoftwareForbidden("software_requirements");
@@ -459,7 +462,11 @@ function SoftwareRequirementsContent() {
       };
 
       if (editingItem) {
-        const updated = await updateSoftwareRequirement(editingItem.id, payload);
+        // A revision can set priority "Urgent", which this form's update endpoint does not accept (Low/Medium/High/Critical).
+        // Leave an unchanged non-standard priority out of the update so saving other fields keeps working.
+        const { priority: keptPriority, ...payloadWithoutPriority } = payload;
+        const priorityIsStandard = SOFTWARE_PRIORITIES.includes(keptPriority as SoftwarePriority);
+        const updated = await updateSoftwareRequirement(editingItem.id, priorityIsStandard ? payload : payloadWithoutPriority);
         setRequirements((prev) => prev.map((r) => (r.id === editingItem.id ? updated : r)));
         setSuccessMessage(`Requirement "${updated.title}" updated successfully.`);
       } else {
@@ -468,7 +475,8 @@ function SoftwareRequirementsContent() {
         setSuccessMessage(`Requirement "${created.title || payload.title}" created successfully.`);
       }
       setIsModalOpen(false);
-      await loadData(true);
+      // The saved row is already in the table; refresh quietly in the background
+      void loadData(true, true);
     } catch (err: any) {
       setFormError(extractErrorMessage(err));
     } finally {
@@ -1136,6 +1144,9 @@ function SoftwareRequirementsContent() {
                       value={formData.priority}
                       onChange={(e) => setFormData({ ...formData, priority: e.target.value as SoftwarePriority })}
                     >
+                      {formData.priority && !SOFTWARE_PRIORITIES.includes(formData.priority as SoftwarePriority) && (
+                        <option value={formData.priority}>{formData.priority} (set by a revision, kept as is)</option>
+                      )}
                       {SOFTWARE_PRIORITIES.map((p) => (
                         <option key={p} value={p}>{p}</option>
                       ))}
@@ -1215,7 +1226,7 @@ function SoftwareRequirementsContent() {
       {/* View Detail Modal */}
       {viewingItem && (
         <div className="sw-modal-overlay" onClick={() => setViewingItem(null)}>
-          <div className="sw-modal-card" style={{ maxWidth: "680px" }} onClick={(e) => e.stopPropagation()}>
+          <div className="sw-modal-card" style={{ maxWidth: "920px" }} onClick={(e) => e.stopPropagation()}>
             <div className="sw-modal-header">
               <h2>{viewingItem.title || "Requirement Details"}</h2>
               <button className="sw-btn-icon" onClick={() => setViewingItem(null)}>✕</button>
@@ -1246,6 +1257,24 @@ function SoftwareRequirementsContent() {
                   <strong>Notes:</strong> {viewingItem.notes}
                 </div>
               )}
+
+              <div style={{ marginTop: "18px" }}>
+                <RequirementLifecyclePanel
+                  key={viewingItem.id}
+                  requirement={viewingItem}
+                  userName={(id) => (id ? userMap.get(id) ?? null : null)}
+                  onChanged={async () => {
+                    const requirementId = viewingItem.id;
+                    try {
+                      const refreshed = await getSoftwareRequirement(requirementId);
+                      setRequirements((prev) => prev.map((r) => (r.id === refreshed.id ? refreshed : r)));
+                      setViewingItem((current) => (current && current.id === refreshed.id ? refreshed : current));
+                    } catch {
+                      // The panel keeps its own state; a failed refresh only leaves the list slightly stale.
+                    }
+                  }}
+                />
+              </div>
             </div>
             <div className="sw-modal-footer">
               <button className="sw-btn-secondary" onClick={() => setViewingItem(null)}>Close</button>

@@ -6,7 +6,16 @@ export type SoftwareInvoiceStatus =
   | "Credited"
   | "Void";
 
+/** CGST / SGST / IGST as stored by the server; empty when no split was saved. */
+export interface SoftwareGstAmounts {
+  tax_regime?: "CGST_SGST" | "IGST" | "ZERO_RATED" | "NONE" | null;
+  cgst_amount?: number | string | null;
+  sgst_amount?: number | string | null;
+  igst_amount?: number | string | null;
+}
+
 export interface SoftwareInvoiceItem {
+  sac_code?: string | null;
   id: string;
   tenant_id: string;
   invoice_id: string;
@@ -59,7 +68,7 @@ export interface SoftwareInvoicePaymentReverse {
   reason: string;
 }
 
-export interface SoftwareCreditNote {
+export interface SoftwareCreditNote extends SoftwareGstAmounts {
   id: string;
   tenant_id: string;
   invoice_id: string;
@@ -76,7 +85,10 @@ export interface SoftwareCreditNoteCreate {
   reason: string;
 }
 
-export interface SoftwareInvoice {
+export interface SoftwareInvoice extends SoftwareGstAmounts {
+  supplier_gstin?: string | null;
+  customer_gstin?: string | null;
+  place_of_supply?: string | null;
   id: string;
   tenant_id: string;
   project_id: string;

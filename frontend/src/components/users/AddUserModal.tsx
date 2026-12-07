@@ -1,6 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Role } from "../../types/user";
-import { getRoles, createUser, resendUserInvitation } from "../../services/userService";
+import {
+  getRoleCatalog,
+  createUser,
+  resendUserInvitation,
+  type RoleCatalogEntry,
+} from "../../services/userService";
+import { TENANT_ROLE_DESCRIPTIONS, isTenantRoleName } from "../../config/tenantRoles";
+
+const DEFAULT_ROLE: Role = "Sales User";
 
 interface AddUserModalProps {
   onClose: () => void;
@@ -10,22 +18,37 @@ interface AddUserModalProps {
 export default function AddUserModal({ onClose, onSuccess }: AddUserModalProps) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("Sales User");
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [role, setRole] = useState<Role>(DEFAULT_ROLE);
+  const [catalog, setCatalog] = useState<RoleCatalogEntry[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdUserId, setCreatedUserId] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
 
-  useEffect(() => {
-    getRoles().then((roles) => {
-      setAvailableRoles(roles);
-      if (roles.length > 0 && roles[0] && !roles.includes(role)) {
-        setRole(roles[0]);
-      }
-    });
-  }, []);
+  const loadCatalog = () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    getRoleCatalog()
+      .then((entries) => {
+        setCatalog(entries);
+        // Start on a role this user is actually allowed to assign.
+        const assignable = entries.filter((entry) => entry.assignable);
+        const preferred = assignable.find((entry) => entry.name === DEFAULT_ROLE) ?? assignable[0];
+        if (preferred) setRole(preferred.name);
+      })
+      .catch((err: any) => {
+        const detail = err?.response?.data?.detail;
+        setCatalogError(typeof detail === "string" ? detail : "Unable to load roles. Please try again.");
+      })
+      .finally(() => setCatalogLoading(false));
+  };
+
+  useEffect(loadCatalog, []);
+
+  const selectedEntry = useMemo(() => catalog.find((entry) => entry.name === role) ?? null, [catalog, role]);
 
   const handleCreate = async () => {
     if (!fullName.trim()) {
@@ -34,6 +57,11 @@ export default function AddUserModal({ onClose, onSuccess }: AddUserModalProps) 
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (!selectedEntry || !selectedEntry.assignable) {
+      setError("Please select a role you are allowed to assign.");
       return;
     }
 
@@ -102,7 +130,7 @@ export default function AddUserModal({ onClose, onSuccess }: AddUserModalProps) 
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content add-user-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{invitedEmail ? "Invitation Sent" : "Add New User"}</h2>
           <button className="btn-close" onClick={onClose} aria-label="Close modal">
@@ -246,22 +274,31 @@ export default function AddUserModal({ onClose, onSuccess }: AddUserModalProps) 
               </div>
 
               <div className="form-group">
-                <label htmlFor="user-role-select">Role & Permissions</label>
-                <select
-                  id="user-role-select"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as Role)}
-                  disabled={loading}
-                >
-                  {availableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-                <span className="info-text">
-                  The user will inherit permissions according to the selected role.
-                </span>
+                <label htmlFor="user-role-select">Role</label>
+                {catalogError ? (
+                  <div className="role-load-error">
+                    <span>{catalogError}</span>
+                    <button type="button" className="btn-secondary" onClick={loadCatalog}>
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <select
+                    id="user-role-select"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as Role)}
+                    disabled={loading || catalogLoading}
+                  >
+                    {catalog.map((entry) => (
+                      <option key={entry.name} value={entry.name} disabled={!entry.assignable}>
+                        {entry.assignable ? entry.name : `${entry.name} (not permitted)`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {selectedEntry && isTenantRoleName(selectedEntry.name) && (
+                  <span className="info-text">{TENANT_ROLE_DESCRIPTIONS[selectedEntry.name]}</span>
+                )}
               </div>
             </div>
 
@@ -269,8 +306,12 @@ export default function AddUserModal({ onClose, onSuccess }: AddUserModalProps) 
               <button className="btn-secondary" onClick={onClose} disabled={loading}>
                 Cancel
               </button>
-              <button className="btn-primary" onClick={handleCreate} disabled={loading}>
-                {loading ? "Creating..." : "Create User"}
+              <button
+                className="btn-primary"
+                onClick={handleCreate}
+                disabled={loading || catalogLoading || !selectedEntry?.assignable}
+              >
+                {loading ? "Sending invitation..." : "Send Invitation"}
               </button>
             </div>
           </>

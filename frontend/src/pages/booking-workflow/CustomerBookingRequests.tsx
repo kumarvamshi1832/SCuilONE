@@ -8,7 +8,6 @@ import { hasFeaturePermission } from "../../utils/modulePermissions";
 import { getApiErrorMessage } from "../../utils/apiError";
 import {
   describeHold,
-  formatBookingDate,
   formatBookingDateTime,
   formatBookingMoney,
   parseBackendDate,
@@ -16,6 +15,8 @@ import {
 import { BookingStatusBadge } from "../../components/booking-journey/BookingJourneyWidgets";
 import { StaffCancellationQueue, StaffServiceRequestQueue } from "../../components/booking-journey/StaffLifecycleQueues";
 import type { BookingRequest } from "../../types/customerBookingJourney";
+import { NEW_NOTIFICATIONS_EVENT, compareNewestFirst } from "../../utils/requestOrdering";
+import NewRequestTag from "../../components/common/NewRequestTag";
 import "../users/Users.css";
 import "../leads/Leads.css";
 import "../insights/CrmInsights.css";
@@ -62,8 +63,9 @@ export default function CustomerBookingRequests() {
     setError(null);
     try {
       const rows = await getStaffBookingRequests();
-      // Newest first (the API returns oldest first).
-      setRequests([...rows].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+      // Newest first by received time (the API already orders this way; sorting again keeps
+      // the order right whatever the timestamp format).
+      setRequests([...rows].sort(compareNewestFirst));
     } catch (err) {
       // Keep the last successfully loaded requests visible; only report the failure.
       setError(getApiErrorMessage(err, "Failed to load customer booking requests."));
@@ -83,7 +85,13 @@ export default function CustomerBookingRequests() {
       if (document.visibilityState === "visible") void load();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    // A new notification (e.g. a customer just sent a booking request) reloads the list.
+    const onNewNotifications = () => void load();
+    window.addEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
+    };
   }, [load]);
 
   const statuses = useMemo(() => Array.from(new Set(requests.map((r) => r.status))).sort(), [requests]);
@@ -313,9 +321,12 @@ export default function CustomerBookingRequests() {
                       const hold = describeHold(r.hold_expires_at, r.status);
                       return (
                         <tr key={r.id}>
-                          <td style={{ fontWeight: 600 }}>#{r.id.slice(0, 8).toUpperCase()}</td>
+                          <td style={{ fontWeight: 600 }}>
+                            #{r.id.slice(0, 8).toUpperCase()}
+                            <NewRequestTag createdAt={r.created_at} show={r.status === "Requested"} />
+                          </td>
                           <td>{properties[r.property_id] ?? <span className="text-dim">—</span>}</td>
-                          <td className="text-dim">{formatBookingDate(r.created_at)}</td>
+                          <td className="text-dim">{formatBookingDateTime(r.created_at)}</td>
                           <td>
                             <BookingStatusBadge status={r.status} />
                           </td>

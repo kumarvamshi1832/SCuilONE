@@ -97,6 +97,13 @@ export const CRM_NAKED_MODULE_ROOTS = new Set<string>([
   "site-visits",
   "bookings",
   "customer-booking-requests",
+  "rentals",
+  "owner-dashboard",
+  "sales-targets",
+  "webhooks",
+  "software-meetings",
+  "software-tax",
+  "agencies",
   "payments",
   "activities",
   "tasks",
@@ -192,20 +199,25 @@ export function isPlatformIdentity(params: {
 
 export type DestinationResolution =
   | {
-      ok: true;
-      destination: string;
-      crmRole: CrmRoleCategory;
-      industrySlug: SupportedIndustry | null;
-    }
+    ok: true;
+    destination: string;
+    crmRole: CrmRoleCategory;
+    industrySlug: SupportedIndustry | null;
+  }
   | {
-      ok: false;
-      reason: "MISSING_OR_INVALID_ROLE" | "INVALID_INDUSTRY";
-      message: string;
-    };
+    ok: false;
+    reason: "MISSING_OR_INVALID_ROLE" | "INVALID_INDUSTRY";
+    message: string;
+  };
 
 export function resolveCrmDashboardDestination(
   rawRole?: string | null,
-  rawIndustry?: string | null
+  rawIndustry?: string | null,
+  options?: {
+    businessType?: string | null;
+    dashboardType?: string | null;
+    agencyRole?: string | null;
+  }
 ): DestinationResolution {
   const crmRole = classifyCrmRole(rawRole);
   if (!crmRole) {
@@ -221,6 +233,15 @@ export function resolveCrmDashboardDestination(
     typeof rawIndustry === "string" && rawIndustry.trim().length > 0;
   const industrySlug = tryNormalizeIndustry(rawIndustry);
 
+  const isRealEstateAgency =
+    industrySlug === "real-estate" &&
+    (options?.businessType === "real_estate_agency" ||
+      options?.dashboardType === "real_estate_agency");
+  const normalizedAgencyRole = (options?.agencyRole || "").trim().toLowerCase();
+  const isAgencyOwnerOrAdmin =
+    normalizedAgencyRole === "agency_owner" ||
+    normalizedAgencyRole === "agency_admin";
+
   if (crmRole === "TENANT_ADMIN") {
     if (!industrySlug) {
       return {
@@ -233,7 +254,9 @@ export function resolveCrmDashboardDestination(
     }
     return {
       ok: true,
-      destination: `/${industrySlug}/dashboard`,
+      destination: isRealEstateAgency
+        ? "/agency/dashboard"
+        : `/${industrySlug}/dashboard`,
       crmRole,
       industrySlug,
     };
@@ -244,6 +267,15 @@ export function resolveCrmDashboardDestination(
       ok: false,
       reason: "INVALID_INDUSTRY",
       message: `Your organization's industry ("${rawIndustry?.trim()}") is not recognized or configured for CRM access. Please contact support.`,
+    };
+  }
+
+  if (isRealEstateAgency && isAgencyOwnerOrAdmin) {
+    return {
+      ok: true,
+      destination: "/agency/dashboard",
+      crmRole,
+      industrySlug,
     };
   }
 
@@ -286,7 +318,34 @@ export function resolveCrmDashboardDestination(
   }
 }
 
-export function clearCrmAuthStorage(options?: { keepMfaTemp?: boolean }): void {
+export const AGENCY_AUTH_STORAGE_KEYS = [
+  "scuilone_agency_access_token",
+  "scuilone_agency_refresh_token",
+  "scuilone_agency_data",
+  "scuilone_agency_member",
+] as const;
+
+export type AuthStorageScope = "all" | "session" | "local";
+
+export function clearDedicatedAgencyAuthStorage(options?: {
+  scope?: AuthStorageScope;
+}): void {
+  const scope = options?.scope ?? "all";
+  for (const key of AGENCY_AUTH_STORAGE_KEYS) {
+    if (scope === "all" || scope === "session") {
+      sessionStorage.removeItem(key);
+    }
+    if (scope === "all" || scope === "local") {
+      localStorage.removeItem(key);
+    }
+  }
+}
+
+export function clearCrmAuthStorage(options?: {
+  keepMfaTemp?: boolean;
+  scope?: AuthStorageScope;
+}): void {
+  const scope = options?.scope ?? "all";
   const authKeys = [
     "access_token",
     "refresh_token",
@@ -307,12 +366,23 @@ export function clearCrmAuthStorage(options?: { keepMfaTemp?: boolean }): void {
   ];
   const keys = options?.keepMfaTemp ? authKeys : [...authKeys, ...mfaKeys];
   for (const key of keys) {
-    sessionStorage.removeItem(key);
-    localStorage.removeItem(key);
+    if (scope === "all" || scope === "session") {
+      sessionStorage.removeItem(key);
+    }
+    if (scope === "all" || scope === "local") {
+      localStorage.removeItem(key);
+    }
   }
 }
 
 export function isKnownIndustrySegment(segment: string): boolean {
   return (KNOWN_INDUSTRY_SLUGS as readonly string[]).includes(segment);
+}
+
+export function isAgencyPortalSession(session: {
+  kind: string;
+  destination: string;
+}): boolean {
+  return session.kind === "crm" && session.destination === "/agency/dashboard";
 }
 

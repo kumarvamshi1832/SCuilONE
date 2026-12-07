@@ -794,6 +794,216 @@
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
+/* Searchable Multi-Contact Invite Picker (Preserves Existing Light/Dark Tokens) */
+.portal-invite-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.portal-invite-controls .portal-search-wrapper {
+  min-width: 200px;
+}
+
+.portal-invite-filter-select {
+  height: 40px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: #f8fafc;
+  color: var(--text-color, #0f172a);
+  cursor: pointer;
+}
+
+.dashboard-wrapper.dark .portal-invite-filter-select {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f8fafc;
+}
+
+.portal-invite-selection-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.dashboard-wrapper.dark .portal-invite-selection-bar {
+  color: #94a3b8;
+}
+
+.portal-invite-list {
+  max-height: 290px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-wrapper.dark .portal-invite-list {
+  background: #0f172a;
+  border-color: #334155;
+}
+
+.portal-invite-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.portal-invite-option:last-child {
+  border-bottom: none;
+}
+
+.portal-invite-option:hover:not(.disabled) {
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.portal-invite-option.selected {
+  background: rgba(37, 99, 235, 0.09);
+}
+
+.portal-invite-option.disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.dashboard-wrapper.dark .portal-invite-option {
+  border-bottom-color: #1e293b;
+}
+
+.dashboard-wrapper.dark .portal-invite-option:hover:not(.disabled) {
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.dashboard-wrapper.dark .portal-invite-option.selected {
+  background: rgba(37, 99, 235, 0.2);
+}
+
+.portal-invite-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+.portal-invite-option.disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+
+.portal-invite-option-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portal-invite-option-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.portal-invite-option-name {
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--text-color, #0f172a);
+}
+
+.dashboard-wrapper.dark .portal-invite-option-name {
+  color: #f8fafc;
+}
+
+.portal-invite-option-meta {
+  font-size: 0.78rem;
+  color: #64748b;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  word-break: break-word;
+}
+
+.dashboard-wrapper.dark .portal-invite-option-meta {
+  color: #94a3b8;
+}
+
+.portal-invite-option-note {
+  font-size: 0.75rem;
+  color: #b45309;
+}
+
+.dashboard-wrapper.dark .portal-invite-option-note {
+  color: #fbbf24;
+}
+
+.portal-invite-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.portal-invite-status-pill.ready {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.portal-invite-status-pill.invited {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.portal-invite-status-pill.active {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.portal-invite-status-pill.warn {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.dashboard-wrapper.dark .portal-invite-status-pill.ready {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+.dashboard-wrapper.dark .portal-invite-status-pill.invited {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.dashboard-wrapper.dark .portal-invite-status-pill.active {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.dashboard-wrapper.dark .portal-invite-status-pill.warn {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
 .animate-spin {
   animation: spin 1s linear infinite;
 }

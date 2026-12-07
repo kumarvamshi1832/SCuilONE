@@ -1,3 +1,5 @@
+import type { SoftwareBillingType, SoftwareRetainerTerms } from "./softwareEstimate";
+
 export type MilestoneBillingMode = "Sequential" | "Parallel";
 
 export type SoftwareContractStatus =
@@ -42,7 +44,7 @@ export interface SoftwareContractMilestoneInvoiceRequest {
   notes?: string | null;
 }
 
-export interface SoftwareContract {
+export interface SoftwareContract extends Partial<SoftwareRetainerTerms> {
   id: string;
   tenant_id: string;
   created_by?: string | null;
@@ -58,7 +60,7 @@ export interface SoftwareContract {
   description?: string | null;
 
   currency: string;
-  billing_type: "Fixed Price" | "Time & Material";
+  billing_type: SoftwareBillingType;
   hourly_rate: number | null;
   contract_value: number;
 

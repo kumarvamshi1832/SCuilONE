@@ -6,7 +6,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 /* --- Root Reset & Viewport Constraints --- */
-html, body, #root {
+html,
+body,
+#root {
   margin: 0;
   padding: 0;
   width: 100%;
@@ -592,7 +594,7 @@ html, body, #root {
 
 /* Card Header */
 .register-card-header {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   width: 100%;
   text-align: left;
 }
@@ -636,7 +638,7 @@ html, body, #root {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 /* Category Sections */
@@ -653,7 +655,7 @@ html, body, #root {
   color: var(--welcome-tag);
   text-transform: uppercase;
   opacity: 0.9;
-  margin-top: 3px;
+  margin-top: 0;
 }
 
 /* 2-Column Grid for Fields */
@@ -780,7 +782,12 @@ html, body, #root {
 /* Custom Select Dropdown with Chevron & Menu Alignment */
 .form-group-item.has-open-dropdown {
   position: relative;
-  z-index: 60;
+  z-index: 80;
+}
+
+.form-category-block:has(.has-open-dropdown) {
+  position: relative;
+  z-index: 80;
 }
 
 .select-box-container {
@@ -791,11 +798,62 @@ html, body, #root {
 }
 
 .select-box-container:focus,
+.select-box-container:focus-within,
 .select-box-container.is-open {
   outline: none;
   border-color: var(--input-focus-border);
   box-shadow: var(--input-focus-shadow);
-  z-index: 60;
+  z-index: 80;
+}
+
+.styled-select-trigger {
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.styled-select-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.styled-select-control {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--input-text);
+  font-size: 13.5px;
+  font-family: inherit;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  color-scheme: dark;
+}
+
+.register-page-root.light .styled-select-control {
+  color-scheme: light;
+}
+
+.styled-select-control option {
+  background: #0b1426;
+  color: #f8fafc;
+}
+
+.register-page-root.light .styled-select-control option {
+  background: #ffffff;
+  color: #0f172a;
 }
 
 .selected-value-display {
@@ -840,7 +898,7 @@ html, body, #root {
   height: 15px;
 }
 
-/* Custom Dropdown Menu - Perfectly Aligned With Input Container */
+/* Custom Dropdown Menu - Aligned Directly Below Industry Input */
 .custom-dropdown-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -848,29 +906,50 @@ html, body, #root {
   right: 0;
   width: 100%;
   max-height: 230px;
+  overflow-x: hidden;
   overflow-y: auto;
-  background: #0b1426;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  overscroll-behavior: contain;
+  background: rgba(11, 20, 38, 0.97);
+  border: 1px solid rgba(56, 189, 248, 0.38);
   border-radius: 12px;
   padding: 6px;
   margin: 0;
   list-style: none;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
-  z-index: 100;
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+  z-index: 120;
   box-sizing: border-box;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  animation: dropdownFadeIn 0.18s ease-out;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transform-origin: top center;
+  animation: dropdownFadeIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.custom-dropdown-menu.is-closing {
+  pointer-events: none;
+  animation: dropdownFadeOut 0.14s ease-in forwards;
 }
 
 @keyframes dropdownFadeIn {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(0.985);
   }
+
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdownFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
   }
 }
 
@@ -878,25 +957,33 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 9px 12px;
   font-size: 13px;
   font-weight: 500;
-  color: #cbd5e1;
+  color: #f8fafc;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.14s ease, color 0.14s ease;
   user-select: none;
 }
 
-.custom-dropdown-item:hover {
-  background: rgba(56, 189, 248, 0.15);
+.custom-dropdown-item:hover,
+.custom-dropdown-item.is-highlighted {
+  background: rgba(56, 189, 248, 0.16);
   color: #38bdf8;
 }
 
 .custom-dropdown-item.is-selected {
-  background: rgba(2, 132, 199, 0.25);
+  background: rgba(2, 132, 199, 0.28);
   color: #38bdf8;
   font-weight: 600;
+}
+
+.dropdown-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dropdown-item-check {
@@ -928,10 +1015,11 @@ html, body, #root {
 }
 
 .register-page-root.light .custom-dropdown-item {
-  color: #334155;
+  color: #1e293b;
 }
 
-.register-page-root.light .custom-dropdown-item:hover {
+.register-page-root.light .custom-dropdown-item:hover,
+.register-page-root.light .custom-dropdown-item.is-highlighted {
   background: #f1f5f9;
   color: #0284c7;
 }
@@ -1105,8 +1193,13 @@ html, body, #root {
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Already Have an Account Row (Matching Login Style) */
@@ -1160,6 +1253,72 @@ html, body, #root {
   color: #0369a1;
 }
 
+.form-group-span-2 {
+  grid-column: 1 / -1;
+}
+
+.agency-native-select {
+  padding-left: 14px;
+  background-color: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+}
+
+.agency-native-select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.register-page-root.light .agency-native-select {
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+}
+
+.register-page-root.light .agency-native-select option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.password-policy-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.policy-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
+  transition: all 0.2s ease;
+}
+
+.policy-chip.met {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #34d399;
+}
+
+.register-page-root.light .policy-chip {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #64748b;
+}
+
+.register-page-root.light .policy-chip.met {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #059669;
+}
+
+.register-prompt-divider {
+  margin: 0 4px;
+  color: #64748b;
+}
+
 /* ==========================================================================
    RESPONSIVE ADAPTATIONS
    ========================================================================== */
@@ -1167,14 +1326,17 @@ html, body, #root {
   .left-branding-hero {
     max-width: 440px;
   }
+
   .features-grid-2x2 {
     max-width: 440px;
     column-gap: 18px;
   }
+
   .register-card-wrapper {
     flex: 0 0 580px;
     max-width: 590px;
   }
+
   .register-card-glassmorphism {
     padding: 20px 28px 16px 28px;
   }
@@ -1184,14 +1346,17 @@ html, body, #root {
   .left-branding-hero {
     max-width: 390px;
   }
+
   .features-grid-2x2 {
     max-width: 390px;
     column-gap: 14px;
   }
+
   .register-card-wrapper {
     flex: 0 0 540px;
     max-width: 550px;
   }
+
   .register-card-glassmorphism {
     padding: 18px 24px 16px 24px;
   }
@@ -1201,17 +1366,21 @@ html, body, #root {
   .register-top-navbar {
     padding: 16px 24px;
   }
+
   .register-content-split {
     padding: 0 24px 20px 24px;
     gap: 20px;
   }
+
   .left-branding-hero {
     max-width: 360px;
   }
+
   .features-grid-2x2 {
     max-width: 360px;
     column-gap: 12px;
   }
+
   .register-card-wrapper {
     flex: 0 0 500px;
     max-width: 510px;
@@ -1219,46 +1388,61 @@ html, body, #root {
 }
 
 @media (max-width: 860px) {
-  html, body, #root, .register-page-root, .register-viewport-container {
+
+  html,
+  body,
+  #root,
+  .register-page-root,
+  .register-viewport-container {
     overflow-y: auto !important;
     height: auto !important;
     min-height: 100vh;
   }
+
   .register-content-split {
     flex-direction: column;
     justify-content: center;
     gap: 24px;
     padding: 10px 16px 28px 16px;
   }
+
   .left-branding-hero {
     max-width: 100%;
     text-align: center;
     align-items: center;
   }
+
   .hero-typography-group {
     align-items: center;
     text-align: center;
   }
+
   .hero-main-heading {
     align-items: center;
     text-align: center;
   }
-  .heading-line-one, .heading-line-two {
+
+  .heading-line-one,
+  .heading-line-two {
     text-align: center;
   }
+
   .hero-description-paragraph {
     text-align: center;
   }
+
   .features-grid-2x2 {
     max-width: 440px;
     margin: 0 auto;
     text-align: left;
   }
+
   .register-card-wrapper {
     flex: 0 0 100%;
     max-width: 580px;
     justify-content: center;
   }
+
   .register-card-glassmorphism {
     max-height: none;
     overflow-y: visible;
@@ -1271,9 +1455,11 @@ html, body, #root {
     grid-template-columns: 1fr;
     gap: 10px;
   }
+
   .register-card-wrapper {
     max-width: 100%;
   }
+
   .register-card-glassmorphism {
     padding: 20px 16px 18px 16px;
     border-radius: 20px;

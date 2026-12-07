@@ -4,45 +4,39 @@
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  background-color: #f4f7f6; /* light theme bg */
-  color: #333;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  --card-background: #fff;
-  --text-primary: #172033;
-  --text-secondary: #758097;
-  --text-color: #172033;
-  --border-color: #e5e9f2;
-  --input-background: #fff;
-  --input-disabled-background: #f6f7fa;
+  background-color: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+  /* Older page variables, pointed at the global tokens (src/styles/tokens.css). */
+  --card-background: var(--ui-surface);
+  --text-primary: var(--ui-text);
+  --text-secondary: var(--ui-text-3);
+  --text-color: var(--ui-text);
+  --border-color: var(--ui-border);
+  --input-background: var(--ui-surface);
+  --input-disabled-background: var(--ui-surface-2);
 }
 
 .dashboard-wrapper.dark {
-  background-color: #121212;
-  color: #e0e0e0;
-  --card-background: #1e1e1e;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-color: #f1f5f9;
-  --border-color: #2e2e2e;
-  --input-background: #282828;
-  --input-disabled-background: #161616;
+  background-color: var(--ui-bg);
+  color: var(--ui-text);
 }
 
 /* ─── Dashboard Sidebar Container ─── */
 .dashboard-sidebar {
   /* Dedicated sidebar theme tokens — Dashboard Navy (#0F172A) with restrained Blue (#3B82F6) accents */
-  --sb-bg: #0F172A;
-  --sb-header-bg: #0F172A;
-  --sb-border: #2A3A50;
-  --sb-text-primary: #E2E8F0;
-  --sb-text-secondary: #94A3B8;
-  --sb-icon: #94A3B8;
-  --sb-accent-primary: #3B82F6;
-  --sb-accent-hover: #60A5FA;
-  --sb-active-bg: rgba(59, 130, 246, 0.15);
-  --sb-active-text: #60A5FA;
-  --sb-active-icon: #3B82F6;
-  --sb-hover-bg: rgba(255, 255, 255, 0.05);
+  --sb-bg: var(--ui-sidebar-bg);
+  --sb-header-bg: var(--ui-sidebar-bg);
+  --sb-border: var(--ui-sidebar-border);
+  --sb-text-primary: var(--ui-sidebar-text);
+  --sb-text-secondary: var(--ui-sidebar-text-2);
+  --sb-icon: var(--ui-sidebar-text-2);
+  --sb-accent-primary: var(--ui-sidebar-accent);
+  --sb-accent-hover: var(--ui-sidebar-text);
+  --sb-active-bg: var(--ui-sidebar-active-bg);
+  --sb-active-text: var(--ui-sidebar-active-text);
+  --sb-active-icon: var(--ui-sidebar-accent);
+  --sb-hover-bg: var(--ui-sidebar-hover);
   --sb-hover-text: #FFFFFF;
   --sb-logout: #EF4444;
   --sb-logout-hover-bg: rgba(239, 68, 68, 0.16);
@@ -2142,5 +2136,183 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Shell refinements (design system pass). Values come from src/styles/tokens.css.
+   Layout, markup and behaviour of the shell are unchanged.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Form controls take the workspace font instead of the browser default. */
+.dashboard-wrapper button,
+.dashboard-wrapper input,
+.dashboard-wrapper select,
+.dashboard-wrapper textarea {
+  font-family: inherit;
+}
+
+/* ─── Sidebar ─── */
+.dashboard-sidebar .nav-standalone-item,
+.dashboard-sidebar .nav-group-header,
+.dashboard-sidebar .nav-subitem,
+.dashboard-sidebar .nav-item {
+  transition: background-color var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease);
+}
+
+.dashboard-sidebar .nav-standalone-item,
+.dashboard-sidebar .nav-group-header {
+  font-size: var(--ui-fs-13);
+  letter-spacing: 0;
+}
+
+.dashboard-sidebar .nav-subitem {
+  font-size: var(--ui-fs-13);
+}
+
+/* No bounce on hover: the icon stays put, only colour changes. */
+.dashboard-sidebar .nav-standalone-item:hover .nav-icon,
+.dashboard-sidebar .nav-standalone-item:focus-visible .nav-icon,
+.dashboard-sidebar .nav-group-header:hover .nav-icon,
+.dashboard-sidebar .nav-group-header:focus-visible .nav-icon,
+.dashboard-sidebar .nav-subitem:hover .nav-subitem-icon,
+.dashboard-sidebar .nav-subitem:focus-visible .nav-subitem-icon,
+.dashboard-sidebar .nav-item:hover .nav-icon {
+  transform: none;
+}
+
+/* The active page is marked by a tint and a 3px bar; no drop shadow. */
+.dashboard-sidebar .nav-standalone-item.active,
+.dashboard-sidebar .nav-subitem.active {
+  box-shadow: inset 3px 0 0 var(--sb-accent-primary);
+}
+
+/* Keyboard focus is always visible on the navy surface. */
+.dashboard-sidebar .nav-standalone-item:focus-visible,
+.dashboard-sidebar .nav-group-header:focus-visible,
+.dashboard-sidebar .nav-subitem:focus-visible,
+.dashboard-sidebar .nav-item:focus-visible,
+.dashboard-sidebar .sidebar-toggle-btn:focus-visible {
+  outline: 2px solid var(--ui-sidebar-accent);
+  outline-offset: -2px;
+}
+
+.dashboard-sidebar .sidebar-toggle-btn:hover {
+  background: var(--ui-sidebar-hover);
+  border-color: var(--ui-sidebar-accent);
+}
+
+/* ─── Header ─── */
+.dashboard-wrapper .dashboard-header,
+.dashboard-wrapper.dark .dashboard-header {
+  height: 56px;
+  padding: 0 var(--ui-sp-6);
+  background-color: var(--ui-surface);
+  border-bottom: 1px solid var(--ui-border);
+  box-shadow: none;
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper .header-left {
+  gap: var(--ui-sp-4);
+}
+
+/* Current page, next to the workspace name: "Real Estate > Bookings". */
+.header-page-title {
+  flex: 0 0 auto;
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-wrapper .search-box,
+.dashboard-wrapper.dark .search-box {
+  height: var(--ui-control-h);
+  background-color: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: none;
+}
+
+.dashboard-wrapper .search-box:focus-within,
+.dashboard-wrapper.dark .search-box:focus-within {
+  background-color: var(--ui-surface);
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+.dashboard-wrapper .search-box input,
+.dashboard-wrapper.dark .search-box input {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper .search-box input::placeholder,
+.dashboard-wrapper.dark .search-box input::placeholder {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper .theme-toggle:focus-visible,
+.dashboard-wrapper .notification-btn:focus-visible,
+.dashboard-wrapper .mobile-menu-btn:focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 2px;
+}
+
+/* ─── Content area ─── */
+.dashboard-wrapper .dashboard-content {
+  padding: var(--ui-sp-6);
+  background-color: var(--ui-bg);
+}
+
+@media (max-width: 768px) {
+  .dashboard-wrapper .dashboard-header,
+  .dashboard-wrapper.dark .dashboard-header {
+    height: auto;
+    min-height: 56px;
+    padding: var(--ui-sp-2) var(--ui-sp-4);
+    gap: var(--ui-sp-2);
+  }
+
+  .header-page-title {
+    display: none;
+  }
+
+  .dashboard-wrapper .dashboard-content {
+    padding: var(--ui-sp-4);
+  }
+
+  .dashboard-wrapper .header-left {
+    gap: var(--ui-sp-2);
+  }
+
+  /* Tap targets in the header are at least 40px on touch layouts. */
+  .dashboard-wrapper .mobile-menu-btn,
+  .dashboard-wrapper .theme-toggle,
+  .dashboard-wrapper .notification-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Tablets have room for a one-row header; only phones need the second row. */
+@media (min-width: 600px) and (max-width: 768px) {
+  .dashboard-wrapper .dashboard-header,
+  .dashboard-wrapper.dark .dashboard-header {
+    flex-wrap: nowrap;
+  }
+
+  .dashboard-wrapper .header-left {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+
+  .dashboard-wrapper .header-right {
+    flex: 0 0 auto;
   }
 }

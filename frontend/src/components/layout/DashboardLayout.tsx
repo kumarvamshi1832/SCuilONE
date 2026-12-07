@@ -1,4 +1,5 @@
-import { ReactNode, useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { ReactNode, Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react";
+import RouteLoader from "../common/RouteLoader";
 
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion, MotionConfig } from "motion/react";
@@ -25,14 +26,21 @@ import {
 } from "../../services/notificationService";
 
 import "./DashboardLayout.css";
+import "../../styles/crm-screens.css";
+import "../../styles/crm-dialogs.css";
+import "../../styles/ws-real-estate.css";
 
 import { getIndustryConfig, normalizeIndustrySlug } from "../../config/industryConfig";
 import { getIndustryDisplayName } from "../../utils/industryUtils";
 import { useVerifiedAuth } from "./ProtectedRoute";
 import { signOutAndRedirect } from "../../services/authSession";
+import { hasPaidAgencyCrmSession } from "../../services/agencyAuthService";
 import { classifyCrmRole } from "../../utils/authRouting";
 import { roleFallbackAllows } from "../../utils/modulePermissions";
+import { hasExtraPermission } from "../../utils/extraModulePermissions";
 import GlobalSearch from "../search/GlobalSearch";
+import ProfileDropdown from "../common/ProfileDropdown";
+import { NEW_NOTIFICATIONS_EVENT } from "../../utils/requestOrdering";
 
 interface DashboardLayoutProps {
 
@@ -83,6 +91,9 @@ const MENU_GROUPS: MenuGroupConfig[] = [
       "/software-sprints",
       "/software-time-tracking",
       "/software-delivery-reports",
+      "/software-project-delivery",
+      "/software-support-sla",
+      "/software-dashboards",
       "/software-invoices",
     ],
   },
@@ -114,6 +125,8 @@ const MENU_GROUPS: MenuGroupConfig[] = [
       "/bookings",
       "/customer-booking-requests",
       "/rentals",
+      "/owner-dashboard",
+      "/agencies",
       "/payments",
       "/documents",
     ],
@@ -379,6 +392,8 @@ export default function DashboardLayout({
 
     role: string;
 
+    email?: string;
+
   } | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -410,6 +425,9 @@ export default function DashboardLayout({
 
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const consecutiveNotificationErrors = useRef(0);
+  // Notification ids from the previous poll; null until the first load so opening the
+  // dashboard does not count everything as new.
+  const seenNotificationIds = useRef<Set<string> | null>(null);
 
   const loadNotifications = useCallback(async () => {
     if (!sessionStorage.getItem("user") && !localStorage.getItem("user")) {
@@ -430,12 +448,23 @@ export default function DashboardLayout({
       setNotifications(response.items);
       setUnreadCount(response.unread_count);
       consecutiveNotificationErrors.current = 0;
+      // Tell open request lists (agency, customer, site visit requests) to reload so a request
+      // that just arrived shows at the top without a manual refresh.
+      const previous = seenNotificationIds.current;
+      if (previous && response.items.some((item) => !previous.has(item.id))) {
+        window.dispatchEvent(new CustomEvent(NEW_NOTIFICATIONS_EVENT));
+      }
+      seenNotificationIds.current = new Set(response.items.map((item) => item.id));
     } catch (error: any) {
       consecutiveNotificationErrors.current += 1;
       if (consecutiveNotificationErrors.current <= 1) {
         console.warn("Notifications temporarily unavailable:", error?.message || "Internal server error");
       }
-      setNotificationError("Unable to load notifications.");
+      setNotificationError(
+        error?.response?.status === 403
+          ? "You do not have permission to view notifications."
+          : "Unable to load notifications."
+      );
     } finally {
       setIsNotificationLoading(false);
     }
@@ -487,6 +516,11 @@ export default function DashboardLayout({
 
               previousUser?.role ||
 
+              "",
+
+            email:
+              profile.email ||
+              previousUser?.email ||
               "",
 
           }));
@@ -580,6 +614,8 @@ export default function DashboardLayout({
             "User",
 
           role: parsedRole,
+
+          email: parsed.email || "",
 
         });
 
@@ -718,6 +754,10 @@ export default function DashboardLayout({
           bookings: "bookings",
           payment: "payments",
           payments: "payments",
+          property_offer: "agencies",
+          property_offers: "agencies",
+          agency_sale_booking_requests: "agencies",
+          company_agency_connections: "agencies",
           document: "documents",
           documents: "documents",
           audit_log: "audit-logs",
@@ -733,6 +773,12 @@ export default function DashboardLayout({
         } else if (moduleName === "customer_chat") {
           // related_record_id is the chat conversation id; the Customer Chat inbox opens it directly.
           navigate(`${basePath}/customer-chat?conversation=${encodeURIComponent(item.related_record_id)}`);
+        } else if (moduleName === "property_offer" || moduleName === "property_offers") {
+          navigate(`${basePath}/agencies?tab=offers&recordId=${encodeURIComponent(item.related_record_id)}`);
+        } else if (moduleName === "agency_sale_booking_requests") {
+          navigate(`${basePath}/agencies?tab=booking-requests&recordId=${encodeURIComponent(item.related_record_id)}`);
+        } else if (moduleName === "company_agency_connections") {
+          navigate(`${basePath}/agencies?tab=connections&recordId=${encodeURIComponent(item.related_record_id)}`);
         } else if (route) {
 
           navigate(
@@ -749,11 +795,15 @@ export default function DashboardLayout({
 
       }
 
-    } catch (error) {
+    } catch (error: any) {
 
       console.error("Failed to update notification:", error);
 
-      setNotificationError("Could not update this notification.");
+      setNotificationError(
+        error?.response?.status === 403
+          ? "You do not have permission to perform this action."
+          : "Could not update this notification."
+      );
 
     }
 
@@ -934,6 +984,43 @@ export default function DashboardLayout({
     const supportTicketIcon = "M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z";
     const customerPortalIcon = "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M23 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75";
 
+    // Software delivery lifecycle + warranty/AMC/SLA support. Shown only to roles whose backend permissions allow
+    // reading them (software_project.view / software_contract.view / support_ticket.view).
+    const softwareLifecycleNav = (): NavItem[] => {
+      const items: NavItem[] = [];
+      if (
+        hasPermission("software_project.view") ||
+        hasPermission("software_estimate.view") ||
+        hasPermission("software_invoice.view") ||
+        hasPermission("support_ticket.view")
+      ) {
+        items.push({
+          label: "Software Dashboards",
+          path: `${basePath}/software-dashboards`,
+          icon: softwareReportIcon,
+        });
+      }
+      if (hasPermission("software_project.view")) {
+        items.push({
+          label: "Project Delivery",
+          path: `${basePath}/software-project-delivery`,
+          icon: softwareProjectIcon,
+        });
+      }
+      if (
+        hasPermission("software_project.view") ||
+        hasPermission("software_contract.view") ||
+        hasPermission("support_ticket.view")
+      ) {
+        items.push({
+          label: "Support & SLA",
+          path: `${basePath}/software-support-sla`,
+          icon: supportTicketIcon,
+        });
+      }
+      return items;
+    };
+
     const pipelineItem: NavItem = {
       label: industryConfig.pipelineLabel,
       path: `${basePath}/pipelines`,
@@ -951,6 +1038,35 @@ export default function DashboardLayout({
     const insightNavItems = (): NavItem[] => {
       const enabled = industryConfig.modules;
       const items: NavItem[] = [];
+      // Own targets are open to every CRM user; the team view inside the page needs sales_target.manage.
+      if (enabled.includes("sales-targets")) {
+        items.push({
+          label: "Sales Targets",
+          path: `${basePath}/sales-targets`,
+          icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+        });
+      }
+      if (enabled.includes("software-meetings") && hasExtraPermission("activity.view")) {
+        items.push({
+          label: "Meetings & Calls",
+          path: `${basePath}/software-meetings`,
+          icon: "M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z M16 2v4 M8 2v4 M3 10h18",
+        });
+      }
+      if (enabled.includes("software-tax") && hasPermission("software_invoice.view")) {
+        items.push({
+          label: "GST & Tax",
+          path: `${basePath}/software-tax`,
+          icon: "M4 2h16v20l-3-2-2.5 2-2.5-2-2.5 2L7 20l-3 2z M9 15l6-6 M9.5 9.5h.01 M14.5 14.5h.01",
+        });
+      }
+      if (enabled.includes("webhooks") && hasPermission("webhook.manage")) {
+        items.push({
+          label: "Webhooks",
+          path: `${basePath}/webhooks`,
+          icon: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+        });
+      }
       if (enabled.includes("lead-scoring") && hasPermission("lead.view")) {
         items.push({
           label: "Lead Scoring",
@@ -977,6 +1093,13 @@ export default function DashboardLayout({
           label: "Rentals & Leases",
           path: `${basePath}/rentals`,
           icon: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V11z",
+        });
+      }
+      if (enabled.includes("owner-dashboard") && (hasPermission("property.view") || hasPermission("account.view"))) {
+        items.push({
+          label: "Owner Dashboard",
+          path: `${basePath}/owner-dashboard`,
+          icon: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10",
         });
       }
       if (enabled.includes("trash") && hasPermission("trash.view")) {
@@ -1041,6 +1164,7 @@ export default function DashboardLayout({
           { label: "Sprints", path: `${basePath}/software-sprints`, icon: softwareSprintIcon },
           { label: "Time Tracking", path: `${basePath}/software-time-tracking`, icon: softwareTimeIcon },
           { label: "Delivery Reports", path: `${basePath}/software-delivery-reports`, icon: softwareReportIcon },
+          ...softwareLifecycleNav(),
           { label: "Invoices & Billing", path: `${basePath}/software-invoices`, icon: softwareInvoiceIcon },
         );
       }
@@ -1291,6 +1415,7 @@ export default function DashboardLayout({
         { label: "Sprints", path: `${basePath}/software-sprints`, icon: softwareSprintIcon },
         { label: "Time Tracking", path: `${basePath}/software-time-tracking`, icon: softwareTimeIcon },
         { label: "Delivery Reports", path: `${basePath}/software-delivery-reports`, icon: softwareReportIcon },
+        ...softwareLifecycleNav(),
         { label: "Invoices & Billing", path: `${basePath}/software-invoices`, icon: softwareInvoiceIcon },
         { label: "Support Tickets", path: `${basePath}/support-tickets`, icon: supportTicketIcon },
         { label: "Reports & Analytics", path: `${basePath}/reports`, icon: reportIcon },
@@ -1338,6 +1463,8 @@ export default function DashboardLayout({
         { label: "Requirements", path: `${basePath}/buyer-requirements`, icon: buyerRequirementIcon },
         { label: "Site Visits", path: `${basePath}/site-visits`, icon: siteVisitIcon },
         { label: "Bookings", path: `${basePath}/bookings`, icon: bookingIcon },
+        { label: "Agencies", path: `${basePath}/agencies`, icon: buildingIcon },
+        { label: "Owner Dashboard", path: `${basePath}/owner-dashboard`, icon: propertyIcon },
         { label: "Payments", path: `${basePath}/payments`, icon: paymentIcon },
       );
     }
@@ -1351,6 +1478,7 @@ export default function DashboardLayout({
         { label: "Sprints", path: `${basePath}/software-sprints`, icon: softwareSprintIcon },
         { label: "Time Tracking", path: `${basePath}/software-time-tracking`, icon: softwareTimeIcon },
         { label: "Delivery Reports", path: `${basePath}/software-delivery-reports`, icon: softwareReportIcon },
+        ...softwareLifecycleNav(),
         { label: "Invoices & Billing", path: `${basePath}/software-invoices`, icon: softwareInvoiceIcon },
         { label: "Support Tickets", path: `${basePath}/support-tickets`, icon: supportTicketIcon },
       );
@@ -1408,6 +1536,9 @@ export default function DashboardLayout({
     basePath,
   ]);
 
+  // A paid agency uses this layout as its CRM Workspace and needs a way back to its portal.
+  const showAgencyPortalLink = hasPaidAgencyCrmSession();
+
   const isActiveNavItem = (path: string): boolean => {
     if (path === "/") {
       return location.pathname === "/";
@@ -1426,6 +1557,11 @@ export default function DashboardLayout({
     );
   };
 
+  // Display only: name of the page that is open, shown in the header next to the workspace name.
+  const currentPageLabel =
+    navItems.find((item) => isActiveNavItem(item.path))?.label ||
+    (location.pathname.endsWith("/help") ? "Help" : "");
+
   // Dynamic menu groups based on active industry
   const menuGroups: MenuGroupConfig[] = useMemo(() => {
     if (isSoftware) {
@@ -1440,6 +1576,8 @@ export default function DashboardLayout({
             "/accounts",
             "/deals",
             "/activities",
+            "/sales-targets",
+            "/software-meetings",
             "/lead-scoring",
             "/forecast",
             "/emails",
@@ -1457,6 +1595,9 @@ export default function DashboardLayout({
             "/software-sprints",
             "/software-time-tracking",
             "/software-delivery-reports",
+            "/software-project-delivery",
+            "/software-support-sla",
+            "/software-dashboards",
             "/software-invoices",
           ],
         },
@@ -1481,6 +1622,8 @@ export default function DashboardLayout({
             "/settings",
             "/form-builder",
             "/custom-fields",
+            "/software-tax",
+            "/webhooks",
             "/audit-logs",
             "/trash",
           ],
@@ -1675,7 +1818,7 @@ const renderGroupSection = (group: MenuGroupConfig, items: NavItem[]) => {
 
 return (
   <MotionConfig reducedMotion="never">
-    <div className={`dashboard-wrapper ${theme}`}>
+    <div className={`dashboard-wrapper ${theme}${currentIndustry ? ` ws-${currentIndustry}` : ""}`}>
 
       {isSidebarOpen && (
         <div
@@ -1782,6 +1925,32 @@ return (
               <span className="nav-item-label">{dashboardItem.label}</span>
               {isCollapsed && (
                 <span className="sidebar-floating-tooltip">{dashboardItem.label}</span>
+              )}
+            </Link>
+          )}
+
+          {showAgencyPortalLink && (
+            <Link
+              to="/agency/dashboard"
+              className="nav-standalone-item"
+              onClick={() => setIsSidebarOpen(false)}
+              title={isCollapsed ? "Agency Portal" : undefined}
+            >
+              <svg
+                className="nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 2h12a2 2 0 0 1 2 2v18H4V4a2 2 0 0 1 2-2z M9 22v-4h6v4 M8 6h.01 M16 6h.01 M8 10h.01 M16 10h.01 M8 14h.01 M16 14h.01" />
+              </svg>
+              <span className="nav-item-label">Agency Portal</span>
+              {isCollapsed && (
+                <span className="sidebar-floating-tooltip">Agency Portal</span>
               )}
             </Link>
           )}
@@ -1956,6 +2125,12 @@ return (
               tenant={tenant}
               currentIndustry={currentIndustry}
             />
+
+            {currentPageLabel && (
+              <span className="header-page-title" aria-current="page">
+                {currentPageLabel}
+              </span>
+            )}
 
             <GlobalSearch
               placeholder={
@@ -2188,48 +2363,18 @@ return (
               </AnimatePresence>
             </div>
 
-            <button
-
-              type="button"
-
-              className="user-profile"
-
-              onClick={() => navigate(`${basePath}/profile`)}
-
-              aria-label="Open My Profile"
-
-              title="My Profile"
-            >
-              <div className="avatar">
-
-                {profilePhoto ? (
-                  <img
-
-                    src={profilePhoto}
-
-                    alt="Profile"
-
-                    className="header-profile-photo"
-
-                    onError={() => setProfilePhoto(null)}
-
-                  />
-
-                ) : (
-
-                  user?.name?.charAt(0).toUpperCase() || "U"
-
-                )}
-              </div>
-
-              <div className="user-info">
-                <span className="user-name">{user?.name || "User"}</span>
-                <span className="user-role">
-
-                  {verifiedAuth?.role || user?.role || ""}
-                </span>
-              </div>
-            </button>
+            <ProfileDropdown
+              displayName={user?.name || "User"}
+              subtitle={user?.email || verifiedAuth?.role || user?.role || ""}
+              badgeLabel={verifiedAuth?.role || user?.role || undefined}
+              avatarUrl={profilePhoto}
+              initials={user?.name?.charAt(0).toUpperCase() || "U"}
+              onMyProfile={() => navigate(`${basePath}/profile`)}
+              onAccountSettings={() => navigate(`${basePath}/settings`)}
+              onSignOut={() => {
+                void signOutAndRedirect();
+              }}
+            />
           </div>
         </header>
 
@@ -2242,7 +2387,9 @@ return (
             className="dashboard-page-transition-wrapper"
             style={{ width: "100%", minWidth: 0 }}
           >
-            {children}
+            <Suspense fallback={<RouteLoader inline />}>
+              {children}
+            </Suspense>
           </motion.div>
         </div>
       </main>

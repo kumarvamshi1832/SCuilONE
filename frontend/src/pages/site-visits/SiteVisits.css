@@ -500,6 +500,26 @@
   border-color: #334155;
 }
 
+.site-visits-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.dashboard-wrapper.dark .site-visits-pagination {
+  background: #1e293b;
+  border-top-color: #334155;
+}
+
+.site-visits-grid-pagination {
+  margin-top: 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.dashboard-wrapper.dark .site-visits-grid-pagination {
+  border-color: #334155;
+}
+
 .site-visits-table {
   width: 100%;
   border-collapse: collapse;

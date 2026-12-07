@@ -1,5 +1,12 @@
 import { apiClient } from "./authService";
-import type { Lead, CreateLeadRequest, UpdateLeadRequest } from "../types/lead";
+import type {
+  Lead,
+  CreateLeadRequest,
+  UpdateLeadRequest,
+  LeadConvertRequest,
+  LeadConvertResponse,
+  LeadConversionAuditItem,
+} from "../types/lead";
 
 const getHeaders = () => {
   const token =
@@ -110,4 +117,26 @@ export const getLeadAssignmentHistory = async (
   );
 
   return response.data;
+};
+
+export const convertLead = async (
+  leadId: string,
+  payload: LeadConvertRequest
+): Promise<LeadConvertResponse> => {
+  const response = await apiClient.post<LeadConvertResponse>(
+    `/api/v1/leads/${leadId}/convert`,
+    payload,
+    getHeaders()
+  );
+  return response.data;
+};
+
+export const getLeadConversionHistory = async (
+  leadId: string
+): Promise<LeadConversionAuditItem[]> => {
+  const response = await apiClient.get<{ items?: LeadConversionAuditItem[] }>(
+    `/api/v1/audit-logs/?module=leads&record_id=${encodeURIComponent(leadId)}&page=1&page_size=25`,
+    getHeaders()
+  );
+  return Array.isArray(response.data?.items) ? response.data.items : [];
 };

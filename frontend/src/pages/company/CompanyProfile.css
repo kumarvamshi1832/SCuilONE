@@ -257,6 +257,169 @@
   cursor: default;
 }
 
+/* ─── Edit mode ─── */
+.company-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.company-profile-page .profile-primary-button,
+.company-profile-page .company-form-actions .profile-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.company-profile-page .profile-primary-button {
+  background: #4361ee;
+  color: #ffffff;
+}
+
+.company-profile-page .profile-primary-button:hover:not(:disabled) {
+  background: #3549b8;
+}
+
+.company-profile-page .company-form-actions .profile-secondary-button {
+  border-color: #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.company-profile-page .company-form-actions .profile-secondary-button:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.company-profile-page .profile-primary-button:disabled,
+.company-profile-page .company-form-actions .profile-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.company-profile-page .profile-field input:not(:disabled) {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  cursor: text;
+}
+
+.company-profile-page .profile-field input:not(:disabled):focus {
+  outline: none;
+  border-color: #4361ee;
+  box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.18);
+}
+
+.company-profile-page .profile-field input.has-error,
+.company-profile-page .profile-field input.has-error:focus {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+}
+
+.company-required {
+  color: #ef4444;
+}
+
+.company-field-error {
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.company-save-error {
+  margin-right: auto;
+}
+
+.company-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e2e8f0;
+}
+
+/* Empty values: muted text plus an "Add" link (editors only). Same box as the read-only inputs. */
+.company-field-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.company-field-empty-text {
+  color: #94a3b8;
+  font-size: 14px;
+  font-style: italic;
+}
+
+.company-field-add-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #4361ee;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.company-field-add-link:hover {
+  text-decoration: underline;
+}
+
+.company-field-add-link:focus-visible {
+  outline: 2px solid #4361ee;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Success toast: same look as the toast on the Users page. */
+.company-toast {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: #2ecc71;
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  animation: companyToastIn 0.3s ease;
+}
+
+.company-toast svg {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes companyToastIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
 /* ─────────────────────────────────────────────────────────────────────────────
  * Dark Theme Overrides (.dashboard-wrapper.dark or body.dark)
  * ───────────────────────────────────────────────────────────────────────────── */
@@ -383,6 +546,63 @@ body.dark .company-profile-page .profile-field input {
   color: #e2e8f0;
 }
 
+.dashboard-wrapper.dark .company-profile-page .profile-field input:not(:disabled),
+body.dark .company-profile-page .profile-field input:not(:disabled) {
+  background: #11141b;
+  border-color: #3e4657;
+  color: #f1f5f9;
+}
+
+.dashboard-wrapper.dark .company-profile-page .profile-field input:not(:disabled):focus,
+body.dark .company-profile-page .profile-field input:not(:disabled):focus {
+  border-color: #818cf8;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
+}
+
+.dashboard-wrapper.dark .company-profile-page .profile-field input.has-error,
+body.dark .company-profile-page .profile-field input.has-error {
+  border-color: #f87171;
+}
+
+.dashboard-wrapper.dark .company-field-error,
+body.dark .company-field-error {
+  color: #f87171;
+}
+
+.dashboard-wrapper.dark .company-form-actions,
+body.dark .company-form-actions {
+  border-top-color: #2e3542;
+}
+
+.dashboard-wrapper.dark .company-profile-page .company-form-actions .profile-secondary-button,
+body.dark .company-profile-page .company-form-actions .profile-secondary-button {
+  background: #252a36;
+  border-color: #3e4657;
+  color: #e2e8f0;
+}
+
+.dashboard-wrapper.dark .company-profile-page .company-form-actions .profile-secondary-button:hover:not(:disabled),
+body.dark .company-profile-page .company-form-actions .profile-secondary-button:hover:not(:disabled) {
+  background: #2f3647;
+  border-color: #515b70;
+}
+
+.dashboard-wrapper.dark .company-field-empty,
+body.dark .company-field-empty {
+  background: #171a22;
+  border-color: #282f3d;
+}
+
+.dashboard-wrapper.dark .company-field-empty-text,
+body.dark .company-field-empty-text {
+  color: #7c8aa0;
+}
+
+.dashboard-wrapper.dark .company-field-add-link,
+body.dark .company-field-add-link {
+  color: #a5b4fc;
+}
+
 /* ─── Responsive Adjustments ─── */
 @media (max-width: 768px) {
   .company-profile-page {
@@ -401,6 +621,14 @@ body.dark .company-profile-page .profile-field input {
 
   .company-back-btn {
     align-self: flex-start;
+  }
+
+  .company-heading-actions {
+    justify-content: flex-start;
+  }
+
+  .company-form-actions {
+    flex-wrap: wrap;
   }
 
   .company-profile-page .profile-card {

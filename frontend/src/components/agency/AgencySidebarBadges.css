@@ -1,0 +1,65 @@
+/*
+ * Record counts beside the agency sidebar links. The unread-notification badge
+ * (.agency-nav-badge) keeps its own red style. The sidebar is navy in both
+ * themes, so one palette serves light and dark.
+ */
+
+/* A little more room so the longest label and its count share one line. */
+.agency-layout .agency-sidebar:not(.collapsed) {
+  width: 280px;
+  min-width: 280px;
+}
+
+.agency-layout .agency-sidebar:not(.collapsed) .agency-nav-item {
+  padding-right: 8px;
+}
+
+/* With a three-character count the longest label wraps instead of being cut off. */
+.agency-layout .agency-sidebar .agency-nav-label {
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.agency-layout .agency-sidebar .agency-nav-count {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: var(--ag-radius-pill);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.agency-layout .agency-sidebar .agency-nav-count.is-neutral {
+  background: rgba(165, 180, 252, 0.16);
+  color: #e0e7ff;
+}
+
+.agency-layout .agency-sidebar .agency-nav-count.is-pending {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+}
+
+/* Collapsed rail: open work stays visible as a dot, record totals move to the tooltip. */
+.agency-layout .agency-sidebar.collapsed .agency-nav-count.is-neutral {
+  display: none;
+}
+
+.agency-layout .agency-sidebar.collapsed .agency-nav-count.is-pending {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  min-width: 9px;
+  width: 9px;
+  height: 9px;
+  margin: 0;
+  padding: 0;
+  background: #fbbf24;
+  font-size: 0;
+  box-shadow: 0 0 0 2px var(--ag-side-bg);
+}

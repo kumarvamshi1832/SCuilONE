@@ -21,6 +21,7 @@ import {
   platformService,
 } from "../../services/platformService";
 import type { PlatformMfaEnrollStartResponse } from "../../types/platform";
+import { rateLimitMessage } from "../../utils/rateLimit";
 import "./PlatformPages.css";
 
 type AuthStep =
@@ -162,6 +163,13 @@ export default function PlatformLogin({
       err,
       mode === "bootstrap" ? "Bootstrap failed." : "Platform sign-in failed."
     );
+    const limited = rateLimitMessage(err);
+    if (limited) return limited;
+    // FastAPI answers {"detail": "Not Found"} for a path with no registered route. The backend's platform routers
+    // (platform_admin / platform_operations) are currently not included in main.py, so this is not a bad password.
+    if (status === 404 && String(rawData?.detail ?? "").trim().toLowerCase() === "not found") {
+      return "The Platform administration API is not available on this server (its routes are not registered in the backend), so Platform sign-in cannot work until the backend enables it.";
+    }
     if (status === 503 && mode === "bootstrap") {
       return `${baseMsg} Set PLATFORM_BOOTSTRAP_TOKEN in backend/.env and restart the backend server, or seed an admin with: python -m app.database.seed_platform`;
     }

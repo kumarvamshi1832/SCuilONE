@@ -161,3 +161,16 @@ export interface PortalRequirementRevision {
   /** Fields that differ from the previous revision (empty for the first one). */
   changes: PortalRevisionChange[];
 }
+
+/** GET /api/v1/customer-portal/experience-profile (services/finance_portals.py). */
+export interface PortalExperienceProfile {
+  portal_user_id: string;
+  tenant_id: string;
+  scopes: Array<"buyer" | "tenant" | "leaseholder">;
+  /** Agency-sourced customers whose portal covers only their booked property. */
+  post_booking_only: boolean;
+  can_submit_new_requirements: boolean;
+  source_agency: { id: string; display_name: string; email: string | null; phone: string | null } | null;
+  active_rent_agreements: number;
+  active_lease_agreements: number;
+}

@@ -108,6 +108,25 @@
   width: 40px;
 }
 
+/* Name cell: avatar + name on one centred line. Scoped here so the layout
+   does not depend on the dashboard stylesheet having been loaded first. */
+.users-page .user-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.users-page .user-cell .profile-avatar {
+  flex-shrink: 0;
+}
+.users-page .user-cell .font-medium {
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .btn-icon {
   background: transparent;
   border: none;
@@ -369,3 +388,59 @@
     min-width: 700px;
   }
 }
+
+/* Add User: role permission summary (read-only) */
+.modal-content.add-user-modal {
+  max-width: 560px;
+}
+
+.role-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fcebea;
+  color: #cc0000;
+  font-size: 0.85rem;
+}
+.role-load-error .btn-secondary { padding: 6px 12px; }
+
+.role-permission-summary {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+}
+.dashboard-wrapper.dark .role-permission-summary {
+  background: #1a1a1a;
+  border-color: #333;
+}
+.role-permission-summary-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+}
+.role-permission-summary-head span { color: #718096; font-size: 0.8rem; white-space: nowrap; }
+
+.role-permission-groups {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.role-permission-groups details { border-top: 1px solid #e2e8f0; padding: 6px 0; }
+.dashboard-wrapper.dark .role-permission-groups details { border-top-color: #333; }
+.role-permission-groups summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  display: flex;
+  justify-content: space-between;
+}
+.role-permission-groups summary span { color: #718096; font-weight: 400; }
+.role-permission-groups ul { margin: 6px 0 2px; padding-left: 18px; font-size: 0.8rem; color: #4a5568; }
+.dashboard-wrapper.dark .role-permission-groups ul { color: #a0aec0; }

@@ -188,8 +188,9 @@ export default function SalesForecast() {
   const renderChart = (data: Array<Record<string, string | number>>, label: string) => (
     <div className="ins-chart" role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: data.length > 5 ? 28 : 8 }}>
+        <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
           <CartesianGrid stroke={gridColor} strokeDasharray="3 3" vertical={false} />
+          {/* Rotated labels need a taller axis band, or they run into the legend below it. */}
           <XAxis
             dataKey="label"
             tick={{ fill: tickColor, fontSize: 11 }}
@@ -198,6 +199,7 @@ export default function SalesForecast() {
             interval={0}
             angle={data.length > 5 ? -25 : 0}
             textAnchor={data.length > 5 ? "end" : "middle"}
+            height={data.length > 5 ? 50 : 30}
           />
           <YAxis
             tick={{ fill: tickColor, fontSize: 11 }}

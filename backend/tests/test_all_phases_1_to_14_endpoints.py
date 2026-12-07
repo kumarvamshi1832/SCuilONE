@@ -22,13 +22,23 @@ from app.core import platform_rbac
 from app.main import app
 from app.models.agency import RealEstateBusinessProfile
 from app.models.property import Property
-from app.models.rental import RentalAgreement
+from app.models.rental import RentalAgreement, RentalPayment
 from app.models.tenant import Tenant
 from app.routes import customer_portal as portal_route
 
 
 # Tracks every (METHOD, route_path_template) actually exercised over HTTP in this module.
 _EXERCISED_ROUTES: set[tuple[str, str]] = set()
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """These tests onboard many agencies from one client IP; keep the in-memory limiter from accumulating across tests."""
+    from app.core.rate_limiter import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 def _hit(client, method: str, path: str, route_template: str, **kwargs):
@@ -58,7 +68,9 @@ def _make_property(db, tenant_id, name: str, listing_type: str = "Sale", city: s
     return prop
 
 
-def _bootstrap_active_connection_http(db_session, api_client_factory, seed_world, *, email_prefix: str):
+def _bootstrap_active_connection_http(
+    db_session, api_client_factory, seed_world, *, email_prefix: str, phone: str = "+919848011223"
+):
     """Helper using real HTTP endpoints to invite, onboard (free_external), sign, and activate a connection."""
     t1 = seed_world["t1"]
     t1["tenant"].business_type = "real_estate_company"
@@ -79,7 +91,7 @@ def _bootstrap_active_connection_http(db_session, api_client_factory, seed_world
             "agency_name": f"{email_prefix} Realty Partners",
             "contact_name": "Arjun Broker",
             "email": agency_email,
-            "phone": "+919848011223",
+            "phone": phone,
             "can_sale": True,
             "can_rent": True,
             "can_lease": True,
@@ -621,6 +633,12 @@ def test_bundle2_all_22_endpoints_http(db_session, seed_world, api_client_factor
     )
     assert res.status_code == 201, res.text
 
+    res = _hit(anon, "GET", "/api/v1/agency/shortlists", "/api/v1/agency/shortlists", headers=ah)
+    assert res.status_code == 200 and res.json()["total"] == 1, res.text
+    # A free external agency has no listings of its own
+    res = _hit(anon, "GET", "/api/v1/agency/own-site-visits", "/api/v1/agency/own-site-visits", headers=ah)
+    assert res.status_code == 200 and res.json()["items"] == [], res.text
+
     # 39, 40, 41, 42. Site visit request -> company decision -> agency feedback -> company feedback
     start = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=2)
     end = start + timedelta(hours=1)
@@ -730,6 +748,31 @@ def test_bundle2_all_22_endpoints_http(db_session, seed_world, api_client_factor
     assert res.status_code == 200, res.text
     booking_id = res.json()["booking_id"]
     assert booking_id is not None
+    assert res.json()["contact_id"] is not None
+
+    # Both sides can list the request: the company sees the buyer and the linked contact,
+    # the agency sees the company's decision and booking progress.
+    res = _hit(
+        company,
+        "GET",
+        "/api/v1/company/agency-booking-requests",
+        "/api/v1/company/agency-booking-requests",
+    )
+    assert res.status_code == 200, res.text
+    company_row = next(r for r in res.json()["items"] if r["id"] == sbr_id)
+    assert company_row["status"] == "Approved" and company_row["booking_id"] == booking_id
+    assert company_row["contact"]["portal_status"] == "Not Invited"
+
+    res = _hit(
+        anon,
+        "GET",
+        "/api/v1/agency/sale-booking-requests",
+        "/api/v1/agency/sale-booking-requests",
+        headers=ah,
+    )
+    assert res.status_code == 200, res.text
+    agency_row = next(r for r in res.json()["items"] if r["id"] == sbr_id)
+    assert agency_row["status"] == "Approved" and "contact" not in agency_row
 
     res = _hit(
         anon,
@@ -1003,6 +1046,19 @@ def test_bundle3_all_15_endpoints_http(db_session, seed_world, api_client_factor
         due_day=5,
     )
     db_session.add(agreement)
+    db_session.flush()
+    # The collected amount is read from a Verified Rent payment record, never trusted from the request.
+    rent_payment = RentalPayment(
+        id=uuid.uuid4(),
+        tenant_id=t1["tenant"].id,
+        agreement_id=agreement.id,
+        payment_type="Rent",
+        amount=Decimal("19000.00"),
+        payment_method="UPI",
+        status="Verified",
+        payment_date=date.today(),
+    )
+    db_session.add(rent_payment)
     db_session.commit()
 
     res = _hit(
@@ -1018,6 +1074,11 @@ def test_bundle3_all_15_endpoints_http(db_session, seed_world, api_client_factor
     )
     assert res.status_code == 201, res.text
     ledger_id = res.json()["id"]
+    from app.models.finance_portals import OwnerPayoutLedger
+
+    db_session.expire_all()
+    ledger_row = db_session.get(OwnerPayoutLedger, uuid.UUID(ledger_id))
+    assert ledger_row.rental_payment_id == rent_payment.id, "Payout must be linked to the auto-resolved verified payment"
     assert Decimal(res.json()["management_fee"]) == Decimal("1520.00")
     assert Decimal(res.json()["net_owner_payout"]) == Decimal("17480.00")
 
@@ -1053,6 +1114,407 @@ def test_bundle3_all_15_endpoints_http(db_session, seed_world, api_client_factor
     assert "tenant" in res.json()["scopes"]
 
 
+def test_agency_lead_requirement_and_notification_maintenance_http(db_session, seed_world, api_client_factory):
+    """Exercises the six agency maintenance routes added after the original 69-route baseline:
+
+    - PATCH/DELETE /api/v1/agency/leads/{lead_id}
+    - GET/PATCH/DELETE /api/v1/agency/requirements[/{requirement_id}]
+    - POST /api/v1/agency/notifications/read-all
+
+    Verifies success paths, validation errors, 401 when unauthenticated, and 404 isolation between two agencies.
+    """
+    ctx1 = _bootstrap_active_connection_http(db_session, api_client_factory, seed_world, email_prefix="m1")
+    ctx2 = _bootstrap_active_connection_http(
+        db_session, api_client_factory, seed_world, email_prefix="m2", phone="+919848011998"
+    )
+    anon = ctx1["anon_client"]
+    h1 = ctx1["agency_headers"]
+    h2 = ctx2["agency_headers"]
+
+    leads_path = "/api/v1/agency/leads"
+    lead_tpl = "/api/v1/agency/leads/{lead_id}"
+    reqs_path = "/api/v1/agency/requirements"
+    req_tpl = "/api/v1/agency/requirements/{requirement_id}"
+    read_all_path = "/api/v1/agency/notifications/read-all"
+
+    # Setup through the already-covered create routes (agency 1 owns the lead and requirement).
+    res = _hit(
+        anon, "POST", leads_path, leads_path, headers=h1,
+        json={"full_name": "Meera Buyer", "email": f"meera.{uuid.uuid4().hex[:6]}@buyer.com", "customer_consent_given": True},
+    )
+    assert res.status_code == 201, res.text
+    lead_id = res.json()["id"]
+    res = _hit(
+        anon, "POST", reqs_path, reqs_path, headers=h1,
+        json={
+            "agency_lead_id": lead_id,
+            "transaction_type": "Sale",
+            "city": "Hyderabad",
+            "bedrooms": 3,
+            "min_budget": "7000000.00",
+            "max_budget": "9500000.00",
+        },
+    )
+    assert res.status_code == 201, res.text
+    req_id = res.json()["id"]
+    unknown_id = str(uuid.uuid4())
+
+    # 1) Every one of the six routes rejects unauthenticated callers.
+    unauth_calls = [
+        ("GET", reqs_path, reqs_path, None),
+        ("PATCH", f"{reqs_path}/{req_id}", req_tpl, {"notes": "x"}),
+        ("DELETE", f"{reqs_path}/{req_id}", req_tpl, None),
+        ("PATCH", f"{leads_path}/{lead_id}", lead_tpl, {"notes": "x"}),
+        ("DELETE", f"{leads_path}/{lead_id}", lead_tpl, None),
+        ("POST", read_all_path, read_all_path, None),
+    ]
+    for method, path, template, body in unauth_calls:
+        kwargs = {"json": body} if body is not None else {}
+        res = _hit(anon, method, path, template, **kwargs)
+        assert res.status_code == 401, f"{method} {template} unauthenticated returned {res.status_code}"
+
+    # 2) GET /agency/requirements: scoped to the calling agency, optional lead filter.
+    res = _hit(anon, "GET", reqs_path, reqs_path, headers=h1)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["total"] == 1 and body["items"][0]["id"] == req_id
+    assert body["items"][0]["lead_name"] == "Meera Buyer"
+    res = _hit(anon, "GET", f"{reqs_path}?agency_lead_id={lead_id}", reqs_path, headers=h1)
+    assert res.status_code == 200 and res.json()["total"] == 1
+    res = _hit(anon, "GET", f"{reqs_path}?agency_lead_id={unknown_id}", reqs_path, headers=h1)
+    assert res.status_code == 200 and res.json()["total"] == 0
+    res = _hit(anon, "GET", reqs_path, reqs_path, headers=h2)
+    assert res.status_code == 200 and res.json()["total"] == 0, "Agency 2 must not see agency 1 requirements"
+
+    # 3) PATCH /agency/requirements/{id}: success bumps revision; invalid ranges, unknown ids and other agencies rejected.
+    res = _hit(
+        anon, "PATCH", f"{reqs_path}/{req_id}", req_tpl, headers=h1,
+        json={"notes": "Prefers east-facing", "max_budget": "9800000.00"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["notes"] == "Prefers east-facing"
+    assert Decimal(res.json()["max_budget"]) == Decimal("9800000.00")
+    assert res.json()["revision_number"] == 2
+
+    res = _hit(anon, "PATCH", f"{reqs_path}/{req_id}", req_tpl, headers=h1, json={"min_budget": "99000000.00"})
+    assert res.status_code == 422, res.text
+    res = _hit(anon, "PATCH", f"{reqs_path}/{req_id}", req_tpl, headers=h1, json={"status": "Bogus"})
+    assert res.status_code == 422, res.text
+    res = _hit(anon, "PATCH", f"{reqs_path}/{unknown_id}", req_tpl, headers=h1, json={"notes": "x"})
+    assert res.status_code == 404, res.text
+    res = _hit(anon, "PATCH", f"{reqs_path}/{req_id}", req_tpl, headers=h2, json={"notes": "Hacked"})
+    assert res.status_code == 404, res.text
+    res = _hit(anon, "GET", reqs_path, reqs_path, headers=h1)
+    assert res.json()["items"][0]["notes"] == "Prefers east-facing"
+    assert res.json()["items"][0]["revision_number"] == 2
+
+    # 4) PATCH /agency/leads/{id}: success, validation, unknown id and other agency.
+    res = _hit(
+        anon, "PATCH", f"{leads_path}/{lead_id}", lead_tpl, headers=h1,
+        json={"full_name": "Meera Buyer Updated", "status": "Shortlisting"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["full_name"] == "Meera Buyer Updated"
+    assert res.json()["status"] == "Shortlisting"
+    assert res.json()["requirements_count"] == 1
+    res = _hit(anon, "PATCH", f"{leads_path}/{lead_id}", lead_tpl, headers=h1, json={"status": "Bogus"})
+    assert res.status_code == 422, res.text
+    res = _hit(anon, "PATCH", f"{leads_path}/{unknown_id}", lead_tpl, headers=h1, json={"notes": "x"})
+    assert res.status_code == 404, res.text
+    res = _hit(anon, "PATCH", f"{leads_path}/{lead_id}", lead_tpl, headers=h2, json={"full_name": "Hacked"})
+    assert res.status_code == 404, res.text
+
+    # 5) DELETE /agency/requirements/{id}: other agency cannot delete; owner can; repeat is 404.
+    res = _hit(anon, "DELETE", f"{reqs_path}/{req_id}", req_tpl, headers=h2)
+    assert res.status_code == 404, res.text
+    res = _hit(anon, "GET", reqs_path, reqs_path, headers=h1)
+    assert res.json()["total"] == 1, "A foreign delete attempt must not remove the requirement"
+    res = _hit(anon, "DELETE", f"{reqs_path}/{req_id}", req_tpl, headers=h1)
+    assert res.status_code == 200 and res.json() == {"deleted": True, "id": req_id}
+    res = _hit(anon, "DELETE", f"{reqs_path}/{req_id}", req_tpl, headers=h1)
+    assert res.status_code == 404, res.text
+    res = _hit(anon, "GET", reqs_path, reqs_path, headers=h1)
+    assert res.json()["total"] == 0
+
+    # 6) DELETE /agency/leads/{id}: same ownership rules.
+    res = _hit(anon, "DELETE", f"{leads_path}/{lead_id}", lead_tpl, headers=h2)
+    assert res.status_code == 404, res.text
+    assert len(anon.get(leads_path, headers=h1).json()["items"]) == 1
+    res = _hit(anon, "DELETE", f"{leads_path}/{lead_id}", lead_tpl, headers=h1)
+    assert res.status_code == 200 and res.json() == {"deleted": True, "id": lead_id}
+    res = _hit(anon, "DELETE", f"{leads_path}/{lead_id}", lead_tpl, headers=h1)
+    assert res.status_code == 404, res.text
+    assert anon.get(leads_path, headers=h1).json()["items"] == []
+
+    # 7) POST /agency/notifications/read-all: marks only the caller's unread notifications; idempotent.
+    unread1 = anon.get("/api/v1/agency/notifications", params={"unread_only": True}, headers=h1).json()["unread_count"]
+    unread2 = anon.get("/api/v1/agency/notifications", params={"unread_only": True}, headers=h2).json()["unread_count"]
+    assert unread1 >= 1, "Connection activation should have produced at least one notification for agency 1"
+    res = _hit(anon, "POST", read_all_path, read_all_path, headers=h1)
+    assert res.status_code == 200, res.text
+    assert res.json()["marked_count"] == unread1
+    after1 = anon.get("/api/v1/agency/notifications", params={"unread_only": True}, headers=h1).json()
+    assert after1["unread_count"] == 0 and after1["items"] == []
+    after2 = anon.get("/api/v1/agency/notifications", params={"unread_only": True}, headers=h2).json()
+    assert after2["unread_count"] == unread2, "read-all must not touch another agency's notifications"
+    res = _hit(anon, "POST", read_all_path, read_all_path, headers=h1)
+    assert res.status_code == 200 and res.json()["marked_count"] == 0
+
+
+def test_agency_lead_delete_is_blocked_when_booking_requests_exist_http(db_session, seed_world, api_client_factory):
+    """agency_sale_booking_requests.agency_lead_id is ON DELETE CASCADE in the database, and those rows are owned by the
+    company (holds, agreements, payment evidence). Deleting an agency lead must therefore be refused with 409 whenever
+    booking requests are linked, and the booking records must remain completely untouched."""
+    from app.models.agency_workflow import AgencyLead, AgencySaleBookingRequest
+    from app.models.payment import Payment
+
+    ctx1 = _bootstrap_active_connection_http(db_session, api_client_factory, seed_world, email_prefix="d1")
+    ctx2 = _bootstrap_active_connection_http(
+        db_session, api_client_factory, seed_world, email_prefix="d2", phone="+919848011997"
+    )
+    anon = ctx1["anon_client"]
+    company = ctx1["company_client"]
+    h1 = ctx1["agency_headers"]
+    h2 = ctx2["agency_headers"]
+    conn_id = ctx1["conn_id"]
+    tenant_id = seed_world["t1"]["tenant"].id
+
+    leads_path = "/api/v1/agency/leads"
+    lead_tpl = "/api/v1/agency/leads/{lead_id}"
+
+    def _new_lead(name: str) -> str:
+        res = _hit(
+            anon, "POST", leads_path, leads_path, headers=h1,
+            json={"full_name": name, "email": f"{uuid.uuid4().hex[:8]}@buyer.com", "customer_consent_given": True},
+        )
+        assert res.status_code == 201, res.text
+        return res.json()["id"]
+
+    def _booking_payload(lead_id: str, property_id) -> dict:
+        return {
+            "connection_id": conn_id,
+            "property_id": str(property_id),
+            "agency_lead_id": lead_id,
+            "proposed_price": "8300000.00",
+            "booking_amount": "500000.00",
+            "payment_preference": "Full Payment",
+            "customer_consent_confirmed": True,
+            "customer_phone": "+91 98480 12345",
+        }
+
+    # --- A. A lead with no linked booking requests can still be deleted.
+    free_lead = _new_lead("Unlinked Buyer")
+    res = _hit(anon, "DELETE", f"{leads_path}/{free_lead}", lead_tpl, headers=h1)
+    assert res.status_code == 200 and res.json() == {"deleted": True, "id": free_lead}
+
+    # --- B. A lead with a pending (Requested) booking request cannot be deleted.
+    requested_lead = _new_lead("Requested Buyer")
+    res = _hit(
+        anon, "POST", "/api/v1/agency/sale-booking-requests", "/api/v1/agency/sale-booking-requests",
+        headers=h1, json=_booking_payload(requested_lead, ctx1["sale_prop"].id),
+    )
+    assert res.status_code == 201, res.text
+    requested_sbr_id = res.json()["id"]
+
+    res = _hit(anon, "DELETE", f"{leads_path}/{requested_lead}", lead_tpl, headers=h1)
+    assert res.status_code == 409, res.text
+    assert "booking" in res.json()["detail"].lower()
+    db_session.expire_all()
+    pending = db_session.get(AgencySaleBookingRequest, uuid.UUID(requested_sbr_id))
+    assert pending is not None and pending.status == "Requested"
+    assert str(pending.agency_lead_id) == requested_lead
+    assert db_session.get(AgencyLead, uuid.UUID(requested_lead)) is not None
+    ids = {item["id"] for item in anon.get(leads_path, headers=h1).json()["items"]}
+    assert requested_lead in ids, "A rejected delete must leave the lead in place"
+
+    # --- C. Drive a second lead all the way to a Confirmed booking with Verified payment evidence.
+    confirmed_lead = _new_lead("Confirmed Buyer")
+    prop2 = _make_property(db_session, tenant_id, "d1 Lakeview Sale", "Sale")
+    db_session.commit()
+    res = _hit(
+        anon, "POST", "/api/v1/agency/sale-booking-requests", "/api/v1/agency/sale-booking-requests",
+        headers=h1, json=_booking_payload(confirmed_lead, prop2.id),
+    )
+    assert res.status_code == 201, res.text
+    sbr_id = res.json()["id"]
+    res = _hit(
+        company, "POST", f"/api/v1/company/agency-booking-requests/{sbr_id}/decision",
+        "/api/v1/company/agency-booking-requests/{request_id}/decision",
+        json={
+            "decision": "Approve", "agreed_price": "8300000.00", "booking_amount": "500000.00",
+            "hold_hours": 48, "agreement_text": "Standard Sale Agreement Terms for Lakeview Unit.",
+        },
+    )
+    assert res.status_code == 200, res.text
+    booking_id = res.json()["booking_id"]
+    assert booking_id is not None
+    res = _hit(
+        anon, "POST", f"/api/v1/agency/sale-booking-requests/{sbr_id}/sign-agreement",
+        "/api/v1/agency/sale-booking-requests/{request_id}/sign-agreement",
+        headers=h1, json={"customer_signed_name": "Confirmed Buyer"},
+    )
+    assert res.status_code == 200, res.text
+    res = _hit(
+        anon, "POST", f"/api/v1/agency/sale-booking-requests/{sbr_id}/payment-evidence",
+        "/api/v1/agency/sale-booking-requests/{request_id}/payment-evidence",
+        headers=h1, json={"amount": "500000.00", "payment_method": "NEFT", "transaction_reference": "UTR-DEL-GUARD"},
+    )
+    assert res.status_code == 201, res.text
+    payment_id = res.json()["payment_id"]
+    res = _hit(
+        company, "POST", f"/api/v1/company/payments/{payment_id}/verify",
+        "/api/v1/company/payments/{payment_id}/verify",
+        json={"decision": "Verify", "notes": "Credited to company escrow account."},
+    )
+    assert res.status_code == 200 and res.json()["status"] == "Verified", res.text
+    res = _hit(
+        company, "POST", f"/api/v1/company/agency-booking-requests/{sbr_id}/confirm",
+        "/api/v1/company/agency-booking-requests/{request_id}/confirm",
+    )
+    assert res.status_code == 200 and res.json()["status"] == "Confirmed", res.text
+
+    def _snapshot() -> dict:
+        db_session.expire_all()
+        sbr = db_session.get(AgencySaleBookingRequest, uuid.UUID(sbr_id))
+        pay = db_session.get(Payment, uuid.UUID(payment_id))
+        assert sbr is not None and pay is not None
+        return {
+            "sbr_status": sbr.status,
+            "agreement_status": sbr.agreement_status,
+            "booking_id": str(sbr.booking_id),
+            "lead_id": str(sbr.agency_lead_id),
+            "proposed_price": sbr.proposed_price,
+            "booking_amount": sbr.booking_amount,
+            "customer_signed_name": sbr.customer_signed_name,
+            "payment_status": pay.status,
+            "payment_amount": pay.amount,
+        }
+
+    before = _snapshot()
+    assert before["sbr_status"] == "Confirmed" and before["payment_status"] == "Verified"
+
+    # --- D. Deleting the lead behind a Confirmed booking is refused and nothing changes.
+    res = _hit(anon, "DELETE", f"{leads_path}/{confirmed_lead}", lead_tpl, headers=h1)
+    assert res.status_code == 409, res.text
+    assert _snapshot() == before, "Confirmed booking request / payment must be unchanged after a rejected delete"
+    db_session.expire_all()
+    assert db_session.get(AgencyLead, uuid.UUID(confirmed_lead)) is not None
+
+    # --- E. Another agency can neither see nor delete these leads (404, never a 409 that would leak existence).
+    leads_seen_by_agency2 = {item["id"] for item in anon.get(leads_path, headers=h2).json()["items"]}
+    assert not ({requested_lead, confirmed_lead} & leads_seen_by_agency2)
+    for lead_id in (requested_lead, confirmed_lead):
+        res = _hit(anon, "DELETE", f"{leads_path}/{lead_id}", lead_tpl, headers=h2)
+        assert res.status_code == 404, res.text
+    assert _snapshot() == before
+
+    # --- F. Unauthenticated delete is still rejected.
+    res = _hit(anon, "DELETE", f"{leads_path}/{confirmed_lead}", lead_tpl)
+    assert res.status_code == 401
+
+
+def test_agency_requirement_patch_null_handling_http(db_session, seed_world, api_client_factory):
+    """transaction_type and status are NOT NULL columns: explicit null -> 422, omitted -> existing value preserved."""
+    from app.models.agency_workflow import AgencyRequirement
+    from app.schemas.agency_workflow import AgencyRequirementUpdateIn
+    from app.services.agency_workflow import update_agency_requirement
+    from fastapi import HTTPException
+
+    ctx = _bootstrap_active_connection_http(db_session, api_client_factory, seed_world, email_prefix="n1")
+    anon = ctx["anon_client"]
+    h = ctx["agency_headers"]
+    reqs_path = "/api/v1/agency/requirements"
+    req_tpl = "/api/v1/agency/requirements/{requirement_id}"
+
+    res = _hit(
+        anon, "POST", "/api/v1/agency/leads", "/api/v1/agency/leads", headers=h,
+        json={"full_name": "Null Test Buyer", "customer_consent_given": True},
+    )
+    assert res.status_code == 201, res.text
+    lead_id = res.json()["id"]
+    res = _hit(
+        anon, "POST", reqs_path, reqs_path, headers=h,
+        json={
+            "agency_lead_id": lead_id,
+            "transaction_type": "Rent",
+            "property_type": "Apartment",
+            "city": "Hyderabad",
+            "bedrooms": 2,
+            "min_budget": "20000.00",
+            "max_budget": "30000.00",
+            "notes": "original notes",
+        },
+    )
+    assert res.status_code == 201, res.text
+    req_id = res.json()["id"]
+    patch_path = f"{reqs_path}/{req_id}"
+
+    def _current() -> dict:
+        items = _hit(anon, "GET", reqs_path, reqs_path, headers=h).json()["items"]
+        return next(item for item in items if item["id"] == req_id)
+
+    original = _current()
+    assert original["transaction_type"] == "Rent" and original["status"] == "Active"
+
+    # Valid PATCH touching one field: every omitted field keeps its value.
+    res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json={"notes": "updated notes"})
+    assert res.status_code == 200, res.text
+    patched = res.json()
+    assert patched["notes"] == "updated notes"
+    assert patched["revision_number"] == original["revision_number"] + 1
+    for field in (
+        "transaction_type", "status", "property_type", "city", "bedrooms",
+        "min_budget", "max_budget", "preferred_locality", "agency_lead_id",
+    ):
+        assert patched[field] == original[field], f"Omitted field '{field}' must be preserved"
+    baseline = _current()
+    assert baseline["notes"] == "updated notes"
+
+    # Explicit null on NOT NULL fields -> 422, and nothing is persisted (no revision bump either).
+    for body in (
+        {"transaction_type": None},
+        {"status": None},
+        {"transaction_type": None, "status": None},
+        {"notes": "must not be saved", "status": None},
+    ):
+        res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json=body)
+        assert res.status_code == 422, f"{body} -> {res.status_code} {res.text}"
+    after_rejections = _current()
+    assert after_rejections["transaction_type"] == "Rent"
+    assert after_rejections["status"] == "Active"
+    assert after_rejections["notes"] == "updated notes"
+    assert after_rejections["revision_number"] == baseline["revision_number"]
+
+    # Existing validation is intact: invalid enum values and range errors are still 422, unknown ids 404.
+    res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json={"transaction_type": "Barter"})
+    assert res.status_code == 422, res.text
+    res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json={"min_budget": "99999999.00"})
+    assert res.status_code == 422, res.text
+    res = _hit(anon, "PATCH", f"{reqs_path}/{uuid.uuid4()}", req_tpl, headers=h, json={"notes": "x"})
+    assert res.status_code == 404, res.text
+
+    # Explicit null on NULLABLE fields keeps working (clears the value).
+    res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json={"notes": None, "city": None})
+    assert res.status_code == 200, res.text
+    assert res.json()["notes"] is None and res.json()["city"] is None
+    assert res.json()["transaction_type"] == "Rent" and res.json()["status"] == "Active"
+
+    # Valid PATCH of the NOT NULL fields themselves still succeeds.
+    res = _hit(anon, "PATCH", patch_path, req_tpl, headers=h, json={"transaction_type": "Sale", "status": "Fulfilled"})
+    assert res.status_code == 200, res.text
+    assert res.json()["transaction_type"] == "Sale" and res.json()["status"] == "Fulfilled"
+
+    # Defence in depth: even if a null bypassed schema validation, the service itself refuses it with 422.
+    revision_before = _current()["revision_number"]
+    bypass_payload = AgencyRequirementUpdateIn.model_construct(transaction_type=None)
+    with pytest.raises(HTTPException) as exc_info:
+        update_agency_requirement(db_session, uuid.UUID(ctx["agency_id"]), uuid.UUID(req_id), bypass_payload)
+    assert exc_info.value.status_code == 422
+    db_session.expire_all()
+    row = db_session.get(AgencyRequirement, uuid.UUID(req_id))
+    assert row.transaction_type == "Sale" and row.revision_number == revision_before
+
+
 def test_http_auth_isolation_and_67_of_67_route_coverage(db_session, seed_world, api_client_factory):
     """Verifies cross-portal auth isolation over HTTP AND asserts 100% (67/67) endpoint coverage."""
     anon = api_client_factory()
@@ -1084,5 +1546,8 @@ def test_http_auth_isolation_and_67_of_67_route_coverage(db_session, seed_world,
     assert not not_mounted, f"Routes not mounted on FastAPI app: {not_mounted}"
 
     missing = sorted(registered - _EXERCISED_ROUTES)
-    assert len(registered) == 69, f"Expected 69 Phase 1-14 endpoints, found {len(registered)}"
+    # 69 original routes + 6 agency maintenance routes (lead PATCH/DELETE, requirement GET/PATCH/DELETE, notifications read-all)
+    # + 2 booking request lists (agency GET, company GET).
+    # + 2 status reads for the agency buyer journey (shortlists GET, own-listing visits GET).
+    assert len(registered) == 79, f"Expected 79 Phase 1-14 endpoints, found {len(registered)}"
     assert not missing, f"Untested endpoints ({len(missing)}): {missing}"

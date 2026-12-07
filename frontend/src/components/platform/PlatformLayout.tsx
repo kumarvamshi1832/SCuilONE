@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
+import RouteLoader from "../common/RouteLoader";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BuildingIcon,
@@ -28,6 +29,7 @@ import {
 import { signOutAndRedirect } from "../../services/authSession";
 import { isPlatformManager } from "../../utils/platformManager";
 import NotificationBell from "./notifications/NotificationBell";
+import ProfileDropdown from "../common/ProfileDropdown";
 import "./PlatformLayout.css";
 
 interface NavItemConfig {
@@ -482,36 +484,34 @@ export default function PlatformLayout({
                 {theme === "dark" ? <SunIcon size={15} /> : <MoonIcon size={15} />}
                 <span>{theme === "dark" ? "Light" : "Dark"}</span>
               </button>
-              <button
-                type="button"
-                className="platform-icon-btn platform-topbar-profile-btn"
-                onClick={() => navigate("/platform/profile")}
-                title={headerDisplayName}
-                aria-label={`${headerDisplayName} — Open My Profile`}
-              >
-                <span className="platform-topbar-avatar" aria-hidden="true">
-                  {rawAvatarUrl && !avatarLoadFailed ? (
-                    <img
-                      src={rawAvatarUrl}
-                      alt=""
-                      className="platform-topbar-avatar-img"
-                      onError={() => setAvatarLoadFailed(true)}
-                    />
-                  ) : (
-                    <span className="platform-topbar-avatar-initials">
-                      {userInitials}
-                    </span>
-                  )}
-                </span>
-                <span className="platform-topbar-profile-name">
-                  {headerDisplayName}
-                </span>
-              </button>
+              <ProfileDropdown
+                displayName={headerDisplayName}
+                subtitle={user?.email || user?.role || ""}
+                badgeLabel={user?.role || (managerMode ? "Platform Manager" : "Platform Staff")}
+                avatarUrl={rawAvatarUrl && !avatarLoadFailed ? rawAvatarUrl : null}
+                initials={userInitials}
+                onMyProfile={() => navigate("/platform/profile")}
+                onAccountSettings={() =>
+                  navigate(
+                    hasPlatformPermission("platform.analytics.view") ||
+                      hasPlatformPermission("platform.settings.manage")
+                      ? "/platform/analytics"
+                      : "/platform/profile"
+                  )
+                }
+                onSignOut={() => {
+                  void handleLogout();
+                }}
+              />
             </div>
           </div>
         </header>
 
-        <main className="platform-content">{children ?? <Outlet />}</main>
+        <main className="platform-content">
+          <Suspense fallback={<RouteLoader inline />}>
+            {children ?? <Outlet />}
+          </Suspense>
+        </main>
       </div>
     </div>
   );

@@ -113,11 +113,11 @@ export default function CustomerPortalActivate() {
         password,
       });
 
-      // Preserve tenant_id so it can be used to prefill the login form
+      // Preserve tenant_id in tab session storage for immediate post-activation login
+      // without overwriting any other tab's remembered localStorage tenant.
       const tenantToUse = response.tenant_id || urlTenantId;
       if (tenantToUse) {
         sessionStorage.setItem("scuilone_portal_tenant_id", tenantToUse);
-        localStorage.setItem("scuilone_portal_tenant_id", tenantToUse);
       }
 
       // Friendly message: if multiple workspaces or existing identity connected, inform the customer

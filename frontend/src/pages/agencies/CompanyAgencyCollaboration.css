@@ -1,0 +1,1139 @@
+/* ==========================================================================
+   Company-side Real Estate Agency Collaboration
+   Built on the shared --ui-* tokens (styles/tokens.css, re-pointed for the
+   real-estate workspace by styles/ws-real-estate.css), so light and dark
+   follow the workspace palette without per-theme colour rules here.
+   ========================================================================== */
+
+.company-agency-page {
+  /* The agency stylesheet (AgencyLayout.css) used inside dialogs reads --ag-*. */
+  --ag-bg: var(--ui-bg);
+  --ag-header-bg: var(--ui-surface);
+  --ag-card-bg: var(--ui-surface);
+  --ag-stat-bg: var(--ui-surface);
+  --ag-surface-2: var(--ui-surface-2);
+  --ag-input-bg: var(--ui-input-bg, var(--ui-surface));
+  --ag-modal-bg: var(--ui-surface);
+  --ag-modal-foot: var(--ui-surface-2);
+  --ag-table-head: var(--ui-surface-2);
+  --ag-text: var(--ui-text);
+  --ag-text-body: var(--ui-text);
+  --ag-text-soft: var(--ui-text-2);
+  --ag-text-muted: var(--ui-text-3);
+  --ag-border: var(--ui-border-strong);
+  --ag-border-subtle: var(--ui-border);
+  --ag-card-shadow: none;
+
+  /* The shell's content area already provides the page gutter. */
+  padding: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--ui-text);
+  font-family: var(--ui-font, inherit);
+}
+
+/* ─── Header ─── */
+.company-agency-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.company-agency-header .caa-heading {
+  min-width: 0;
+  flex: 1 1 420px;
+}
+
+.company-agency-header h1 {
+  margin: 0;
+  font-size: var(--ui-fs-24, 1.5rem);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--ui-text);
+}
+
+.company-agency-subtitle {
+  margin: 6px 0 0;
+  font-size: var(--ui-fs-14, 0.875rem);
+  line-height: 1.5;
+  color: var(--ui-text-2);
+}
+
+.caa-quicklinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 12px;
+}
+
+.caa-quicklink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--ui-radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.caa-quicklink svg {
+  color: var(--ui-text-3);
+}
+
+.caa-quicklink:hover {
+  color: var(--ui-primary-text);
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-hover);
+}
+
+.caa-quicklink:hover svg {
+  color: var(--ui-primary-text);
+}
+
+.caa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ─── Buttons ─── */
+.caa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ui-control-h, 36px);
+  padding: 0 14px;
+  border-radius: var(--ui-radius, 8px);
+  font-size: var(--ui-fs-14, 0.875rem);
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.caa-btn-primary {
+  background: var(--ui-primary);
+  border: 1px solid var(--ui-primary);
+  color: var(--ui-on-primary, #fff);
+}
+
+.caa-btn-primary:hover {
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
+}
+
+.caa-btn-secondary,
+.company-agency-btn-secondary {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+}
+
+.company-agency-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--ui-radius, 8px);
+  font-size: var(--ui-fs-14, 0.875rem);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.caa-btn-secondary:hover,
+.company-agency-btn-secondary:hover {
+  background: var(--ui-surface-hover);
+  border-color: var(--ui-text-3);
+}
+
+.caa-btn:focus-visible,
+.caa-quicklink:focus-visible,
+.company-agency-tab:focus-visible,
+.caa-kpi-row-action:focus-visible,
+.caa-kpi-link:focus-visible,
+.company-agency-btn-secondary:focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 2px;
+}
+
+/* The shared agency primary button, used throughout the tabs and dialogs. */
+.company-agency-page .agency-btn-action {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--ui-on-primary, #fff);
+  box-shadow: none;
+}
+
+.company-agency-page .agency-btn-action:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
+}
+
+/* ─── Alerts ─── */
+.caa-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius, 8px);
+  border: 1px solid;
+  font-size: var(--ui-fs-14, 0.875rem);
+  line-height: 1.45;
+}
+
+.caa-alert svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.caa-alert-success {
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+  color: var(--ui-success);
+}
+
+.caa-alert-danger {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+.caa-alert-info {
+  background: var(--ui-primary-soft);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+}
+
+.caa-alert-link {
+  margin: 4px 0 0;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  word-break: break-all;
+}
+
+.caa-alert-link a {
+  color: var(--ui-primary-text);
+}
+
+/* ─── Tabs ─── */
+.company-agency-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--ui-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-top: -4px;
+  /* Scrolls sideways on narrow screens instead of widening the page. */
+  contain: inline-size;
+}
+
+.company-agency-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.company-agency-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-14, 0.875rem);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.company-agency-tab::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.company-agency-tab:hover {
+  color: var(--ui-text);
+}
+
+.company-agency-tab.active {
+  color: var(--ui-primary-text);
+  font-weight: 600;
+  background: transparent;
+}
+
+.company-agency-tab.active::after {
+  background: var(--ui-primary);
+}
+
+.caa-tab-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-pill, 999px);
+  background: var(--ui-border);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12, 0.75rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.company-agency-tab.active .caa-tab-count {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+/* ─── Overview KPI cards ─── */
+.caa-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.caa-kpi {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg, 12px);
+  box-shadow: var(--ui-shadow-raised, none);
+}
+
+.caa-kpi-label {
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 600;
+  color: var(--ui-text-2);
+}
+
+.caa-kpi-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 10px;
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.caa-kpi-value.is-attention {
+  color: var(--ui-warning);
+}
+
+.caa-kpi-value-of {
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ui-text-3);
+}
+
+.caa-kpi-caption {
+  margin-top: 6px;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  color: var(--ui-text-3);
+}
+
+/* Inventory: share of the total in each status. */
+.caa-stack {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 16px;
+  border-radius: var(--ui-radius-pill, 999px);
+  overflow: hidden;
+  background: var(--ui-chart-track, var(--ui-surface-2));
+}
+
+.caa-stack-seg {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+}
+
+.caa-seg-available { background: var(--ui-success-fill); }
+.caa-seg-reserved { background: var(--ui-warning-fill); }
+.caa-seg-booked { background: var(--ui-primary); }
+.caa-seg-sold { background: var(--ui-text-3); }
+
+.caa-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: 0;
+}
+
+/* Breakdown rows */
+.caa-kpi-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 14px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.caa-kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  color: var(--ui-text-2);
+}
+
+.caa-kpi-row dt,
+.caa-kpi-row dd {
+  margin: 0;
+}
+
+.caa-kpi-row dt {
+  display: flex;
+  align-items: center;
+}
+
+.caa-kpi-row dd,
+.caa-kpi-row b {
+  font-weight: 600;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Approvals: each row opens its queue. */
+
+.caa-kpi-row-action {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  color: var(--ui-text-2);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.caa-kpi-row-action:hover {
+  color: var(--ui-primary-text);
+}
+
+.caa-kpi-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.caa-kpi-row-end svg {
+  color: var(--ui-text-3);
+}
+
+.caa-kpi-row-action:hover .caa-kpi-row-end svg {
+  color: var(--ui-primary-text);
+}
+
+.caa-chevron-spacer {
+  display: inline-block;
+  width: 13px;
+}
+
+.caa-kpi-row b.is-due {
+  min-width: 22px;
+  padding: 1px 7px;
+  box-sizing: border-box;
+  text-align: center;
+  border-radius: var(--ui-radius-pill, 999px);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+
+.caa-kpi-foot {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.caa-kpi-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 600;
+  color: var(--ui-primary-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.caa-kpi-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ─── Generic page surfaces used by every tab ─── */
+.company-agency-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg, 12px);
+  padding: 20px;
+  box-shadow: var(--ui-shadow-raised, none);
+  color: var(--ui-text);
+}
+
+.company-agency-stat-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg, 12px);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 112px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.company-agency-stat-label {
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 600;
+  color: var(--ui-text-2);
+}
+
+.company-agency-stat-value {
+  font-size: 1.625rem;
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.company-agency-stat-sub {
+  font-size: var(--ui-fs-12, 0.75rem);
+  line-height: 1.45;
+  color: var(--ui-text-3);
+  overflow-wrap: anywhere;
+}
+
+.company-agency-stat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.agency-stat-grid {
+  align-items: stretch;
+}
+
+.company-agency-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius, 8px);
+}
+
+.company-agency-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--ui-fs-14, 0.875rem);
+}
+
+.company-agency-table th {
+  background: var(--ui-surface-2);
+  padding: 11px 16px;
+  font-size: var(--ui-fs-12, 0.75rem);
+  font-weight: 600;
+  color: var(--ui-text-2);
+  border-bottom: 1px solid var(--ui-border);
+  white-space: nowrap;
+}
+
+.company-agency-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  vertical-align: middle;
+}
+
+.company-agency-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.company-agency-table tbody tr:hover td {
+  background: var(--ui-surface-hover);
+}
+
+.company-agency-input {
+  width: 100%;
+  height: var(--ui-control-h, 36px);
+  padding: 0 12px;
+  border-radius: var(--ui-radius-sm, 6px);
+  background: var(--ui-input-bg, var(--ui-surface));
+  border: 1px solid var(--ui-border-strong);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14, 0.875rem);
+  box-sizing: border-box;
+}
+
+textarea.company-agency-input {
+  height: auto;
+  min-height: 80px;
+  padding: 8px 12px;
+}
+
+.company-agency-input:focus {
+  outline: none;
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-primary-ring);
+}
+
+/* ─── Dialogs ─── */
+.company-agency-page .agency-modal-backdrop {
+  z-index: 1200;
+}
+
+.company-agency-page .agency-modal {
+  color-scheme: light;
+}
+
+.dashboard-wrapper.dark .company-agency-page .agency-modal {
+  color-scheme: dark;
+}
+
+.company-agency-page .agency-modal .agency-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.company-agency-page .agency-modal .agency-form-group label {
+  font-size: var(--ui-fs-13, 0.8125rem);
+  font-weight: 500;
+  color: var(--ui-text-2);
+}
+
+.company-agency-page .agency-modal .agency-btn-secondary {
+  background: var(--ui-surface);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+}
+
+.company-agency-page .agency-modal .agency-btn-secondary:hover {
+  background: var(--ui-surface-hover);
+  color: var(--ui-text);
+}
+
+/* ─── Agency booking request: buyer details, kept apart from the agency ─── */
+.company-booking-buyer {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--ui-radius-sm, 6px);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  font-size: 0.78rem;
+  max-width: 360px;
+}
+
+.company-booking-buyer-row {
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.company-booking-buyer-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ui-text-3);
+}
+
+.company-booking-buyer-name {
+  font-weight: 600;
+}
+
+.company-booking-contact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: 0.72rem;
+}
+
+.company-booking-contact-link {
+  color: var(--ui-primary-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.company-booking-contact-link:hover {
+  text-decoration: underline;
+}
+
+.company-booking-contact-portal {
+  color: var(--ui-text-3);
+}
+
+/* ─── Status badges ─── */
+.company-agency-page .agency-badge.active,
+.company-agency-page .agency-badge.badge-success {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border: 1px solid var(--ui-success-border);
+}
+
+.company-agency-page .agency-badge.pending,
+.company-agency-page .agency-badge.badge-warning {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border: 1px solid var(--ui-warning-border);
+}
+
+.company-agency-page .agency-badge.rejected,
+.company-agency-page .agency-badge.badge-danger {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border: 1px solid var(--ui-danger-border);
+}
+
+.company-agency-page .agency-badge.info,
+.company-agency-page .agency-badge.badge-info {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border: 1px solid var(--ui-border-strong);
+}
+
+.company-agency-page .agency-badge.badge-neutral {
+  background: var(--ui-neutral-bg, var(--ui-surface-2));
+  color: var(--ui-text-2);
+  border: 1px solid var(--ui-neutral-border, var(--ui-border));
+}
+
+/* ─── Responsive ─── */
+@media (max-width: 1280px) {
+  .caa-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .caa-header-actions {
+    width: 100%;
+  }
+
+  .caa-header-actions .caa-btn {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .caa-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .caa-btn {
+    height: 40px;
+  }
+}
+
+/* ==========================================================================
+   Booking Requests tab
+   ========================================================================== */
+
+.caa-stack-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.caa-count-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 10px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-pill, 999px);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12, 0.75rem);
+  font-weight: 600;
+  vertical-align: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.caa-count-chip.is-warning {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+}
+
+/* Shortcut strip above the table */
+.caa-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 14px 20px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg, 12px);
+}
+
+.caa-strip-text {
+  min-width: 0;
+  flex: 1 1 360px;
+}
+
+.caa-strip-text strong {
+  font-size: var(--ui-fs-14, 0.875rem);
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.caa-strip-text p {
+  margin: 4px 0 0;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  color: var(--ui-text-3);
+}
+
+/* Panel with a header and a flush table */
+.caa-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.caa-panel-head {
+  padding: 18px 20px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.caa-panel-title {
+  margin: 0;
+  font-size: var(--ui-fs-16, 1rem);
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.caa-panel-head .company-agency-subtitle {
+  margin-top: 4px;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  color: var(--ui-text-3);
+}
+
+.caa-empty {
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.caa-empty .company-agency-subtitle {
+  margin: 0;
+}
+
+.caa-panel .caa-br-wrap {
+  border: none;
+  border-radius: 0;
+}
+
+/* Table geometry: fixed columns so every row reads from the same lines. */
+.caa-br-table {
+  table-layout: fixed;
+  min-width: 1140px;
+}
+
+.caa-br-col-req { width: 196px; }
+.caa-br-col-prop { width: auto; }
+.caa-br-col-pay { width: 220px; }
+.caa-br-col-agr { width: 150px; }
+.caa-br-col-status { width: 160px; }
+.caa-br-col-action { width: 196px; }
+
+.caa-br-table th:first-child,
+.caa-br-table td:first-child {
+  padding-left: 20px;
+}
+
+.caa-br-table th:last-child,
+.caa-br-table td:last-child {
+  padding-right: 20px;
+}
+
+.caa-br-table td {
+  vertical-align: top;
+  padding-top: 16px;
+  padding-bottom: 16px;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.caa-br-table tbody tr:hover td {
+  background: transparent;
+}
+
+.caa-th-right {
+  text-align: right !important;
+}
+
+.caa-row-highlight td {
+  background: var(--ui-primary-soft) !important;
+}
+
+.caa-row-highlight td:first-child {
+  box-shadow: inset 3px 0 0 var(--ui-primary);
+}
+
+/* Request cell */
+.caa-ref {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.caa-ref code {
+  font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--ui-fs-12, 0.75rem);
+  font-weight: 600;
+  color: var(--ui-text);
+  background: none;
+  padding: 0;
+}
+
+.caa-meta {
+  margin-top: 3px;
+  font-size: var(--ui-fs-12, 0.75rem);
+  color: var(--ui-text-3);
+}
+
+.caa-meta-strong {
+  color: var(--ui-text-2);
+  font-weight: 500;
+}
+
+/* Property, buyer and terms cell */
+.caa-prop-name {
+  font-size: var(--ui-fs-14, 0.875rem);
+  font-weight: 600;
+  color: var(--ui-text);
+}
+
+.caa-buyer {
+  margin-top: 6px;
+}
+
+.caa-buyer-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+
+.caa-buyer-label {
+  font-size: var(--ui-fs-11, 0.6875rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-text-3);
+}
+
+.caa-terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.caa-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-sm, 6px);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  font-size: var(--ui-fs-12, 0.75rem);
+  color: var(--ui-text-3);
+  white-space: nowrap;
+}
+
+.caa-term b {
+  font-weight: 600;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.caa-term.is-warning {
+  height: auto;
+  min-height: 22px;
+  white-space: normal;
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+}
+
+.caa-br-table .agency-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius-pill, 999px);
+  font-size: var(--ui-fs-12, 0.75rem);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+/* Payment cell: aligned label / value rows */
+.caa-amounts {
+  display: grid;
+  gap: 3px;
+  margin: 10px 0 0;
+}
+
+.caa-amounts > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.caa-amounts dt {
+  margin: 0;
+  font-size: var(--ui-fs-12, 0.75rem);
+  color: var(--ui-text-3);
+}
+
+.caa-amounts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.caa-amounts dd.is-success { color: var(--ui-success); }
+.caa-amounts dd.is-warning { color: var(--ui-warning); }
+.caa-amounts dd.is-info { color: var(--ui-primary-text); }
+
+.caa-amount-note {
+  font-weight: 400;
+  color: var(--ui-text-3);
+}
+
+/* Actions: one right-aligned column of equal-width buttons, primary first. */
+.caa-td-actions {
+  text-align: right;
+}
+
+.caa-row-actions {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  max-width: 176px;
+}
+
+.caa-btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--ui-fs-13, 0.8125rem);
+  border-radius: var(--ui-radius-sm, 6px);
+}
+
+.caa-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.caa-btn-danger {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+.caa-btn-danger:hover:not(:disabled) {
+  background: var(--ui-danger-bg);
+}
+
+.caa-btn-primary-soft {
+  background: var(--ui-primary-soft);
+  border: 1px solid transparent;
+  color: var(--ui-primary-text);
+}
+
+.caa-btn-primary-soft:hover {
+  border-color: var(--ui-primary);
+}
+
+.caa-btn-ghost {
+  background: transparent;
+  border: 1px dashed var(--ui-border-strong);
+  color: var(--ui-text-2);
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  line-height: 1.3;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.caa-btn-ghost:hover {
+  color: var(--ui-primary-text);
+  border-color: var(--ui-primary);
+}
+
+.caa-row-actions .caa-btn:focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .caa-panel-head {
+    padding: 16px;
+  }
+}

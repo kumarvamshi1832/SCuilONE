@@ -577,6 +577,41 @@ def update_project_phase(
     return {"id": str(phase.id), "status": phase.status, "progress_percent": float(phase.progress_percent)}
 
 
+@router.get(
+    "/api/v1/software-projects/{project_id}/technical-milestones",
+    dependencies=[Depends(require_permission("software_project.view"))],
+)
+def list_technical_milestones(
+    project_id: UUID,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, _ = _ids(current_user)
+    proj = _get_project(db, tenant_id, project_id)
+    rows = db.query(SoftwareTechnicalMilestone).filter(
+        SoftwareTechnicalMilestone.tenant_id == tenant_id, SoftwareTechnicalMilestone.project_id == proj.id
+    ).order_by(SoftwareTechnicalMilestone.sequence.asc(), SoftwareTechnicalMilestone.created_at.asc()).all()
+    return [
+        {
+            "id": str(m.id),
+            "sequence": m.sequence,
+            "name": m.name,
+            "phase_id": str(m.phase_id) if m.phase_id else None,
+            "status": m.status,
+            "due_date": m.due_date,
+            "completion_date": m.completion_date,
+            "completion_condition": m.completion_condition,
+            "deliverables": m.deliverables,
+            "responsible_user_id": str(m.responsible_user_id) if m.responsible_user_id else None,
+            "requires_customer_approval": m.requires_customer_approval,
+            "customer_approved_at": m.customer_approved_at,
+            "is_customer_visible": m.is_customer_visible,
+            "delay_reason": m.delay_reason,
+        }
+        for m in rows
+    ]
+
+
 @router.post(
     "/api/v1/software-projects/{project_id}/technical-milestones",
     status_code=201,

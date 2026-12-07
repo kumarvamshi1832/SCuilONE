@@ -26,7 +26,8 @@ class PropertyOfferResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     tenant_id: UUID
-    property_match_id: UUID
+    # Offers an agency submits are not tied to a property match, so this can be empty.
+    property_match_id: UUID | None = None
     parent_offer_id: UUID | None
     offered_price: Decimal
     price_frequency: str
@@ -43,6 +44,21 @@ class PropertyOfferResponse(BaseModel):
     owner_approved_by: UUID | None = None
     owner_approved_at: datetime | None = None
     hold_expires_at: datetime | None = None
+
+
+class CompanyPropertyOfferResponse(PropertyOfferResponse):
+    """An offer as the owning company sees it, including where it came from.
+
+    Only used by company-side routes: the agency fields are never part of what customers receive.
+    """
+
+    property_id: UUID | None = None
+    source_agency_id: UUID | None = None
+    agency_connection_id: UUID | None = None
+    agency_lead_id: UUID | None = None
+    submitted_by_side: str | None = None
+    version_number: int | None = None
+    customer_name: str | None = None
 
 
 class PropertyOfferDecision(BaseModel):

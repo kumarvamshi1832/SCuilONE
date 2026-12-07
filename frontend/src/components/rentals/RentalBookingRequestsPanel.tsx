@@ -14,6 +14,8 @@ import { getLeads } from "../../services/leadService";
 import { getProperties } from "../../services/propertyService";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { formatBookingDateTime, parseBackendDate } from "../../utils/bookingJourney";
+import { NEW_NOTIFICATIONS_EVENT, compareNewestFirst } from "../../utils/requestOrdering";
+import NewRequestTag from "../common/NewRequestTag";
 import { formatDay, formatRent } from "../../utils/rentalHelpers";
 import { RENTAL_FREQUENCIES } from "../../types/rental";
 import { RENTAL_BOOKING_REQUEST_STATUSES, RENTAL_REQUEST_OPEN_STATUSES } from "../../types/rentalBookingRequest";
@@ -79,7 +81,8 @@ export default function RentalBookingRequestsPanel({
     setLoading(true);
     setError(null);
     try {
-      setRows(await listRentalBookingRequests());
+      // Newest request first, with the id as a tie-breaker so the order is stable.
+      setRows([...(await listRentalBookingRequests())].sort(compareNewestFirst));
     } catch (err) {
       setError(getApiErrorMessage(err, "Failed to load rental booking requests."));
     } finally {
@@ -88,6 +91,12 @@ export default function RentalBookingRequestsPanel({
   }, []);
   useEffect(() => {
     void load();
+  }, [load]);
+  // A new notification (a customer or agency just sent a rental request) reloads the list.
+  useEffect(() => {
+    const onNewNotifications = () => void load();
+    window.addEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
+    return () => window.removeEventListener(NEW_NOTIFICATIONS_EVENT, onNewNotifications);
   }, [load]);
   useEffect(() => setPage(0), [search, statusFilter, typeFilter, channelFilter]);
 
@@ -190,7 +199,10 @@ export default function RentalBookingRequestsPanel({
                       <tr key={r.id} onClick={() => setSelectedId(r.id)} style={{ cursor: "pointer" }}>
                         <td>
                           <strong>{r.customer_name}</strong>
-                          <div className="text-muted" style={{ fontSize: "0.78rem" }}>#{r.id.slice(0, 8).toUpperCase()}</div>
+                          <div className="text-muted" style={{ fontSize: "0.78rem" }}>
+                            #{r.id.slice(0, 8).toUpperCase()}
+                            <NewRequestTag createdAt={r.created_at} show={r.status === "Requested"} />
+                          </div>
                         </td>
                         <td>{nameOf(r)}</td>
                         <td>{r.booking_type}</td>

@@ -1,5 +1,5 @@
-import { getRoles as getSystemRoleNames, getUsers } from "./userService";
-import { classifyCrmRole } from "../utils/authRouting";
+import { getRoles as getSystemRoleNames, getRoleCatalog, getUsers } from "./userService";
+import { TENANT_ROLE_DESCRIPTIONS, isTenantRoleName } from "../config/tenantRoles";
 
 export interface RoleDetail {
   id: string;
@@ -22,38 +22,24 @@ export interface UpdateRoleRequest {
   permission_ids: string[];
 }
 
-const SYSTEM_ROLE_DESCRIPTIONS: Record<string, string> = {
-  Admin: "Full tenant administration, system configuration, audit logs, and security controls.",
-  Manager: "Operational delivery management, project planning, requirements approval, and team leadership.",
-  Sales: "Client business development, pipeline lead tracking, deal closing, and contract initiation.",
-  Operations: "Service delivery execution, resource coordination, and timeline tracking.",
-  Support: "Customer support case management, ticket resolution, and client issue escalation.",
-  Auditor: "Read-only compliance monitoring, audit trail inspection, and governance review.",
-};
+const describeRole = (name: string): string =>
+  isTenantRoleName(name) ? TENANT_ROLE_DESCRIPTIONS[name] : `${name} system role`;
+
+/** Whether a role name is one of the seven tenant roles (exact backend names only). */
+export const isTenantRole = (roleName: string): boolean => isTenantRoleName(roleName);
 
 /**
- * Whether a role name is a tenant CRM role (Tenant Owner / Tenant Admin / Manager / Sales User / Operations User /
- * Support User / Read-only Auditor).
- *
- * GET /api/v1/users/roles returns every row of the shared `roles` table as a bare name - there is no tenant_id,
- * scope or is_system field to filter on. The backend itself treats the platform and industry-team roles
- * (ALL_PLATFORM_ROLE_NAMES) as not assignable to tenant users, and the frontend mirrors that set as
- * PLATFORM_ROLE_KEYS. `classifyCrmRole` normalises the name to a stable key and returns null for those and for
- * any unrecognised role, so only genuine tenant roles pass.
- */
-export const isTenantRole = (roleName: string): boolean => classifyCrmRole(roleName) !== null;
-
-/**
- * Retrieve the tenant's assignable roles populated with active user counts from authoritative backend endpoints.
- * Backend route: GET /api/v1/users/roles (filtered to tenant roles, see `isTenantRole`).
- * Nothing is deleted or changed on the server; platform roles are only hidden from this view.
+ * Retrieve the tenant roles with active user counts and permission counts.
+ * Backend routes: GET /api/v1/users/roles/catalog (same role list and permission mappings the Add User form uses),
+ * falling back to GET /api/v1/users/roles. Nothing is deleted or changed on the server.
  */
 export const getRoles = async (): Promise<RoleDetail[]> => {
-  const [allRoleNames, users] = await Promise.all([
-    getSystemRoleNames(),
+  const [catalog, users] = await Promise.all([
+    getRoleCatalog().catch(() => null),
     getUsers().catch(() => []),
   ]);
-  const roleNames = allRoleNames.filter(isTenantRole);
+  const roleNames = catalog ? catalog.map((entry) => entry.name as string) : (await getSystemRoleNames()).filter(isTenantRole);
+  const permissionCounts = new Map((catalog ?? []).map((entry) => [entry.name as string, entry.permission_count]));
 
   const userCounts = users.reduce((acc, user) => {
     const r = user.role || "User";
@@ -64,9 +50,9 @@ export const getRoles = async (): Promise<RoleDetail[]> => {
   return roleNames.map((name, idx) => ({
     id: `role-${idx + 1}-${name.toLowerCase()}`,
     name,
-    description: SYSTEM_ROLE_DESCRIPTIONS[name] || `${name} system role`,
+    description: describeRole(name),
     users_count: userCounts[name] || 0,
-    permissions_count: name === "Admin" ? 71 : 25,
+    permissions_count: permissionCounts.get(name) ?? 0,
     is_system_role: true,
   }));
 };
@@ -78,15 +64,17 @@ export const getRoleById = async (roleName: string): Promise<RoleDetail> => {
   return {
     id: `role-${roleName.toLowerCase()}`,
     name: roleName,
-    description: SYSTEM_ROLE_DESCRIPTIONS[roleName] || `${roleName} system role`,
+    description: describeRole(roleName),
     users_count: 0,
     permissions_count: 0,
     is_system_role: true,
   };
 };
 
-export const getRolePermissions = async (_roleName: string): Promise<string[]> => {
-  return [];
+export const getRolePermissions = async (roleName: string): Promise<string[]> => {
+  const catalog = await getRoleCatalog();
+  const match = catalog.find((entry) => entry.name === roleName);
+  return match ? match.permissions.map((permission) => permission.name) : [];
 };
 
 export const createRole = async (_data: CreateRoleRequest): Promise<RoleDetail> => {

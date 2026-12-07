@@ -127,6 +127,43 @@ const FEATURE_ROLE_DEFAULTS: Record<string, CrmRoleCategory[]> = {
   "booking.payment.verify": ["TENANT_ADMIN", "MANAGER", "OPERATIONS_USER"],
   "buyer_requirement.view": ALL_ROLES,
   "buyer_requirement.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
+  // Company-side agency collaboration (seed_role_permissions.py). site_visit.update: Owner/Admin, Manager, Sales
+  // (Operations holds site_visit.view + create only). support_ticket.create: every role except Auditor.
+  "site_visit.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
+  "support_ticket.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER"],
+  "support_ticket.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
+  "support_ticket.update": ["TENANT_ADMIN", "MANAGER", "OPERATIONS_USER", "SUPPORT_USER"],
+  // Software CRM delivery lifecycle (seed_role_permissions.py): project phases/tasks/expenses/handover and warranties
+  // need software_project.*; AMCs need software_contract.*; the project financial dashboard needs software_invoice.view;
+  // approving a project expense needs software_invoice.create (Owner/Admin and Manager only).
+  "software_project.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
+  "software_project.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_project.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_contract.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
+  "software_contract.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_contract.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_invoice.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "SUPPORT_USER", "AUDITOR"],
+  "software_invoice.create": ["TENANT_ADMIN", "MANAGER"],
+  // Requirement lifecycle (revisions, workflow, attachments), estimates (convert-to-estimate / PDF), sales and audit views.
+  "software_requirement.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
+  "software_requirement.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_requirement.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_estimate.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
+  "software_estimate.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "software_estimate.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
+  "audit.view": ["TENANT_ADMIN", "MANAGER", "AUDITOR"],
+  // Contractual / financial commitments are granted to Tenant Owner and Tenant Admin only (Owner is classified as
+  // TENANT_ADMIN): agency agreements & connections, agency commissions, property owners, owner mandates and payouts,
+  // and the real estate business profile.
+  "agency_connection.manage": ["TENANT_ADMIN"],
+  "agency_commission.manage": ["TENANT_ADMIN"],
+  "owner.manage": ["TENANT_ADMIN"],
+  "owner_mandate.manage": ["TENANT_ADMIN"],
+  "owner_payout.manage": ["TENANT_ADMIN"],
+  "business_profile.update": ["TENANT_ADMIN"],
+  // Team sales targets (create, bulk set and the team dashboard). Everyone can read their own targets.
+  "sales_target.manage": ["TENANT_ADMIN", "MANAGER"],
+  "webhook.manage": ["TENANT_ADMIN"],
 };
 
 const NO_ACCESS: ModulePermissions = { view: false, create: false, update: false, delete: false };

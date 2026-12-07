@@ -13,7 +13,15 @@ interface Shortcut {
   to: string;
   note: string;
   value: string;
+  /** True when the value is a live figure, false when it is the module name (not loaded). */
+  isFigure: boolean;
 }
+
+const TILE_ICONS: Record<string, JSX.Element> = {
+  forecast: <path d="M3 3v18h18M7 14l4-4 4 4 5-6" />,
+  scoring: <path d="M12 2c1 3 4 4.5 4 8.5A4 4 0 0 1 8 10.5c0-1.5.5-2.5 1.5-3.5C9 10 11 10 11 8c0-2 1-4 1-6zM6 14a6 6 0 0 0 12 0" />,
+  trash: <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" />,
+};
 
 const formatMoney = (value: number): string =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
@@ -71,7 +79,8 @@ export default function InsightShortcuts() {
       label: "Weighted forecast",
       to: `${basePath}/forecast`,
       value: weighted ?? "Sales Forecast",
-      note: "Open the Sales Forecast →",
+      isFigure: weighted != null,
+      note: "Open the Sales Forecast",
     });
   }
   if (access.scoring) {
@@ -80,7 +89,8 @@ export default function InsightShortcuts() {
       label: "Hot leads",
       to: `${basePath}/lead-scoring`,
       value: hotLeads ?? "Lead Scoring",
-      note: "Open the Lead Scoring leaderboard →",
+      isFigure: hotLeads != null,
+      note: "Open the Lead Scoring leaderboard",
     });
   }
   if (access.trash) {
@@ -89,7 +99,8 @@ export default function InsightShortcuts() {
       label: "Trash",
       to: `${basePath}/trash`,
       value: "Deleted records",
-      note: "Restore or permanently delete →",
+      isFigure: false,
+      note: "Restore or permanently delete",
     });
   }
 
@@ -100,10 +111,26 @@ export default function InsightShortcuts() {
       <h2>Insights &amp; data</h2>
       <div className="ins-shortcut-grid">
         {tiles.map((tile) => (
-          <Link key={tile.key} to={tile.to} className="ins-shortcut">
-            <span className="ins-shortcut-label">{tile.label}</span>
+          <Link
+            key={tile.key}
+            to={tile.to}
+            className={`ins-shortcut ins-shortcut--${tile.key}${tile.isFigure ? "" : " is-text"}`}
+          >
+            <span className="ins-shortcut-top">
+              <span className="ins-shortcut-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  {TILE_ICONS[tile.key]}
+                </svg>
+              </span>
+              <span className="ins-shortcut-label">{tile.label}</span>
+            </span>
             <span className="ins-shortcut-value">{tile.value}</span>
-            <span className="ins-shortcut-note">{tile.note}</span>
+            <span className="ins-shortcut-note">
+              {tile.note}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </span>
           </Link>
         ))}
       </div>

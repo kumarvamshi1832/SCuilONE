@@ -8,11 +8,9 @@ import {
   SearchIcon,
   ShieldCheckIcon,
 } from "../../components/common/SupportPortalIcons";
-import {
-  getPortalContracts,
-  getPortalContract,
-  signPortalContract,
-} from "../../services/customerPortalCommercialService";
+import { getPortalContracts, getPortalContract } from "../../services/customerPortalCommercialService";
+import { signPortalSoftwareContract } from "../../services/customerPortalSoftwareService";
+import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
 import type { PortalContract } from "../../types/customerPortal";
 import "./CustomerPortalTickets.css";
 
@@ -43,6 +41,7 @@ export default function CustomerPortalContracts() {
   const [signerName, setSignerName] = useState("");
   const [signerTitle, setSignerTitle] = useState("");
   const [signNotes, setSignNotes] = useState("");
+  const [signConsent, setSignConsent] = useState(false);
   const [submittingSign, setSubmittingSign] = useState(false);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
@@ -86,25 +85,34 @@ export default function CustomerPortalContracts() {
       showToast("Signer name is required to execute the agreement.", "error");
       return;
     }
+    if (!signConsent) {
+      showToast("Please confirm that you accept the contract terms before signing.", "error");
+      return;
+    }
 
     setSubmittingSign(true);
     try {
-      const updated = await signPortalContract(selectedContract.id, {
+      // Evidence-based signing: the server records who signed, when, the consent given and a hash of the contract terms.
+      const reference = [signerTitle.trim(), signNotes.trim()].filter(Boolean).join(" - ");
+      await signPortalSoftwareContract(selectedContract.id, {
         signer_name: signerName.trim(),
-        signer_title: signerTitle.trim() || null,
-        notes: signNotes.trim() || null,
+        signer_reference: reference || null,
+        consent_accepted: true,
+        consent_text: `I, ${signerName.trim()}, accept the terms, scope, and deliverables of contract ${selectedContract.contract_number}.`,
       });
-      showToast(`Contract #${updated.contract_number} has been signed successfully!`, "success");
-      setSelectedContract(updated);
+      const refreshed = await getPortalContract(selectedContract.id);
+      showToast(`Contract #${refreshed.contract_number} has been signed successfully!`, "success");
+      setSelectedContract(refreshed);
       setIsSignModalOpen(false);
       setSignerName("");
       setSignerTitle("");
       setSignNotes("");
+      setSignConsent(false);
       fetchContracts();
       window.dispatchEvent(new CustomEvent("portal:workspace-switched"));
     } catch (err: any) {
       console.error("Signing error:", err);
-      showToast(err?.response?.data?.detail || "Failed to execute signature.", "error");
+      showToast(err?.response?.data?.detail || (err?.response?.status === 429 ? "Too many attempts. Please wait a minute and try again." : "Failed to execute signature."), "error");
     } finally {
       setSubmittingSign(false);
     }
@@ -391,9 +399,12 @@ export default function CustomerPortalContracts() {
             </div>
 
             <div className="modal-footer" style={{ justifyContent: "space-between" }}>
-              <button type="button" className="btn-secondary" onClick={() => setSelectedContract(null)}>
-                Close
-              </button>
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <button type="button" className="btn-secondary" onClick={() => setSelectedContract(null)}>
+                  Close
+                </button>
+                <PdfDownloadButton kind="contract" id={selectedContract.id} reference={selectedContract.contract_number} audience="portal" className="btn-secondary" />
+              </div>
 
               {/* Sign Contract action available only for Sent and Under Review statuses */}
               {["Sent", "Under Review"].includes(selectedContract.status) && (
@@ -462,6 +473,13 @@ export default function CustomerPortalContracts() {
                     onChange={(e) => setSignNotes(e.target.value)}
                   />
                 </div>
+
+                <label className="form-group" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+                  <input type="checkbox" checked={signConsent} onChange={(e) => setSignConsent(e.target.checked)} style={{ marginTop: 3 }} />
+                  <span style={{ fontWeight: 500, fontSize: "0.85rem" }}>
+                    I confirm I am authorised to sign for my organisation and I accept the terms, scope and deliverables of this contract. *
+                  </span>
+                </label>
               </div>
 
               <div className="modal-footer">
@@ -476,7 +494,7 @@ export default function CustomerPortalContracts() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={submittingSign || !signerName.trim()}
+                  disabled={submittingSign || !signerName.trim() || !signConsent}
                   style={{ background: "#16a34a" }}
                 >
                   <ShieldCheckIcon size={16} />

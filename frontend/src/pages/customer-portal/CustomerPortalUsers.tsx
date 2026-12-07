@@ -21,11 +21,19 @@ import {
   resendCustomerPortalInvitation,
   revokeCustomerPortalInvitation,
 } from "../../services/customerPortalAdminService";
-import { getContacts } from "../../services/contactService";
+import { getContactRelationships, getContacts } from "../../services/contactService";
 import { getAccounts } from "../../services/accountService";
 import { getCustomerPortalPermissions } from "../../utils/customerPortalPermissions";
+import {
+  buildPortalInviteCandidates,
+  filterPortalInviteCandidates,
+  pruneSelectedContactIds,
+  toggleContactInviteSelection,
+  type InviteFilterMode,
+  type PortalInviteCandidate,
+} from "../../utils/customerPortalInviteMapping";
 import type { CustomerPortalUserRow, PortalInviteResponse } from "../../types/customerPortal";
-import type { Contact } from "../../types/contact";
+import type { Contact, ContactRelationship } from "../../types/contact";
 import type { Account } from "../../types/account";
 import "./CustomerPortalUsers.css";
 
@@ -33,6 +41,7 @@ export default function CustomerPortalUsers() {
   const [users, setUsers] = useState<CustomerPortalUserRow[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [relationships, setRelationships] = useState<Record<string, ContactRelationship>>({});
   const [loading, setLoading] = useState(true);
   const [contactsLoading, setContactsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +59,15 @@ export default function CustomerPortalUsers() {
 
   // Modals
   const [isInviteOpen, setIsInviteOpen] = useState(false);
-  const [selectedContactId, setSelectedContactId] = useState("");
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [inviteSearch, setInviteSearch] = useState("");
+  const [inviteFilterMode, setInviteFilterMode] = useState<InviteFilterMode>("all");
+  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
-  const [inviteSuccess, setInviteSuccess] = useState<PortalInviteResponse | null>(null);
+  const [inviteSummary, setInviteSummary] = useState<{
+    succeeded: Array<{ candidate: PortalInviteCandidate; response: PortalInviteResponse }>;
+    failed: Array<{ candidate: PortalInviteCandidate; error: string }>;
+  } | null>(null);
 
   // Action & Confirmation Dialog State
   const [confirmAction, setConfirmAction] = useState<{
@@ -81,35 +96,28 @@ export default function CustomerPortalUsers() {
     }
   }, []);
 
-  // Reusable Contact and Account Loader for Customer Portal Invites
+  // Reusable Contact, Account and Relationship Loader for Customer Portal Invites
   const loadContacts = useCallback(async () => {
     if (isFetchingContactsRef.current) return;
     isFetchingContactsRef.current = true;
     setContactsLoading(true);
     setContactsError(null);
     try {
-      const [contactList, accountList] = await Promise.all([
+      const [contactList, accountList, relationshipList] = await Promise.all([
         getContacts(),
-        getAccounts(),
+        getAccounts().catch(() => [] as Account[]),
+        getContactRelationships().catch(() => [] as ContactRelationship[]),
       ]);
       const fetchedContacts = contactList || [];
       const fetchedAccounts = accountList || [];
+      const fetchedRelationships = Object.fromEntries(
+        (relationshipList || []).map((rel) => [rel.contact_id, rel])
+      );
       setContacts(fetchedContacts);
       setAccounts(fetchedAccounts);
-
-      // Preserve selected contact if still valid and eligible; otherwise clear invalid selection
-      setSelectedContactId((prev) => {
-        if (!prev) return "";
-        const isStillEligible = fetchedContacts.some(
-          (c) =>
-            c.id === prev &&
-            Boolean(c.email && c.email.trim().length > 0) &&
-            Boolean(c.account_id)
-        );
-        return isStillEligible ? prev : "";
-      });
+      setRelationships(fetchedRelationships);
     } catch (err: any) {
-      console.error("Failed to load contacts or accounts for portal invites:", err);
+      console.error("Failed to load contacts for portal invites:", err);
       setContactsError(
         err?.response?.data?.detail ||
         err?.message ||
@@ -134,20 +142,14 @@ export default function CustomerPortalUsers() {
 
   // Handle opening the Invite Customer Contact modal
   const handleOpenInviteModal = useCallback(() => {
-    setSelectedContactId("");
-    setInviteSuccess(null);
+    setSelectedContactIds([]);
+    setInviteSearch("");
+    setInviteFilterMode("all");
+    setSelectionError(null);
+    setInviteSummary(null);
     setIsInviteOpen(true);
-    loadContacts();
-  }, [loadContacts]);
-
-  // Account map for quick lookup
-  const accountMap = useMemo(() => {
-    const map = new Map<string, string>();
-    accounts.forEach((acc) => {
-      map.set(acc.id, acc.name);
-    });
-    return map;
-  }, [accounts]);
+    handleRefreshAll();
+  }, [handleRefreshAll]);
 
   // Dynamic KPI Calculations strictly from actual Customer Portal Users API response
   const kpis = useMemo(() => {
@@ -173,14 +175,80 @@ export default function CustomerPortalUsers() {
     });
   }, [users, statusFilter, searchTerm]);
 
-  // Eligible contacts for invitation: Backend strictly requires BOTH email AND account_id
-  const eligibleContacts = useMemo(() => {
-    return contacts.filter(
-      (c) => Boolean(c.email && c.email.trim().length > 0) && Boolean(c.account_id)
-    );
-  }, [contacts]);
+  // Build strict contact-id-indexed invite candidates from all tenant contacts
+  const inviteCandidates = useMemo(
+    () =>
+      buildPortalInviteCandidates({
+        contacts,
+        accounts,
+        portalUsers: users,
+        relationships,
+      }),
+    [contacts, accounts, users, relationships]
+  );
 
-  // Handle Invite Submit
+  const inviteCandidatesById = useMemo(() => {
+    const map = new Map<string, PortalInviteCandidate>();
+    for (const c of inviteCandidates) {
+      map.set(c.contactId, c);
+    }
+    return map;
+  }, [inviteCandidates]);
+
+  useEffect(() => {
+    setSelectedContactIds((prev) => pruneSelectedContactIds(prev, inviteCandidatesById));
+  }, [inviteCandidatesById]);
+
+  const filteredInviteCandidates = useMemo(
+    () =>
+      filterPortalInviteCandidates(inviteCandidates, {
+        search: inviteSearch,
+        mode: inviteFilterMode,
+      }),
+    [inviteCandidates, inviteSearch, inviteFilterMode]
+  );
+
+  const selectedContactSet = useMemo(
+    () => new Set(selectedContactIds),
+    [selectedContactIds]
+  );
+
+  const handleToggleCandidate = useCallback(
+    (contactId: string) => {
+      setSelectedContactIds((prev) => {
+        const { selectedIds, error: toggleErr } = toggleContactInviteSelection(
+          prev,
+          contactId,
+          inviteCandidatesById
+        );
+        setSelectionError(toggleErr);
+        return selectedIds;
+      });
+    },
+    [inviteCandidatesById]
+  );
+
+  const handleSelectAllFilteredReady = useCallback(() => {
+    setSelectedContactIds((prev) => {
+      let current = [...prev];
+      let firstWarn: string | null = null;
+      for (const candidate of filteredInviteCandidates) {
+        if (!candidate.isSelectable || current.includes(candidate.contactId)) {
+          continue;
+        }
+        const res = toggleContactInviteSelection(current, candidate.contactId, inviteCandidatesById);
+        if (res.error) {
+          if (!firstWarn) firstWarn = res.error;
+        } else {
+          current = res.selectedIds;
+        }
+      }
+      setSelectionError(firstWarn);
+      return current;
+    });
+  }, [filteredInviteCandidates, inviteCandidatesById]);
+
+  // Handle Invite Submit (supports single and multiple selected contacts cleanly)
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!permissions.canInvite) {
@@ -188,19 +256,63 @@ export default function CustomerPortalUsers() {
       return;
     }
 
-    if (!selectedContactId) {
-      showToast("Please select a customer contact to invite.", "error");
+    if (selectedContactIds.length === 0) {
+      setSelectionError("Please select at least one eligible contact to invite.");
+      showToast("Please select at least one customer contact to invite.", "error");
       return;
     }
 
     setInviting(true);
+    setSelectionError(null);
+    const succeeded: Array<{ candidate: PortalInviteCandidate; response: PortalInviteResponse }> = [];
+    const failed: Array<{ candidate: PortalInviteCandidate; error: string }> = [];
+
     try {
-      const result = await inviteCustomerContact(selectedContactId);
-      setInviteSuccess(result);
-      showToast(`Invitation successfully sent to ${result.email}!`, "success");
-      handleRefreshAll();
-    } catch (err: any) {
-      showToast(err?.response?.data?.detail || "Failed to send portal invitation.", "error");
+      for (const contactId of selectedContactIds) {
+        const candidate = inviteCandidatesById.get(contactId);
+        if (!candidate || !candidate.isSelectable) continue;
+        try {
+          const result =
+            candidate.actionKind === "resend" && candidate.portalUserId
+              ? await resendCustomerPortalInvitation(candidate.portalUserId)
+              : await inviteCustomerContact(candidate.contactId, {
+                  createAccountIfMissing: !candidate.contact.account_id,
+                });
+          succeeded.push({ candidate, response: result });
+        } catch (err: any) {
+          const msg =
+            err?.response?.data?.detail ||
+            err?.message ||
+            "Failed to send portal invitation.";
+          failed.push({ candidate, error: msg });
+        }
+      }
+
+      if (succeeded.length > 0 && failed.length === 0) {
+        setInviteSummary({ succeeded, failed: [] });
+        setSelectedContactIds([]);
+        const firstSuccess = succeeded[0];
+        showToast(
+          succeeded.length === 1 && firstSuccess
+            ? `Invitation successfully sent to ${firstSuccess.response.email}!`
+            : `Successfully sent ${succeeded.length} portal invitations!`,
+          "success"
+        );
+      } else if (succeeded.length > 0 && failed.length > 0) {
+        setInviteSummary({ succeeded, failed });
+        setSelectedContactIds(failed.map((f) => f.candidate.contactId));
+        showToast(
+          `Sent ${succeeded.length} invitation(s); ${failed.length} failed.`,
+          "error"
+        );
+      } else if (failed.length > 0) {
+        setSelectionError(
+          failed.map((f) => `${f.candidate.fullName}: ${f.error}`).join(" | ")
+        );
+        showToast(failed[0]?.error || "Failed to send portal invitation.", "error");
+      }
+
+      await handleRefreshAll();
     } finally {
       setInviting(false);
     }
@@ -489,30 +601,30 @@ export default function CustomerPortalUsers() {
                 return (
                   <tr key={user.portal_user_id}>
                     <td>
-                      <div style={{ fontWeight: 600, color: "var(--text-color, #0f172a)" }}>
+                      <div className="portal-contact-name">
                         {user.contact_name}
                       </div>
                     </td>
                     <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div className="portal-account-name" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <BuildingIcon size={14} color="#64748b" />
                         <span>{user.account_name}</span>
                       </div>
                     </td>
                     <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div className="portal-user-email" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <MailIcon size={14} color="#64748b" />
                         <span>{user.email}</span>
                       </div>
                     </td>
                     <td>{getStatusBadge(user.status)}</td>
-                    <td style={{ fontSize: "0.8125rem", color: "#64748b" }}>
+                    <td className="portal-date-cell">
                       {user.created_at ? new Date(user.created_at).toLocaleDateString() : "—"}
                     </td>
-                    <td style={{ fontSize: "0.8125rem", color: "#64748b" }}>
+                    <td className="portal-date-cell">
                       {user.activated_at ? new Date(user.activated_at).toLocaleDateString() : "—"}
                     </td>
-                    <td style={{ fontSize: "0.8125rem", color: "#64748b" }}>
+                    <td className="portal-date-cell">
                       {user.last_login_at ? new Date(user.last_login_at).toLocaleString() : "Never"}
                     </td>
                     <td style={{ textAlign: "right" }}>
@@ -779,69 +891,92 @@ export default function CustomerPortalUsers() {
       {/* INVITE CUSTOMER CONTACT MODAL */}
       {isInviteOpen && (
         <div className="modal-overlay" onClick={() => !inviting && setIsInviteOpen(false)}>
-          <div className="modal-content" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-content" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Invite Customer to Client Portal</h2>
-              <button className="modal-close-btn" disabled={inviting} onClick={() => setIsInviteOpen(false)}>
+              <button
+                type="button"
+                className="modal-close-btn"
+                disabled={inviting}
+                onClick={() => setIsInviteOpen(false)}
+              >
                 <XIcon size={20} />
               </button>
             </div>
 
-            {inviteSuccess ? (
+            {inviteSummary ? (
               <div className="modal-body">
                 <div className="support-alert success">
                   <CheckCircleIcon size={20} />
                   <div>
-                    <strong>Invitation Successfully Created!</strong>
+                    <strong>
+                      {inviteSummary.succeeded.length === 1
+                        ? "Invitation Successfully Created!"
+                        : `${inviteSummary.succeeded.length} Invitations Successfully Created!`}
+                    </strong>
                     <div style={{ marginTop: 4 }}>
-                      An invitation email has been sent to <strong>{inviteSuccess.email}</strong>.
+                      {inviteSummary.succeeded.length === 1 && inviteSummary.succeeded[0]
+                        ? `An activation email has been sent to ${inviteSummary.succeeded[0].response.email}.`
+                        : "Activation links have been sent to each selected contact's email address."}
                     </div>
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    background: "rgba(0,0,0,0.03)",
-                    padding: "16px",
-                    borderRadius: "8px",
-                    fontSize: "0.875rem",
-                    marginBottom: 16,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                  }}
-                >
-                  <div>
-                    <strong>Contact Email:</strong> {inviteSuccess.email}
+                {inviteSummary.failed.length > 0 && (
+                  <div className="support-alert error">
+                    <AlertCircleIcon size={18} />
+                    <div>
+                      <strong>{inviteSummary.failed.length} contact(s) could not be invited:</strong>
+                      <div style={{ marginTop: 4, fontSize: "0.8125rem" }}>
+                        {inviteSummary.failed.map((item) => (
+                          <div key={item.candidate.contactId}>
+                            {item.candidate.fullName} ({item.candidate.email}): {item.error}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <strong>Account ID:</strong>{" "}
-                    <span style={{ fontFamily: "monospace" }}>{inviteSuccess.account_id}</span>
-                  </div>
-                  <div>
-                    <strong>Portal User ID:</strong>{" "}
-                    <span style={{ fontFamily: "monospace" }}>{inviteSuccess.portal_user_id}</span>
-                  </div>
-                  <div>
-                    <strong>Invitation Status:</strong> {inviteSuccess.status}
-                  </div>
-                  <div>
-                    <strong>Invitation Expires At:</strong>{" "}
-                    {new Date(inviteSuccess.invitation_expires_at).toLocaleString()}
-                  </div>
+                )}
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 280, overflowY: "auto", marginBottom: 16 }}>
+                  {inviteSummary.succeeded.map(({ candidate, response }) => (
+                    <div key={response.contact_id} className="portal-confirmation-box">
+                      <div>
+                        <strong>Contact:</strong> {candidate.fullName} ({response.email})
+                      </div>
+                      <div>
+                        <strong>Contact ID:</strong>{" "}
+                        <span style={{ fontFamily: "monospace" }}>{response.contact_id}</span>
+                      </div>
+                      <div>
+                        <strong>Account ID:</strong>{" "}
+                        <span style={{ fontFamily: "monospace" }}>{response.account_id}</span>
+                      </div>
+                      <div>
+                        <strong>Portal User ID:</strong>{" "}
+                        <span style={{ fontFamily: "monospace" }}>{response.portal_user_id}</span>
+                      </div>
+                      <div>
+                        <strong>Status:</strong> {response.status} ·{" "}
+                        <strong>Expires:</strong>{" "}
+                        {new Date(response.invitation_expires_at).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
-                <p style={{ fontSize: "0.875rem", color: "#64748b" }}>
-                  The client can activate their portal account by clicking the secure link in their
-                  invitation email and setting their password.
+                <p style={{ fontSize: "0.875rem", color: "#64748b", margin: 0 }}>
+                  Each client can activate their portal account by clicking the secure link in their
+                  invitation email and setting their own password.
                 </p>
 
                 <div className="modal-footer" style={{ padding: "16px 0 0 0" }}>
                   <button
+                    type="button"
                     className="btn-primary"
                     onClick={() => {
                       setIsInviteOpen(false);
-                      setInviteSuccess(null);
+                      setInviteSummary(null);
                     }}
                   >
                     Done
@@ -851,24 +986,90 @@ export default function CustomerPortalUsers() {
             ) : (
               <form onSubmit={handleInviteSubmit}>
                 <div className="modal-body">
-                  <p style={{ fontSize: "0.875rem", color: "#64748b", marginBottom: 16 }}>
-                    Select an existing contact from your CRM to grant access to the Customer Portal.
-                    The contact must have a valid email address and belong to an Account.
+                  <p style={{ fontSize: "0.875rem", color: "#64748b", marginTop: 0, marginBottom: 14 }}>
+                    Select one or more CRM contacts to invite to the Customer Portal. Contacts without a linked CRM Account automatically receive an isolated individual Account.
                   </p>
 
-                  <div className="form-group">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                      <label style={{ margin: 0 }}>Select Customer Contact *</label>
+                  <div className="portal-invite-controls">
+                    <div className="portal-search-wrapper">
+                      <SearchIcon size={15} className="portal-search-icon" />
+                      <input
+                        type="text"
+                        placeholder="Search by contact name, email, phone, or account..."
+                        value={inviteSearch}
+                        onChange={(e) => setInviteSearch(e.target.value)}
+                        aria-label="Search contacts to invite"
+                      />
+                    </div>
+                    <select
+                      className="portal-invite-filter-select"
+                      value={inviteFilterMode}
+                      onChange={(e) => setInviteFilterMode(e.target.value as InviteFilterMode)}
+                      aria-label="Filter invite contacts"
+                    >
+                      <option value="all">All Contacts ({inviteCandidates.length})</option>
+                      <option value="ready">
+                        Eligible ({inviteCandidates.filter((c) => c.isSelectable).length})
+                      </option>
+                      <option value="invited_or_active">Already Invited / Active</option>
+                      <option value="unavailable">Missing / Invalid Email</option>
+                    </select>
+                  </div>
+
+                  <div className="portal-invite-selection-bar">
+                    <span>
+                      <strong>{selectedContactIds.length}</strong> contact(s) selected
+                      {inviteSearch || inviteFilterMode !== "all"
+                        ? ` · Showing ${filteredInviteCandidates.length} of ${inviteCandidates.length}`
+                        : ""}
+                    </span>
+                    <div style={{ display: "inline-flex", gap: 12, alignItems: "center" }}>
                       <button
                         type="button"
-                        onClick={loadContacts}
-                        disabled={contactsLoading}
+                        onClick={handleSelectAllFilteredReady}
+                        disabled={contactsLoading || inviting}
                         style={{
                           background: "none",
                           border: "none",
                           color: "#3b82f6",
-                          cursor: contactsLoading ? "not-allowed" : "pointer",
-                          fontSize: "0.75rem",
+                          cursor: contactsLoading || inviting ? "not-allowed" : "pointer",
+                          fontSize: "0.78rem",
+                          padding: 0,
+                          fontWeight: 600,
+                        }}
+                      >
+                        Select Eligible
+                      </button>
+                      {selectedContactIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedContactIds([]);
+                            setSelectionError(null);
+                          }}
+                          disabled={inviting}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: "#64748b",
+                            cursor: inviting ? "not-allowed" : "pointer",
+                            fontSize: "0.78rem",
+                            padding: 0,
+                          }}
+                        >
+                          Clear
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={loadContacts}
+                        disabled={contactsLoading || inviting}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "#3b82f6",
+                          cursor: contactsLoading || inviting ? "not-allowed" : "pointer",
+                          fontSize: "0.78rem",
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 4,
@@ -880,31 +1081,89 @@ export default function CustomerPortalUsers() {
                         <span>{contactsLoading ? "Refreshing..." : "Reload Contacts"}</span>
                       </button>
                     </div>
-                    <select
-                      value={selectedContactId}
-                      required
-                      disabled={contactsLoading}
-                      onChange={(e) => setSelectedContactId(e.target.value)}
-                    >
-                      <option value="">
-                        {contactsLoading ? "-- Loading CRM Contacts... --" : "-- Choose Contact --"}
-                      </option>
-                      {eligibleContacts.map((c) => {
-                        const accName =
-                          (c.account_id ? accountMap.get(c.account_id) : null) ||
-                          c.company ||
-                          "Linked Account";
-                        return (
-                          <option key={c.id} value={c.id}>
-                            {c.full_name} ({c.email}) — Account: {accName}
-                          </option>
-                        );
-                      })}
-                    </select>
                   </div>
 
+                  {contactsLoading && inviteCandidates.length === 0 ? (
+                    <div style={{ padding: "28px 16px", textAlign: "center", color: "#64748b" }}>
+                      <RefreshIcon size={20} className="animate-spin" style={{ margin: "0 auto 8px" }} />
+                      <div style={{ fontSize: "0.875rem" }}>Loading CRM contacts...</div>
+                    </div>
+                  ) : filteredInviteCandidates.length === 0 ? (
+                    <div className="support-alert info" style={{ marginTop: 8 }}>
+                      <span>
+                        {contacts.length === 0
+                          ? "No CRM contacts found in this workspace yet."
+                          : "No contacts match your current search or filter."}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="portal-invite-list" role="group" aria-label="Customer contacts">
+                      {filteredInviteCandidates.map((candidate) => {
+                        const isSelected = selectedContactSet.has(candidate.contactId);
+                        const pillTone =
+                          candidate.status === "Active"
+                            ? "active"
+                            : candidate.status === "Invited"
+                            ? "invited"
+                            : candidate.isSelectable
+                            ? "ready"
+                            : "warn";
+
+                        return (
+                          <label
+                            key={candidate.contactId}
+                            className={`portal-invite-option ${isSelected ? "selected" : ""} ${
+                              !candidate.isSelectable ? "disabled" : ""
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              disabled={!candidate.isSelectable || inviting}
+                              onChange={() => handleToggleCandidate(candidate.contactId)}
+                            />
+                            <div className="portal-invite-option-body">
+                              <div className="portal-invite-option-top">
+                                <span className="portal-invite-option-name">{candidate.fullName}</span>
+                                <span className={`portal-invite-status-pill ${pillTone}`}>
+                                  {candidate.statusLabel}
+                                </span>
+                              </div>
+                              <div className="portal-invite-option-meta">
+                                <span>{candidate.email || "No email address"}</span>
+                                {candidate.phone && <span>{candidate.phone}</span>}
+                                <span>
+                                  {candidate.accountName
+                                    ? `Account: ${candidate.accountName}`
+                                    : candidate.needsAccountCreation
+                                    ? "Account: Individual Account (created on invite)"
+                                    : `Account ID: ${candidate.accountId}`}
+                                </span>
+                                {candidate.companyName && candidate.companyName !== candidate.accountName && (
+                                  <span>Company: {candidate.companyName}</span>
+                                )}
+                              </div>
+                              {!candidate.isSelectable && candidate.disabledReason && (
+                                <div className="portal-invite-option-note">
+                                  {candidate.disabledReason}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectionError && (
+                    <div className="support-alert error" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+                      <AlertCircleIcon size={16} />
+                      <span>{selectionError}</span>
+                    </div>
+                  )}
+
                   {contactsError && (
-                    <div className="support-alert error" style={{ marginTop: 12 }}>
+                    <div className="support-alert error" style={{ marginTop: 12, marginBottom: 0 }}>
                       <span>{contactsError}</span>
                       <button
                         type="button"
@@ -923,15 +1182,6 @@ export default function CustomerPortalUsers() {
                       </button>
                     </div>
                   )}
-
-                  {!contactsLoading && !contactsError && eligibleContacts.length === 0 && (
-                    <div className="support-alert info" style={{ marginTop: 12 }}>
-                      <span>
-                        No contacts with both a valid email address and an associated Account found in
-                        the CRM.
-                      </span>
-                    </div>
-                  )}
                 </div>
 
                 <div className="modal-footer">
@@ -946,10 +1196,14 @@ export default function CustomerPortalUsers() {
                   <button
                     type="submit"
                     className="btn-primary"
-                    disabled={inviting || !selectedContactId || !permissions.canInvite}
+                    disabled={inviting || selectedContactIds.length === 0 || !permissions.canInvite}
                     title={!permissions.canInvite ? "Requires customer_portal.invite permission" : undefined}
                   >
-                    {inviting ? "Sending Invitation..." : "Send Invitation"}
+                    {inviting
+                      ? "Sending Invitation(s)..."
+                      : selectedContactIds.length > 1
+                      ? `Send Invitations (${selectedContactIds.length})`
+                      : "Send Invitation"}
                   </button>
                 </div>
               </form>

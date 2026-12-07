@@ -1,0 +1,708 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+/* ==========================================================================
+   Agency Portal - Sign in & Onboarding
+   --------------------------------------------------------------------------
+   Split screen: deep-navy brand panel beside the form. Every rule is scoped to
+   `.agency-login-page`, so nothing here leaks into the signed-in portal.
+   Follows the app theme: light by default, `body.dark` switches the form side.
+   ========================================================================== */
+
+.agency-login-page {
+  --al-bg: #f8fafc;
+  --al-card: #ffffff;
+  --al-heading: #172554;
+  --al-text: #0f172a;
+  --al-soft: #334155;
+  --al-muted: #64748b;
+  --al-border: #e2e8f0;
+  --al-border-strong: #cbd5e1;
+  --al-input: #ffffff;
+  --al-accent: #4f46e5;
+  --al-accent-hover: #4338ca;
+  --al-accent-soft: #eef2ff;
+  --al-accent-border: #c7d2fe;
+  --al-accent-text: #4338ca;
+  --al-teal: #0d9488;
+  --al-success: #047857;
+  --al-success-soft: #ecfdf5;
+  --al-success-border: #a7f3d0;
+  --al-danger: #be123c;
+  --al-danger-soft: #fff1f2;
+  --al-danger-border: #fecdd3;
+  --al-ring: 0 0 0 4px rgba(79, 70, 229, 0.16);
+  --al-shadow: 0 4px 6px -2px rgba(15, 23, 42, 0.04), 0 24px 48px -16px rgba(23, 37, 84, 0.18);
+  --al-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--al-bg);
+  color: var(--al-text);
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+  color-scheme: light;
+}
+
+body.dark .agency-login-page {
+  --al-bg: #0a0f24;
+  --al-card: #111833;
+  --al-heading: #f1f5f9;
+  --al-text: #f1f5f9;
+  --al-soft: #cbd5e1;
+  --al-muted: #94a3b8;
+  --al-border: rgba(148, 163, 184, 0.16);
+  --al-border-strong: rgba(148, 163, 184, 0.3);
+  --al-input: #0d1430;
+  --al-accent: #6366f1;
+  --al-accent-hover: #7c7ff5;
+  --al-accent-soft: rgba(99, 102, 241, 0.16);
+  --al-accent-border: rgba(129, 140, 248, 0.36);
+  --al-accent-text: #a5b4fc;
+  --al-teal: #2dd4bf;
+  --al-success: #34d399;
+  --al-success-soft: rgba(16, 185, 129, 0.12);
+  --al-success-border: rgba(16, 185, 129, 0.3);
+  --al-danger: #fb7185;
+  --al-danger-soft: rgba(244, 63, 94, 0.12);
+  --al-danger-border: rgba(244, 63, 94, 0.32);
+  --al-ring: 0 0 0 4px rgba(129, 140, 248, 0.28);
+  --al-shadow: 0 28px 64px -14px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+.agency-login-page *,
+.agency-login-page *::before,
+.agency-login-page *::after {
+  box-sizing: border-box;
+}
+
+/* ---- Brand panel -------------------------------------------------------- */
+.agency-login-page .agency-auth-aside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  min-height: 100%;
+  padding: 48px 56px;
+  overflow: hidden;
+  color: rgba(226, 232, 255, 0.82);
+  background:
+    radial-gradient(70% 55% at 0% 0%, rgba(99, 102, 241, 0.5) 0%, transparent 62%),
+    radial-gradient(60% 50% at 100% 100%, rgba(13, 148, 136, 0.38) 0%, transparent 65%),
+    linear-gradient(160deg, #172554 0%, #131d49 55%, #0e163b 100%);
+}
+
+/* Fine grid, fading out towards the bottom */
+.agency-login-page .agency-auth-aside::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+  mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+  pointer-events: none;
+}
+
+.agency-login-page .agency-auth-aside > * {
+  position: relative;
+}
+
+.agency-login-page .agency-auth-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.agency-login-page .agency-auth-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 45%, #0d9488 130%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -6px rgba(79, 70, 229, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.agency-login-page .agency-auth-lockup-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.agency-login-page .agency-auth-lockup-text strong {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.agency-login-page .agency-auth-lockup-text span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(165, 180, 252, 0.8);
+}
+
+.agency-login-page .agency-auth-pitch {
+  max-width: 480px;
+  animation: alRise 0.6s var(--al-ease) both;
+}
+
+.agency-login-page .agency-auth-pitch h2 {
+  margin: 0 0 32px;
+  font-size: clamp(1.625rem, 2.4vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+.agency-login-page .agency-auth-points {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agency-login-page .agency-auth-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.agency-login-page .agency-auth-point-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #5eead4;
+}
+
+.agency-login-page .agency-auth-points li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.agency-login-page .agency-auth-points strong {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.agency-login-page .agency-auth-foot {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: rgba(165, 180, 252, 0.7);
+}
+
+/* ---- Form side ---------------------------------------------------------- */
+.agency-login-page .agency-login-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 40px 24px;
+  overflow-y: auto;
+}
+
+.agency-login-page .agency-login-card {
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  padding: 36px 32px;
+  background: var(--al-card);
+  border: 1px solid var(--al-border);
+  border-radius: 20px;
+  box-shadow: var(--al-shadow);
+  animation: alRise 0.5s var(--al-ease) both;
+}
+
+.agency-login-page .agency-login-card.agency-onboard-card {
+  max-width: 540px;
+}
+
+.agency-login-page .agency-login-header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  margin-bottom: 26px;
+}
+
+.agency-login-page .agency-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 45%, #0d9488 130%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.agency-login-page .agency-brand-badge svg {
+  width: 24px;
+  height: 24px;
+}
+
+.agency-login-page .agency-login-header h1 {
+  margin: 0 0 8px;
+  font-size: 1.625rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--al-heading);
+}
+
+.agency-login-page .agency-login-header p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--al-muted);
+}
+
+.agency-login-page .agency-login-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--al-danger-soft);
+  border: 1px solid var(--al-danger-border);
+  color: var(--al-danger);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  animation: alDrop 0.3s var(--al-ease);
+}
+
+.agency-login-page .agency-login-alert svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.agency-login-page .agency-login-alert.is-success {
+  background: var(--al-success-soft);
+  border-color: var(--al-success-border);
+  color: var(--al-success);
+}
+
+.agency-login-page .agency-login-alert-link {
+  margin-left: 4px;
+  font-weight: 700;
+  color: var(--al-accent-text);
+  text-underline-offset: 3px;
+}
+
+.agency-login-page .agency-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.agency-login-page .agency-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  text-align: left;
+}
+
+.agency-login-page .agency-form-group label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--al-soft);
+}
+
+.agency-login-page .agency-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.agency-login-page .agency-input-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--al-muted);
+  pointer-events: none;
+  transition: color 0.15s ease;
+}
+
+.agency-login-page .agency-input-wrap:focus-within .agency-input-icon {
+  color: var(--al-accent);
+}
+
+.agency-login-page .agency-input-wrap input,
+.agency-login-page .agency-input-wrap select,
+.agency-login-page .agency-input-wrap textarea {
+  width: 100%;
+  height: 46px;
+  padding: 10px 14px 10px 42px;
+  background: var(--al-input);
+  border: 1px solid var(--al-border-strong);
+  border-radius: 12px;
+  color: var(--al-text);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+.agency-login-page .agency-input-wrap input::placeholder,
+.agency-login-page .agency-input-wrap textarea::placeholder {
+  color: var(--al-muted);
+  opacity: 0.7;
+}
+
+.agency-login-page .agency-input-wrap.agency-input-wrap--plain input,
+.agency-login-page .agency-input-wrap.agency-input-wrap--plain select,
+.agency-login-page .agency-input-wrap.agency-input-wrap--plain textarea {
+  padding: 10px 14px;
+}
+
+.agency-login-page .agency-input-wrap textarea {
+  height: auto;
+  min-height: 84px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.agency-login-page .agency-input-wrap input:hover,
+.agency-login-page .agency-input-wrap select:hover,
+.agency-login-page .agency-input-wrap textarea:hover {
+  border-color: var(--al-muted);
+}
+
+.agency-login-page .agency-input-wrap input:focus,
+.agency-login-page .agency-input-wrap select:focus,
+.agency-login-page .agency-input-wrap textarea:focus {
+  border-color: var(--al-accent);
+  box-shadow: var(--al-ring);
+}
+
+.agency-login-page .agency-input-wrap input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--al-input) inset;
+  -webkit-text-fill-color: var(--al-text);
+  caret-color: var(--al-text);
+}
+
+.agency-login-page .agency-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  margin-top: 6px;
+  padding: 0 18px;
+  border: 1px solid var(--al-accent);
+  border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--al-accent) 88%, #ffffff) 0%, var(--al-accent) 100%);
+  background-color: var(--al-accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -8px rgba(79, 70, 229, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: background-color 0.15s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.agency-login-page .agency-btn-primary svg {
+  transition: transform 0.2s var(--al-ease);
+}
+
+.agency-login-page .agency-btn-primary:hover:not(:disabled) {
+  background: var(--al-accent-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 22px -8px rgba(79, 70, 229, 0.75);
+}
+
+.agency-login-page .agency-btn-primary:hover:not(:disabled) svg {
+  transform: translateX(3px);
+}
+
+.agency-login-page .agency-btn-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+.agency-login-page .agency-btn-primary:focus-visible {
+  outline: none;
+  box-shadow: var(--al-ring);
+}
+
+.agency-login-page .agency-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.agency-login-page .agency-login-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--al-border);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--al-muted);
+  text-align: left;
+}
+
+.agency-login-page .agency-login-footer p {
+  margin: 0;
+}
+
+.agency-login-page .agency-login-footer a {
+  color: var(--al-accent-text);
+  font-weight: 700;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
+}
+
+.agency-login-page .agency-login-footer a:hover {
+  text-decoration: underline;
+}
+
+.agency-login-page .agency-login-subtext {
+  font-size: 0.8125rem;
+  color: var(--al-muted);
+}
+
+/* ---- Onboarding --------------------------------------------------------- */
+.agency-login-page .agency-onboard-token-box {
+  margin-bottom: 20px;
+}
+
+.agency-login-page .agency-btn-primary.agency-onboard-verify-btn {
+  margin-top: 14px;
+}
+
+.agency-login-page .agency-field-error {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--al-danger);
+}
+
+.agency-login-page .agency-invite-summary {
+  margin-bottom: 22px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--al-accent-soft);
+  border: 1px solid var(--al-accent-border);
+  animation: alDrop 0.3s var(--al-ease);
+}
+
+.agency-login-page .agency-invite-summary-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.agency-login-page .agency-invite-company {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--al-heading);
+}
+
+.agency-login-page .agency-invite-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--al-success-soft);
+  border: 1px solid var(--al-success-border);
+  color: var(--al-success);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.agency-login-page .agency-invite-agency {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--al-soft);
+}
+
+.agency-login-page .agency-invite-perms {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.agency-login-page .agency-invite-perm {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--al-success-soft);
+  border: 1px solid var(--al-success-border);
+  color: var(--al-success);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.agency-login-page .agency-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.agency-login-page .agency-choice-btn {
+  width: 100%;
+  height: 100%;
+  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--al-border-strong);
+  background: var(--al-input);
+  color: var(--al-text);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.agency-login-page .agency-choice-btn:hover {
+  border-color: var(--al-accent-border);
+  transform: translateY(-1px);
+}
+
+.agency-login-page .agency-choice-btn.active {
+  border-color: var(--al-accent);
+  background: var(--al-accent-soft);
+  box-shadow: var(--al-ring);
+}
+
+.agency-login-page .agency-choice-sub {
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  color: var(--al-muted);
+}
+
+.agency-login-page .agency-onboard-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@keyframes alRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes alDrop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Responsive --------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .agency-login-page .agency-auth-aside {
+    padding: 40px 36px;
+  }
+}
+
+/* Tablet & phone: the brand panel becomes a compact banner above the form */
+@media (max-width: 900px) {
+  .agency-login-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .agency-login-page .agency-auth-aside {
+    min-height: 0;
+    padding: 20px 24px;
+    gap: 0;
+  }
+
+  .agency-login-page .agency-auth-pitch,
+  .agency-login-page .agency-auth-foot {
+    display: none;
+  }
+
+  .agency-login-page .agency-login-main {
+    align-items: flex-start;
+    padding: 28px 20px 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .agency-login-page .agency-auth-aside {
+    padding: 16px;
+  }
+
+  .agency-login-page .agency-login-main {
+    padding: 20px 14px 32px;
+  }
+
+  .agency-login-page .agency-login-card,
+  .agency-login-page .agency-login-card.agency-onboard-card {
+    padding: 24px 18px;
+    border-radius: 18px;
+  }
+
+  .agency-login-page .agency-login-header {
+    margin-bottom: 22px;
+  }
+
+  .agency-login-page .agency-login-header h1 {
+    font-size: 1.375rem;
+  }
+
+  .agency-login-page .agency-onboard-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agency-login-page *,
+  .agency-login-page *::before,
+  .agency-login-page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

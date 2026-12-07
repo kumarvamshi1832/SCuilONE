@@ -1074,7 +1074,8 @@ export default function Properties() {
           </svg>
           <input
             type="text"
-            placeholder="Search by property/unit..."
+            placeholder="Search by property or unit"
+            aria-label="Search properties"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -1092,6 +1093,7 @@ export default function Properties() {
         <div className="filter-dropdowns-group">
           <select
             className="filter-select"
+            aria-label="Filter by building"
             value={buildingFilter}
             onChange={(e) => setBuildingFilter(e.target.value)}
           >
@@ -1105,6 +1107,7 @@ export default function Properties() {
 
           <select
             className="filter-select"
+            aria-label="Filter by property type"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
           >
@@ -1118,6 +1121,7 @@ export default function Properties() {
 
           <select
             className="filter-select"
+            aria-label="Filter by listing type"
             value={listingFilter}
             onChange={(e) => setListingFilter(e.target.value)}
           >
@@ -1131,6 +1135,7 @@ export default function Properties() {
 
           <select
             className="filter-select"
+            aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -1145,7 +1150,8 @@ export default function Properties() {
           <input
             type="text"
             className="filter-input"
-            placeholder="City..."
+            placeholder="City"
+            aria-label="Filter by city"
             value={cityFilter}
             onChange={(e) => setCityFilter(e.target.value)}
           />
@@ -1255,15 +1261,24 @@ export default function Properties() {
         /* ─── Table View ─── */
         <div className="properties-table-container">
           <table className="properties-table">
+            <colgroup>
+              <col className="pt-col-property" />
+              <col className="pt-col-building" />
+              <col className="pt-col-type" />
+              <col className="pt-col-config" />
+              <col className="pt-col-price" />
+              <col className="pt-col-status" />
+              <col className="pt-col-actions" />
+            </colgroup>
             <thead>
               <tr>
-                <th>Property</th>
-                <th>Building & City</th>
-                <th>Type / Listing</th>
-                <th>Configuration</th>
-                <th>Price</th>
-                <th>Status</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
+                <th scope="col">Property</th>
+                <th scope="col">Building & City</th>
+                <th scope="col">Type / Listing</th>
+                <th scope="col">Configuration</th>
+                <th scope="col" className="pt-th-price">Price</th>
+                <th scope="col" className="pt-th-status">Status</th>
+                <th scope="col" className="pt-th-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1283,68 +1298,71 @@ export default function Properties() {
 
                 return (
                   <tr key={p.id}>
-                    <td>
+                    <td className="pt-cell-property">
                       <div className="table-property-cell">
                         {thumbUrl ? (
                           <img
                             src={resolveImageUrl(thumbUrl)}
-                            alt={p.name}
+                            alt=""
                             className="table-thumb"
                             onError={handleImageError}
                           />
                         ) : (
-                          <div className="table-thumb-fallback">
+                          <div className="table-thumb-fallback" aria-hidden="true">
                             {getInitials(p.name)}
                           </div>
                         )}
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{p.name}</div>
+                        <div className="pt-text-stack">
+                          <div className="pt-primary pt-name" title={p.name}>{p.name}</div>
                           {p.unit_number && (
-                            <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                              Unit: {p.unit_number}
-                            </div>
+                            <div className="pt-secondary">Unit {p.unit_number}</div>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td>
-                      <div style={{ fontWeight: 500 }}>
-                        {buildingName || "Standalone"}
-                      </div>
-                      <div className="table-location-text">
-                        {p.city}, {p.state}
-                      </div>
-                    </td>
-                    <td>
-                      <div>{p.property_type}</div>
-                      <span style={{ fontSize: "0.75rem", fontWeight: 600, color: p.listing_type === "Sale" ? "#2563eb" : "#7c3aed" }}>
-                        For {p.listing_type}
-                      </span>
-                    </td>
-                    <td>
-                      <div>
-                        {p.bedrooms ? `${p.bedrooms} BHK` : "—"}
-                        {p.bathrooms ? ` • ${p.bathrooms} Baths` : ""}
-                      </div>
-                      {p.area && (
-                        <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
-                          {p.area} {p.area_unit}
+                    <td data-label="Building & City">
+                      <div className="pt-text-stack">
+                        <div className="pt-primary" title={buildingName || "Standalone"}>
+                          {buildingName || "Standalone"}
                         </div>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: 700, color: "#0f172a" }}>
-                        {formatPrice(p.price, p.currency)}
+                        <div className="pt-secondary" title={`${p.city}, ${p.state}`}>
+                          {p.city}, {p.state}
+                        </div>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Type / Listing">
+                      <div className="pt-text-stack">
+                        <div className="pt-primary">{p.property_type}</div>
+                        <span className={`pt-listing ${p.listing_type === "Sale" ? "is-sale" : "is-rent"}`}>
+                          For {p.listing_type}
+                        </span>
+                      </div>
+                    </td>
+                    <td data-label="Configuration">
+                      <div className="pt-text-stack">
+                        <div className="pt-primary">
+                          {p.bedrooms ? `${p.bedrooms} BHK` : "—"}
+                          {p.bathrooms ? ` • ${p.bathrooms} Baths` : ""}
+                        </div>
+                        {p.area && (
+                          <div className="pt-secondary">
+                            {p.area} {p.area_unit}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td data-label="Price" className="pt-cell-price">
+                      <span className="pt-price">{formatPrice(p.price, p.currency)}</span>
+                    </td>
+                    <td data-label="Status" className="pt-cell-status">
                       <span className={`badge ${statusClass}`}>{p.status}</span>
                     </td>
-                    <td>
-                      <div className="action-buttons-group" style={{ justifyContent: "flex-end" }}>
+                    <td className="pt-cell-actions">
+                      <div className="action-buttons-group">
                         <button
                           className="btn-action-icon"
                           title="View Details & Photos"
+                          aria-label={`View ${p.name}`}
                           onClick={() => setViewingProperty(p)}
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1357,6 +1375,7 @@ export default function Properties() {
                           <button
                             className="btn-action-icon"
                             title="Edit Property"
+                            aria-label={`Edit ${p.name}`}
                             onClick={() => handleOpenEditProperty(p)}
                           >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1370,6 +1389,7 @@ export default function Properties() {
                           <button
                             className="btn-action-icon delete"
                             title="Delete Property"
+                            aria-label={`Delete ${p.name}`}
                             onClick={() => setDeletingProperty(p)}
                           >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

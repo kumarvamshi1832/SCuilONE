@@ -207,6 +207,23 @@ export default function CustomerPortalBookingRequestDetail() {
     return Boolean(expiry && expiry.getTime() <= Date.now());
   }, [detail]);
 
+  const propertyName = visit?.property?.name ?? booking?.property?.name ?? null;
+  const isRental = useMemo(() => {
+    if (!detail) return false;
+    if ((detail as any).booking_type === "Rent" || (detail as any).booking_type === "Lease") return true;
+    if (booking?.property?.listing_type && ["Rent", "Lease"].includes(booking.property.listing_type)) return true;
+    if (detail.customer_notes?.includes("Payment Plan:")) return true;
+    if (propertyName?.toLowerCase().includes("rent") || propertyName?.toLowerCase().includes("lease")) return true;
+    return false;
+  }, [detail, booking, propertyName]);
+
+  const summary = useMemo(() => (negotiation ? summarizeNegotiation(negotiation.offers) : null), [negotiation]);
+  const currency = negotiation?.match.property.currency || "INR";
+  const offerInfo = useMemo(
+    () => (detail ? resolveRequestOfferDetails(detail, summary, currency, isRental) : null),
+    [detail, summary, currency, isRental]
+  );
+
   if (loading && !detail) {
     return (
       <div className="cp-tickets-page" aria-busy="true">
@@ -233,7 +250,6 @@ export default function CustomerPortalBookingRequestDetail() {
     );
   }
 
-  const propertyName = visit?.property?.name ?? booking?.property?.name ?? null;
   const propertyAddress = [visit?.property?.address ?? booking?.property?.address, visit?.property?.city ?? booking?.property?.city]
     .filter(Boolean)
     .join(", ");
@@ -253,22 +269,6 @@ export default function CustomerPortalBookingRequestDetail() {
       : undefined,
     handover: handover === undefined ? undefined : handover,
   };
-
-  const isRental = useMemo(() => {
-    if (!detail) return false;
-    if ((detail as any).booking_type === "Rent" || (detail as any).booking_type === "Lease") return true;
-    if (booking?.property?.listing_type && ["Rent", "Lease"].includes(booking.property.listing_type)) return true;
-    if (detail.customer_notes?.includes("Payment Plan:")) return true;
-    if (propertyName?.toLowerCase().includes("rent") || propertyName?.toLowerCase().includes("lease")) return true;
-    return false;
-  }, [detail, booking, propertyName]);
-
-  const summary = useMemo(() => (negotiation ? summarizeNegotiation(negotiation.offers) : null), [negotiation]);
-  const currency = negotiation?.match.property.currency || "INR";
-  const offerInfo = useMemo(
-    () => (detail ? resolveRequestOfferDetails(detail, summary, currency, isRental) : null),
-    [detail, summary, currency, isRental]
-  );
 
   return (
     <div className="cp-tickets-page">

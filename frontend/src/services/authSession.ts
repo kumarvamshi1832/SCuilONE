@@ -1,19 +1,22 @@
 import axios from "axios";
 import type { TokenResponse } from "../types/auth";
 import type { PlatformEmployee } from "../types/platform";
-import type { SupportedIndustry } from "../utils/industryUtils";
+import {
+  fetchAgencyActorContext,
+  fetchCurrentAuthUser,
+  fetchRealEstateBusinessProfile,
+  fetchTenantBillingProfile,
+  logoutUserSession,
+} from "./authService";
+import { tryNormalizeIndustry, type SupportedIndustry } from "../utils/industryUtils";
 import {
   clearCrmAuthStorage,
+  clearDedicatedAgencyAuthStorage,
   extractRawRole,
   isPlatformIdentity,
   resolveCrmDashboardDestination,
   type CrmRoleCategory,
 } from "../utils/authRouting";
-import {
-  fetchCurrentAuthUser,
-  fetchTenantBillingProfile,
-  logoutUserSession,
-} from "./authService";
 import {
   PLATFORM_ACCESS_TOKEN_KEY,
   PLATFORM_PERMISSIONS_KEY,
@@ -32,31 +35,35 @@ export interface TenantMetadata {
   name: string;
   industry?: string | null;
   is_platform?: boolean;
+  business_type?: string | null;
+  dashboard_type?: string | null;
+  agency_id?: string | null;
+  agency_code?: string | null;
 }
 
 export type VerifiedAuthSession =
   | {
-      kind: "platform";
-      destination: string;
-      role: string;
-      mustChangePassword: boolean;
-      employee: PlatformEmployee | null;
-      permissions: string[];
-      user: Record<string, unknown>;
-      tenant: TenantMetadata | null;
-    }
+    kind: "platform";
+    destination: string;
+    role: string;
+    mustChangePassword: boolean;
+    employee: PlatformEmployee | null;
+    permissions: string[];
+    user: Record<string, unknown>;
+    tenant: TenantMetadata | null;
+  }
   | {
-      kind: "crm";
-      destination: string;
-      role: string;
-      crmRole: CrmRoleCategory;
-      industryRaw: string | null;
-      industrySlug: SupportedIndustry | null;
-      tenant: TenantMetadata | null;
-      user: Record<string, unknown>;
-      tenantId: string | null;
-      mustChangePassword: boolean;
-    };
+    kind: "crm";
+    destination: string;
+    role: string;
+    crmRole: CrmRoleCategory;
+    industryRaw: string | null;
+    industrySlug: SupportedIndustry | null;
+    tenant: TenantMetadata | null;
+    user: Record<string, unknown>;
+    tenantId: string | null;
+    mustChangePassword: boolean;
+  };
 
 export type AuthFailureReason =
   | "MISSING_TOKEN"
@@ -191,43 +198,90 @@ function getCrmRefreshToken(): string | null {
   );
 }
 
+async function enrichRealEstateTenantContext(params: {
+  tenant: TenantMetadata | null;
+  accessToken?: string;
+  useExplicitToken: boolean;
+}): Promise<{ tenant: TenantMetadata | null; agencyRole: string | null }> {
+  const tenant = params.tenant;
+  if (!tenant || tryNormalizeIndustry(tenant.industry) !== "real-estate") {
+    return { tenant, agencyRole: null };
+  }
+
+  let businessType = tenant.business_type ?? null;
+  let dashboardType = tenant.dashboard_type ?? null;
+  let agencyId = tenant.agency_id ?? null;
+  let agencyCode = tenant.agency_code ?? null;
+
+  try {
+    const profile = await fetchRealEstateBusinessProfile(
+      params.useExplicitToken ? params.accessToken : undefined,
+      tenant.id || null
+    );
+    if (profile && typeof profile === "object") {
+      if (profile.business_type !== undefined) businessType = profile.business_type;
+      if (profile.dashboard_type !== undefined) dashboardType = profile.dashboard_type;
+      if (profile.agency_id !== undefined) agencyId = profile.agency_id;
+      if (profile.agency_code !== undefined) agencyCode = profile.agency_code;
+    }
+  } catch {
+    // Non-fatal fallback: keep business_type/dashboard_type returned at login if present
+  }
+
+  let agencyRole: string | null = null;
+  if (
+    businessType === "real_estate_agency" ||
+    dashboardType === "real_estate_agency"
+  ) {
+    try {
+      const actorMe = await fetchAgencyActorContext(
+        params.useExplicitToken ? params.accessToken : undefined
+      );
+      if (actorMe && typeof actorMe === "object") {
+        agencyRole = actorMe.role || null;
+        if (actorMe.agency_id) agencyId = actorMe.agency_id;
+        if (actorMe.agency_code) agencyCode = actorMe.agency_code;
+      }
+    } catch {
+      // Non-fatal if membership endpoint unavailable
+    }
+  }
+
+  return {
+    tenant: {
+      ...tenant,
+      business_type: businessType,
+      dashboard_type: dashboardType,
+      agency_id: agencyId,
+      agency_code: agencyCode,
+    },
+    agencyRole,
+  };
+}
+
 function saveCrmSessionStorage(params: {
   accessToken: string;
   refreshToken?: string | null;
   user: Record<string, unknown>;
   tenant: TenantMetadata | null;
   tenantId: string | null;
+  targetScope?: "session" | "local";
 }): void {
-  clearPlatformSession();
+  const scope = params.targetScope ?? "session";
+  const targetStorage = scope === "local" ? localStorage : sessionStorage;
 
-  const useLocal = Boolean(localStorage.getItem("access_token"));
-  const targetStorage = useLocal ? localStorage : sessionStorage;
-  const alternateStorage = useLocal ? sessionStorage : localStorage;
-
-  const crmKeys = [
-    "access_token",
-    "refresh_token",
-    "user",
-    "tenant",
-    "tenant_id",
-  ];
-  crmKeys.forEach((k) => alternateStorage.removeItem(k));
-
-  const transientMfaKeys = [
-    "mfa_email",
-    "mfa_temp_token",
-    "mfa_token",
-    "mfa_setup_required",
-    "otp_flow",
-  ];
-  transientMfaKeys.forEach((k) => {
-    sessionStorage.removeItem(k);
-    localStorage.removeItem(k);
-  });
+  // Wipe prior CRM and Platform sessions within THIS tab scope only before writing the new account.
+  clearPlatformSession({ scope });
+  clearCrmAuthStorage({ keepMfaTemp: false, scope });
+  if (params.tenant?.business_type === "real_estate_agency") {
+    clearDedicatedAgencyAuthStorage({ scope });
+  }
 
   targetStorage.setItem("access_token", params.accessToken);
   if (params.refreshToken) {
     targetStorage.setItem("refresh_token", params.refreshToken);
+  } else {
+    targetStorage.removeItem("refresh_token");
   }
   targetStorage.setItem("user", JSON.stringify(params.user));
   if (params.tenant) {
@@ -239,6 +293,14 @@ function saveCrmSessionStorage(params: {
     targetStorage.setItem("tenant_id", params.tenantId);
   } else {
     targetStorage.removeItem("tenant_id");
+  }
+
+  if (
+    typeof window !== "undefined" &&
+    typeof CustomEvent === "function" &&
+    typeof window.dispatchEvent === "function"
+  ) {
+    window.dispatchEvent(new CustomEvent("agency:auth-changed"));
   }
 }
 
@@ -398,6 +460,7 @@ async function resolvePlatformSession(params: {
 export async function completeAuthenticatedLogin(
   response: TokenResponse
 ): Promise<CompleteLoginResult> {
+  invalidateVerifiedSessionCache();
   const accessToken = response.access_token;
   if (!accessToken) {
     return {
@@ -419,8 +482,8 @@ export async function completeAuthenticatedLogin(
     }
     meUser = meRes.user as Record<string, unknown>;
   } catch (err) {
-    clearCrmAuthStorage({ keepMfaTemp: false });
-    clearPlatformSession();
+    clearCrmAuthStorage({ keepMfaTemp: false, scope: "session" });
+    clearPlatformSession({ scope: "session" });
     invalidateVerifiedSessionCache();
     return {
       ok: false,
@@ -440,11 +503,15 @@ export async function completeAuthenticatedLogin(
   const mustChangePassword = Boolean(meUser.must_change_password);
   const responseTenant: TenantMetadata | null = response.tenant
     ? {
-        id: response.tenant.id,
-        name: response.tenant.name,
-        industry: response.tenant.industry ?? null,
-        is_platform: response.tenant.is_platform,
-      }
+      id: response.tenant.id,
+      name: response.tenant.name,
+      industry: response.tenant.industry ?? null,
+      is_platform: response.tenant.is_platform,
+      business_type: response.tenant.business_type ?? null,
+      dashboard_type: response.tenant.dashboard_type ?? null,
+      agency_id: response.tenant.agency_id ?? null,
+      agency_code: response.tenant.agency_code ?? null,
+    }
     : null;
 
   const isPlatform = isPlatformIdentity({
@@ -471,8 +538,8 @@ export async function completeAuthenticatedLogin(
     });
 
     if (!platformResult.ok) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: "session" });
+      clearPlatformSession({ scope: "session" });
       invalidateVerifiedSessionCache();
       return {
         ok: false,
@@ -501,6 +568,10 @@ export async function completeAuthenticatedLogin(
       name: billing.company_name || responseTenant?.name || "",
       industry: billing.industry ?? null,
       is_platform: false,
+      business_type: responseTenant?.business_type ?? null,
+      dashboard_type: responseTenant?.dashboard_type ?? null,
+      agency_id: responseTenant?.agency_id ?? null,
+      agency_code: responseTenant?.agency_code ?? null,
     };
     authoritativeIndustry = billing.industry ?? null;
   } catch (err) {
@@ -509,8 +580,8 @@ export async function completeAuthenticatedLogin(
       authoritativeTenant = responseTenant;
       authoritativeIndustry = responseTenant.industry ?? null;
     } else {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: "session" });
+      clearPlatformSession({ scope: "session" });
       invalidateVerifiedSessionCache();
       return {
         ok: false,
@@ -547,8 +618,8 @@ export async function completeAuthenticatedLogin(
       useExplicitToken: true,
     });
     if (!platformResult.ok) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: "session" });
+      clearPlatformSession({ scope: "session" });
       invalidateVerifiedSessionCache();
       return {
         ok: false,
@@ -559,14 +630,26 @@ export async function completeAuthenticatedLogin(
     return { ok: true, session: platformResult.session };
   }
 
+  const enrichedRealEstate = await enrichRealEstateTenantContext({
+    tenant: authoritativeTenant,
+    accessToken,
+    useExplicitToken: true,
+  });
+  authoritativeTenant = enrichedRealEstate.tenant || authoritativeTenant;
+
   const destinationResult = resolveCrmDashboardDestination(
     authoritativeRole,
-    authoritativeIndustry
+    authoritativeIndustry,
+    {
+      businessType: authoritativeTenant?.business_type,
+      dashboardType: authoritativeTenant?.dashboard_type,
+      agencyRole: enrichedRealEstate.agencyRole,
+    }
   );
 
   if (!destinationResult.ok) {
-    clearCrmAuthStorage({ keepMfaTemp: false });
-    clearPlatformSession();
+    clearCrmAuthStorage({ keepMfaTemp: false, scope: "session" });
+    clearPlatformSession({ scope: "session" });
     invalidateVerifiedSessionCache();
     return {
       ok: false,
@@ -666,12 +749,13 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
   if (!crmToken) {
     return { status: "unauthenticated" };
   }
+  const crmScope = sessionStorage.getItem("access_token") ? "session" : "all";
 
   let meUser: Record<string, unknown>;
   try {
     const meRes = await fetchCurrentAuthUser();
     if (!meRes.user || typeof meRes.user !== "object") {
-      clearCrmAuthStorage({ keepMfaTemp: false });
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: crmScope });
       invalidateVerifiedSessionCache();
       return {
         status: "error",
@@ -683,8 +767,8 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
   } catch (err) {
     const status = getAxiosStatus(err);
     if (status === 401) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: crmScope });
+      clearPlatformSession({ scope: crmScope });
       invalidateVerifiedSessionCache();
       return { status: "unauthenticated" };
     }
@@ -719,8 +803,8 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
       useExplicitToken: true,
     });
     if (!platformResult.ok) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: crmScope });
+      clearPlatformSession({ scope: crmScope });
       invalidateVerifiedSessionCache();
       return {
         status: "error",
@@ -735,18 +819,31 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
   let authoritativeIndustry: string | null = null;
 
   try {
+    let cachedResponseTenant: Partial<TenantMetadata> = {};
+    try {
+      const rawStoredTenant =
+        sessionStorage.getItem("tenant") || localStorage.getItem("tenant");
+      if (rawStoredTenant) {
+        cachedResponseTenant = JSON.parse(rawStoredTenant) as Partial<TenantMetadata>;
+      }
+    } catch { }
+
     const billing = await fetchTenantBillingProfile();
     authoritativeTenant = {
       id: billing.tenant_id || tenantId || "",
       name: billing.company_name,
       industry: billing.industry ?? null,
       is_platform: false,
+      business_type: cachedResponseTenant.business_type ?? null,
+      dashboard_type: cachedResponseTenant.dashboard_type ?? null,
+      agency_id: cachedResponseTenant.agency_id ?? null,
+      agency_code: cachedResponseTenant.agency_code ?? null,
     };
     authoritativeIndustry = billing.industry ?? null;
   } catch (err) {
     const status = getAxiosStatus(err);
     if (status === 401) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: crmScope });
       invalidateVerifiedSessionCache();
       return { status: "unauthenticated" };
     }
@@ -782,8 +879,8 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
       useExplicitToken: true,
     });
     if (!platformResult.ok) {
-      clearCrmAuthStorage({ keepMfaTemp: false });
-      clearPlatformSession();
+      clearCrmAuthStorage({ keepMfaTemp: false, scope: crmScope });
+      clearPlatformSession({ scope: crmScope });
       invalidateVerifiedSessionCache();
       return {
         status: "error",
@@ -794,9 +891,20 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
     return { status: "authenticated", session: platformResult.session };
   }
 
+  const enrichedRealEstate = await enrichRealEstateTenantContext({
+    tenant: authoritativeTenant,
+    useExplicitToken: false,
+  });
+  authoritativeTenant = enrichedRealEstate.tenant || authoritativeTenant;
+
   const destinationResult = resolveCrmDashboardDestination(
     authoritativeRole,
-    authoritativeIndustry
+    authoritativeIndustry,
+    {
+      businessType: authoritativeTenant?.business_type,
+      dashboardType: authoritativeTenant?.dashboard_type,
+      agencyRole: enrichedRealEstate.agencyRole,
+    }
   );
 
   if (!destinationResult.ok) {
@@ -818,6 +926,9 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
     tenant_id: authoritativeTenant.id || tenantId,
   };
 
+  // Determine storage scope holding the currently verified CRM session.
+  const verifyScope = sessionStorage.getItem("access_token") ? "session" : "local";
+
   // Overwrite any tampered storage with server-verified identity & tenant
   saveCrmSessionStorage({
     accessToken: freshAccessToken,
@@ -825,6 +936,7 @@ async function performVerifyExistingSession(): Promise<VerifySessionResult> {
     user: mergedCrmUser,
     tenant: authoritativeTenant,
     tenantId: authoritativeTenant.id || tenantId,
+    targetScope: verifyScope,
   });
 
   const session: VerifiedAuthSession = {

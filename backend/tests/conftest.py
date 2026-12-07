@@ -157,6 +157,9 @@ def seed_world(db_session: Session):
         "project.create", "project.view", "project.update", "project.delete",
         "building.create", "building.view",
         "software_requirement.view", "software_requirement.create", "software_requirement.update", "software_requirement.delete", "software_estimate.view", "software_estimate.create", "software_estimate.update", "software_estimate.delete", "software_contract.view", "software_contract.create", "software_contract.update", "software_contract.delete", "software_project.view", "software_project.create", "software_project.update", "software_project.delete", "software_invoice.view", "software_invoice.create", "software_invoice.cancel", "software_invoice.payment.create", "software_invoice.payment.reverse", "software_invoice.credit_note.create", "support_ticket.view", "support_ticket.create", "support_ticket.update", "support_ticket.delete", "building.update", "building.delete",
+        "agency_connection.manage", "agency_commission.manage",
+        "owner.manage", "owner_mandate.manage", "owner_payout.manage",
+        "business_profile.update",
     ]
     for pname in perm_names:
         perm = db_session.query(Permission).filter(Permission.name == pname).first()

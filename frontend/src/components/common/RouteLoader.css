@@ -1,0 +1,37 @@
+.route-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  background: var(--bg-primary, #0b1120);
+  color: var(--text-secondary, #94a3b8);
+}
+
+/* Inside a layout: fills the content area, keeps the sidebar and header on screen */
+.route-loader.route-loader--inline {
+  min-height: 320px;
+  height: 100%;
+  background: transparent;
+}
+
+.route-loader-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid rgba(148, 163, 184, 0.25);
+  border-top-color: #3b82f6;
+  animation: route-loader-spin 0.8s linear infinite;
+}
+
+@keyframes route-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loader-spinner {
+    animation-duration: 2.4s;
+  }
+}

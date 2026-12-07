@@ -44,6 +44,30 @@ export async function getMyProfile(): Promise<UserProfile> {
   return response.data;
 }
 
+export interface ChangePasswordPayload {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+/**
+ * PUT /api/v1/users/me/change-password (any active staff user).
+ * Backend rules: new password 15-128 chars with upper, lower, number and special character, no common/sequential/
+ * repeated patterns, different from the current password and equal to the confirmation. HTTP 400 when the current
+ * password is wrong; HTTP 422 with the first failing rule otherwise.
+ */
+export async function changeMyPassword(
+  payload: ChangePasswordPayload
+): Promise<{ message: string }> {
+  const response = await apiClient.put<{ message: string }>(
+    "/api/v1/users/me/change-password",
+    payload,
+    getHeaders()
+  );
+
+  return response.data;
+}
+
 export async function updateMyProfile(
   data: ProfileUpdate
 ): Promise<UserProfile> {

@@ -9,7 +9,7 @@ import {
 } from "../../services/softwareProjectService";
 import { clearSoftwareForbidden, extractBackendDetail } from "../../services/softwareRequestManager";
 import { getSoftwareContracts } from "../../services/softwareContractService";
-import { getUsers } from "../../services/userService";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
 
 import type {
   SoftwareProject,

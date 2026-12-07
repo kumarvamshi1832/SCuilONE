@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.industry_modules import require_enabled_module
+from app.core.industry_registry import is_software_industry
 from app.database.connection import SessionLocal
 from app.core.dependencies import require_active_user
 from app.core.permissions import require_permission
@@ -74,22 +75,7 @@ def require_software_industry(
             detail="Tenant not found.",
         )
 
-    industry = (
-        getattr(tenant, "industry", None) or ""
-    ).strip().lower()
-
-    allowed_industries = {
-        "software",
-        "software services",
-        "software services / it consulting",
-        "software_services",
-        "it consulting",
-        "it & software",
-        "it and software",
-        "software companies",
-    }
-
-    if industry not in allowed_industries:
+    if not is_software_industry(tenant.industry):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(

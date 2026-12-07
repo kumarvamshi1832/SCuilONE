@@ -28,6 +28,7 @@ class Booking(Base):
         UniqueConstraint("tenant_id", "id", name="uq_bookings_tenant_id_id"),
         Index("ix_bookings_tenant_property", "tenant_id", "property_id"),
         Index("ix_bookings_tenant_status", "tenant_id", "status"),
+        Index("ix_bookings_tenant_contact", "tenant_id", "contact_id"),
         Index("ix_bookings_hold_expiry", "tenant_id", "status", "hold_expires_at"),
         Index(
             "uq_bookings_one_active_per_property",
@@ -75,6 +76,10 @@ class Booking(Base):
     )
     accepted_offer_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("property_offers.id"), nullable=True, unique=True
+    )
+    # Tenant Contact this booking belongs to (one contact can hold many bookings).
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True
     )
     buyer_name: Mapped[str] = mapped_column(String(200), nullable=False)
     buyer_email: Mapped[str | None] = mapped_column(String(255), nullable=True)

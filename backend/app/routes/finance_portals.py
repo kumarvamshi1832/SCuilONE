@@ -5,12 +5,15 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from app.core.agency_auth import require_agency_actor, require_real_estate_company
+from app.core.agency_auth import require_agency_actor, require_real_estate_company, require_real_estate_tenant
 from app.core.dependencies import get_db, require_active_user
+from app.core.industry_modules import require_enabled_module
+from app.core.permissions import require_permission
+from app.core.rate_limiter import limiter
 from app.core.security import decode_access_token
 from app.models.finance_portals import (
     AgencyCommissionEntry,
@@ -57,6 +60,20 @@ from app.core.timeutils import utcnow_naive
 
 router = APIRouter(tags=["Real Estate Finance, Commissions & Owner Portal"])
 _owner_bearer = HTTPBearer(auto_error=False)
+
+
+def _owner_finance_dependencies(permission_name: str) -> list:
+    """Guards for property-owner / mandate / payout endpoints.
+
+    Both Real Estate Companies and paid Real Estate Agencies legitimately run these workflows, so the tenant check
+    accepts either business type (not company-only). Tenants of any other business type are rejected, the Properties
+    module must be enabled (both tenant types use the same Real Estate pack), and a dedicated permission is required.
+    """
+    return [
+        Depends(require_real_estate_tenant),
+        Depends(require_enabled_module("properties")),
+        Depends(require_permission(permission_name)),
+    ]
 
 
 def _utc_now() -> datetime:
@@ -141,7 +158,11 @@ def post_upgrade_free_agency(
 
 # --- Phase 13: Commissions (Company & Agency Views) ---
 
-@router.post("/api/v1/company/commissions", status_code=201)
+@router.post(
+    "/api/v1/company/commissions",
+    status_code=201,
+    dependencies=[Depends(require_permission("agency_commission.manage"))],
+)
 def post_company_commission(
     payload: CommissionCalculateIn,
     company_ctx: dict = Depends(require_real_estate_company),
@@ -157,7 +178,10 @@ def post_company_commission(
     }
 
 
-@router.post("/api/v1/company/commissions/{entry_id}/action")
+@router.post(
+    "/api/v1/company/commissions/{entry_id}/action",
+    dependencies=[Depends(require_permission("agency_commission.manage"))],
+)
 def post_company_commission_action(
     entry_id: UUID,
     payload: CommissionActionIn,
@@ -174,12 +198,31 @@ def get_company_commissions_summary(
     company_ctx: dict = Depends(require_real_estate_company),
     db: Session = Depends(get_db),
 ):
+    """What the company owes agencies, from its own commission entries.
+
+    Customer-side brokerage (payer == "customer") is collected by the agency directly from its own
+    customer; the company never approves or pays it, so it is left out of every total here and
+    reported only as a separate count.
+    payable_total = Eligible + Approved = commission still to be paid out (Paid, Reversed and
+    Adjusted entries are not outstanding).
+    """
     rows = db.query(AgencyCommissionEntry).filter(AgencyCommissionEntry.company_tenant_id == company_ctx["tenant_uuid"]).all()
+    company_rows = [r for r in rows if r.payer != "customer"]
+
+    def total(status_names: tuple[str, ...]) -> Decimal:
+        return sum((Decimal(str(r.net_payable)) for r in company_rows if r.status in status_names), Decimal("0.00"))
+
+    eligible, approved, paid = total(("Eligible",)), total(("Approved",)), total(("Paid",))
     return {
-        "total_entries": len(rows),
-        "eligible_total": str(sum((Decimal(str(r.net_payable)) for r in rows if r.status == "Eligible"), Decimal("0.00"))),
-        "approved_total": str(sum((Decimal(str(r.net_payable)) for r in rows if r.status == "Approved"), Decimal("0.00"))),
-        "paid_total": str(sum((Decimal(str(r.net_payable)) for r in rows if r.status == "Paid"), Decimal("0.00"))),
+        "total_entries": len(company_rows),
+        "customer_side_entries": len(rows) - len(company_rows),
+        "eligible_total": str(eligible),
+        "approved_total": str(approved),
+        "paid_total": str(paid),
+        "payable_total": str(eligible + approved),
+        "eligible_count": sum(1 for r in company_rows if r.status == "Eligible"),
+        "approved_count": sum(1 for r in company_rows if r.status == "Approved"),
+        "paid_count": sum(1 for r in company_rows if r.status == "Paid"),
     }
 
 
@@ -256,7 +299,11 @@ def get_agency_commissions_summary(
 
 # --- Phase 13: Property Owners, Mandates & Option A/B Payouts (Company OR Paid Agency Tenant) ---
 
-@router.post("/api/v1/property-owners", status_code=201)
+@router.post(
+    "/api/v1/property-owners",
+    status_code=201,
+    dependencies=_owner_finance_dependencies("owner.manage"),
+)
 def post_property_owner(
     payload: PropertyOwnerCreateIn,
     current_user: dict = Depends(require_active_user),
@@ -310,7 +357,11 @@ def post_property_owner(
     }
 
 
-@router.post("/api/v1/owner-mandates", status_code=201)
+@router.post(
+    "/api/v1/owner-mandates",
+    status_code=201,
+    dependencies=_owner_finance_dependencies("owner_mandate.manage"),
+)
 def post_owner_mandate(
     payload: OwnerMandateCreateIn,
     current_user: dict = Depends(require_active_user),
@@ -321,13 +372,22 @@ def post_owner_mandate(
     return {"id": str(mandate.id), "status": mandate.status, "collection_authority": mandate.collection_authority}
 
 
-@router.post("/api/v1/owner-payouts", status_code=201)
+@router.post(
+    "/api/v1/owner-payouts",
+    status_code=201,
+    dependencies=_owner_finance_dependencies("owner_payout.manage"),
+)
 def post_owner_payout(
     payload: OwnerPayoutRecordIn,
     current_user: dict = Depends(require_active_user),
     db: Session = Depends(get_db),
 ):
-    ledger = record_owner_payout_from_collection(db, UUID(str(current_user["tenant_id"])), payload)
+    ledger = record_owner_payout_from_collection(
+        db,
+        UUID(str(current_user["tenant_id"])),
+        payload,
+        actor_user_id=UUID(str(current_user["user_id"])),
+    )
     db.commit()
     return {
         "id": str(ledger.id),
@@ -340,7 +400,10 @@ def post_owner_payout(
     }
 
 
-@router.post("/api/v1/owner-payouts/{ledger_id}/mark-paid")
+@router.post(
+    "/api/v1/owner-payouts/{ledger_id}/mark-paid",
+    dependencies=_owner_finance_dependencies("owner_payout.manage"),
+)
 def post_mark_owner_payout_paid(
     ledger_id: UUID,
     payload: OwnerPayoutMarkPaidIn,
@@ -355,7 +418,13 @@ def post_mark_owner_payout_paid(
 # --- Phase 13: Dedicated Owner Portal (portal_type='owner') ---
 
 @router.post("/api/v1/owner-portal/auth/login")
-def post_owner_portal_login(payload: OwnerPortalLoginIn, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def post_owner_portal_login(
+    request: Request,
+    response: Response,
+    payload: OwnerPortalLoginIn,
+    db: Session = Depends(get_db),
+):
     result = login_owner_portal(db, payload.email, payload.password)
     db.commit()
     return result

@@ -1,8 +1,13 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { Contact } from "../../types/contact";
+import type { Contact, ContactRelationship } from "../../types/contact";
 import { User } from "../../types/user";
-import { getContacts } from "../../services/contactService";
+import { getContactRelationships, getContacts } from "../../services/contactService";
+import {
+  inviteCustomerContact,
+  resendCustomerPortalInvitation,
+} from "../../services/customerPortalAdminService";
+import { getCustomerPortalPermissions } from "../../utils/customerPortalPermissions";
 import { getUsers } from "../../services/userService";
 import { getAccounts } from "../../services/accountService";
 import { getContactPermissions } from "../../utils/contactPermissions";
@@ -15,15 +20,55 @@ import { formatDateTime } from "../../utils/dateFormatter";
 import "../users/Users.css";
 import "../leads/Leads.css";
 import "../../components/common/CrmActionButtons.css";
+import "./ContactsCrm.css";
+
+const AGENCY_SOURCE = "Agency Collaboration";
+
+/** Statuses from which staff may (re)send a portal invitation. */
+const INVITABLE_STATUSES = new Set([
+  "Not Invited",
+  "Invitation Pending",
+  "Invitation Expired",
+  "Invitation Failed",
+]);
+
+function portalTone(status?: string): string {
+  switch (status) {
+    case "Registered":
+      return "tone-success";
+    case "Invitation Sent":
+      return "tone-info";
+    case "Invitation Pending":
+    case "Invitation Expired":
+      return "tone-warning";
+    case "Invitation Failed":
+    case "Suspended":
+      return "tone-danger";
+    default:
+      return "tone-neutral";
+  }
+}
+
+function apiErrorMessage(err: any, fallback: string): string {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg);
+  return fallback;
+}
 
 export default function Contacts() {
   /* ─── Permissions ─── */
   const permissions = useMemo(() => getContactPermissions(), []);
+  const portalPermissions = useMemo(() => getCustomerPortalPermissions(), []);
 
   /* ─── State ─── */
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [relationships, setRelationships] = useState<Record<string, ContactRelationship>>({});
+  const [inviteTarget, setInviteTarget] = useState<Contact | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +78,7 @@ export default function Contacts() {
   const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [sourceFilter, setSourceFilter] = useState("");
   const [assignedFilter, setAssignedFilter] = useState("");
+  const [portalFilter, setPortalFilter] = useState("");
 
   // Pagination
   const ITEMS_PER_PAGE = 10;
@@ -40,7 +86,7 @@ export default function Contacts() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, sourceFilter, assignedFilter]);
+  }, [search, sourceFilter, assignedFilter, portalFilter]);
 
   useEffect(() => {
     const s = searchParams.get("search");
@@ -63,14 +109,17 @@ export default function Contacts() {
     setLoading(true);
     setError(null);
     try {
-      const [contactsData, usersData, accountsData] = await Promise.all([
+      const [contactsData, usersData, accountsData, relationshipRows] = await Promise.all([
         getContacts(),
         getUsers(),
         getAccounts(),
+        // Agency, booking and portal details are extra: the list still loads without them.
+        getContactRelationships().catch(() => [] as ContactRelationship[]),
       ]);
       setContacts(contactsData);
       setUsers(usersData);
       setAccounts(accountsData);
+      setRelationships(Object.fromEntries(relationshipRows.map((r) => [r.contact_id, r])));
     } catch (err: any) {
       console.error("Fetch contacts error:", err);
       if (err?.response?.status === 401 || err?.status === 401) {
@@ -121,10 +170,14 @@ export default function Contacts() {
     setSearch("");
     setSourceFilter("");
     setAssignedFilter("");
+    setPortalFilter("");
     setCurrentPage(1);
   };
 
-  const hasActiveFilters = search || sourceFilter || assignedFilter;
+  const hasActiveFilters = search || sourceFilter || assignedFilter || portalFilter;
+
+  const portalStatusOf = (contactId: string): string =>
+    relationships[contactId]?.portal_status || "Not Invited";
 
   /* ─── Filtering (client-side) ─── */
 
@@ -136,9 +189,16 @@ export default function Contacts() {
         (contact.full_name || "").toLowerCase().includes(q) ||
         (contact.email || "").toLowerCase().includes(q) ||
         (contact.phone || "").toLowerCase().includes(q) ||
-        (contact.company || "").toLowerCase().includes(q);
+        (contact.company || "").toLowerCase().includes(q) ||
+        (relationships[contact.id]?.agency_name || "").toLowerCase().includes(q) ||
+        (relationships[contact.id]?.bookings || []).some(
+          (b) =>
+            (b.property_name || "").toLowerCase().includes(q) ||
+            b.booking_reference.toLowerCase().includes(q)
+        );
       if (!matchesSearch) return false;
     }
+    if (portalFilter && portalStatusOf(contact.id) !== portalFilter) return false;
     // Source filter
     if (sourceFilter && contact.source !== sourceFilter) return false;
     // Assigned filter
@@ -203,6 +263,38 @@ export default function Contacts() {
   const handleDeleteSuccess = () => {
     fetchData();
     showToast("Contact deleted successfully");
+  };
+
+  const openInvite = (contact: Contact) => {
+    setInviteError(null);
+    setInviteTarget(contact);
+  };
+
+  const handleSendInvite = async () => {
+    if (!inviteTarget) return;
+    const rel = relationships[inviteTarget.id];
+    setInviteBusy(true);
+    setInviteError(null);
+    try {
+      if (rel?.portal_user_id) {
+        await resendCustomerPortalInvitation(rel.portal_user_id);
+      } else {
+        await inviteCustomerContact(inviteTarget.id, {
+          // Agency buyers get an individual Account of their own; other contacts keep the
+          // existing rule that they must already belong to an Account.
+          createAccountIfMissing: inviteTarget.source === AGENCY_SOURCE,
+        });
+      }
+      showToast(`Customer portal invitation sent to ${inviteTarget.email}`);
+      setInviteTarget(null);
+      fetchData();
+    } catch (err: any) {
+      setInviteError(apiErrorMessage(err, "The invitation could not be sent. Please try again."));
+      // A failed send is recorded on the contact; refresh so the status shows it.
+      fetchData();
+    } finally {
+      setInviteBusy(false);
+    }
   };
 
   /* ─── Render ─── */
@@ -303,6 +395,18 @@ export default function Contacts() {
             <option key={u.id} value={u.id}>{u.full_name}</option>
           ))}
         </select>
+
+        <select
+          value={portalFilter}
+          onChange={(e) => setPortalFilter(e.target.value)}
+          className="filter-select"
+          aria-label="Filter by customer portal status"
+        >
+          <option value="">All Portal Statuses</option>
+          {["Not Invited", "Invitation Sent", "Invitation Expired", "Invitation Failed", "Registered", "Suspended"].map((st) => (
+            <option key={st} value={st}>{st}</option>
+          ))}
+        </select>
         
         {hasActiveFilters && (
           <button 
@@ -372,6 +476,8 @@ export default function Contacts() {
                 <th>Company / Title</th>
                 <th>Account</th>
                 <th>Source</th>
+                <th>Agency &amp; Booking</th>
+                <th>Status</th>
                 <th>Assigned To</th>
                 <th>Updated</th>
                 <th style={{ width: '80px', textAlign: 'center' }}>Actions</th>
@@ -380,6 +486,15 @@ export default function Contacts() {
             <tbody>
               {paginatedContacts.map((contact) => {
                 const assignedUser = getUserDisplay(contact.assigned_to);
+                const rel = relationships[contact.id];
+                const firstBooking = rel?.bookings?.[0];
+                const portalStatus = rel?.portal_status || "Not Invited";
+                const contactStatus = rel?.contact_status || (portalStatus === "Registered" ? "Active" : "Pending Invitation");
+                const canInviteRow =
+                  portalPermissions.canInvite && INVITABLE_STATUSES.has(portalStatus);
+                const inviteBlockedReason = !contact.email
+                  ? "Add an email address to invite this contact"
+                  : null;
                 return (
                   <tr key={contact.id}>
                     <td>
@@ -404,11 +519,54 @@ export default function Contacts() {
                       <div className="text-sm">{getAccountDisplay(contact.account_id)}</div>
                     </td>
                     <td>
-                      {contact.source ? (
+                      {contact.source === AGENCY_SOURCE ? (
+                        <span className="contact-source-agency">{contact.source}</span>
+                      ) : contact.source ? (
                         <span className="badge badge-secondary">{contact.source}</span>
                       ) : (
                         <span className="text-muted">—</span>
                       )}
+                    </td>
+                    <td>
+                      {rel?.agency_name || firstBooking ? (
+                        <div className="contact-rel-cell">
+                          {rel?.agency_name && <span className="contact-rel-agency">{rel.agency_name}</span>}
+                          {firstBooking && (
+                            <>
+                              <span className="contact-rel-property">
+                                {firstBooking.property_name || "Property"}
+                                {firstBooking.property_city ? `, ${firstBooking.property_city}` : ""}
+                              </span>
+                              <span className="contact-rel-ref" title={`Booking ${firstBooking.booking_status}`}>
+                                {firstBooking.booking_reference} · {firstBooking.booking_status}
+                              </span>
+                            </>
+                          )}
+                          {rel && rel.bookings.length > 1 && (
+                            <span className="contact-rel-more">+{rel.bookings.length - 1} more booking(s)</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="contact-status-stack">
+                        <span className={`contact-pill ${contactStatus === "Active" ? "tone-success" : "tone-neutral"}`}>
+                          {contactStatus}
+                        </span>
+                        <span
+                          className={`contact-pill ${portalTone(portalStatus)}`}
+                          title={
+                            rel?.last_error ||
+                            (rel?.invitation_expires_at && portalStatus === "Invitation Sent"
+                              ? `Link valid until ${formatDateTime(rel.invitation_expires_at)}`
+                              : "Customer portal")
+                          }
+                        >
+                          Portal: {portalStatus}
+                        </span>
+                      </div>
                     </td>
                     <td>
                       {contact.assigned_to && assignedUser.name !== "—" ? (
@@ -446,6 +604,24 @@ export default function Contacts() {
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
+                          </svg>
+                        </button>
+                      )}
+                      {canInviteRow && (
+                        <button
+                          type="button"
+                          className="crm-action-btn invite-btn"
+                          title={inviteBlockedReason || (rel?.portal_user_id ? "Resend Customer Portal Invitation" : "Invite to Customer Portal")}
+                          aria-label="Invite to Customer Portal"
+                          disabled={Boolean(inviteBlockedReason)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openInvite(contact);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                            <polyline points="22,6 12,13 2,6"></polyline>
                           </svg>
                         </button>
                       )}
@@ -523,6 +699,68 @@ export default function Contacts() {
           onClose={() => setViewContact(null)}
         />
       )}
+
+      {inviteTarget && (() => {
+        const rel = relationships[inviteTarget.id];
+        const isResend = Boolean(rel?.portal_user_id);
+        const willCreateAccount = !isResend && !inviteTarget.account_id && inviteTarget.source === AGENCY_SOURCE;
+        return (
+          <div
+            className="contact-invite-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="contact-invite-title"
+            onClick={() => !inviteBusy && setInviteTarget(null)}
+          >
+            <div className="contact-invite-dialog" onClick={(e) => e.stopPropagation()}>
+              <h3 id="contact-invite-title">
+                {isResend ? "Resend customer portal invitation" : "Invite to Customer Portal"}
+              </h3>
+              <p>
+                {inviteTarget.full_name} will get a one-time activation link by email, valid for 48 hours.
+                They choose their own password; no password is created for them.
+              </p>
+              <dl className="contact-invite-facts">
+                <dt>Email</dt>
+                <dd>{inviteTarget.email}</dd>
+                <dt>Mobile</dt>
+                <dd>{inviteTarget.phone || "—"}</dd>
+                {rel?.agency_name && (
+                  <>
+                    <dt>Agency</dt>
+                    <dd>{rel.agency_name}</dd>
+                  </>
+                )}
+                {rel?.bookings?.[0] && (
+                  <>
+                    <dt>Booking</dt>
+                    <dd>
+                      {rel.bookings[0].booking_reference} · {rel.bookings[0].property_name || "Property"}
+                    </dd>
+                  </>
+                )}
+                <dt>Portal status</dt>
+                <dd>{rel?.portal_status || "Not Invited"}</dd>
+              </dl>
+              {willCreateAccount && (
+                <div className="contact-invite-note">
+                  This buyer has no Account yet. An individual Account will be created for them so their
+                  bookings and payments stay separate from other customers.
+                </div>
+              )}
+              {inviteError && <div className="contact-invite-error" role="alert">{inviteError}</div>}
+              <div className="contact-invite-actions">
+                <button type="button" className="btn-secondary" disabled={inviteBusy} onClick={() => setInviteTarget(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn-primary" disabled={inviteBusy} onClick={handleSendInvite}>
+                  {inviteBusy ? "Sending…" : isResend ? "Resend Invitation" : "Send Invitation"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {deleteContact && (
         <ContactDeleteConfirm

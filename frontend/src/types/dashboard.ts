@@ -32,6 +32,24 @@ export interface TenantDetails {
   industry: string;
 }
 
+export interface CompanyDetails {
+  id: string;
+  name: string;
+  industry: string;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  address: string | null;
+}
+
+export interface CompanyUpdatePayload {
+  name: string;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  address: string | null;
+}
+
 export interface Activity {
   id: string;
   description: string;

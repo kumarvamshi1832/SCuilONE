@@ -1,0 +1,159 @@
+/*
+ * SCuilONE design tokens.
+ * One set of values for colour, type, spacing, radius and elevation, in light and dark.
+ * Loaded once from main.tsx. Screens read these through var(--ui-*); shells alias their
+ * older variables (--card-background, --sb-*, ...) to them instead of redefining colours.
+ */
+
+:root {
+  /* Type */
+  --ui-font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --ui-font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --ui-fs-11: 0.6875rem;
+  --ui-fs-12: 0.75rem;
+  --ui-fs-13: 0.8125rem;
+  --ui-fs-14: 0.875rem;
+  --ui-fs-16: 1rem;
+  --ui-fs-20: 1.25rem;
+  --ui-fs-24: 1.5rem;
+
+  /* Spacing, 4px grid */
+  --ui-sp-1: 4px;
+  --ui-sp-2: 8px;
+  --ui-sp-3: 12px;
+  --ui-sp-4: 16px;
+  --ui-sp-5: 20px;
+  --ui-sp-6: 24px;
+  --ui-sp-8: 32px;
+  --ui-sp-10: 40px;
+
+  /* Shape */
+  --ui-radius-sm: 6px;
+  --ui-radius: 8px;
+  --ui-radius-lg: 12px;
+  --ui-radius-pill: 999px;
+  --ui-control-h: 36px;
+  --ui-control-h-sm: 30px;
+
+  /* Layers */
+  --ui-z-sticky: 20;
+  --ui-z-dropdown: 60;
+
+  /* Form fields and dialogs */
+  --ui-input-bg: #ffffff;
+  --ui-input-disabled-bg: #f1f5f9;
+  --ui-overlay: rgba(15, 23, 42, 0.5);
+
+  /* Motion */
+  --ui-dur: 140ms;
+  --ui-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Neutrals (light) */
+  --ui-bg: #f8fafc;
+  --ui-surface: #ffffff;
+  --ui-surface-2: #f1f5f9;
+  --ui-surface-hover: #f8fafc;
+  --ui-border: #e2e8f0;
+  --ui-border-strong: #cbd5e1;
+  --ui-text: #0f172a;
+  --ui-text-2: #475569;
+  --ui-text-3: #64748b;
+
+  /* Brand and action */
+  --ui-primary: #4f46e5;
+  --ui-primary-hover: #4338ca;
+  --ui-primary-soft: #eef2ff;
+  --ui-primary-text: #4338ca;
+  --ui-primary-ring: rgba(79, 70, 229, 0.45);
+  --ui-on-primary: #ffffff;
+
+  /* Sidebar (navy in both themes) */
+  --ui-sidebar-bg: #0f1e3d;
+  --ui-sidebar-border: #1c2e55;
+  --ui-sidebar-text: #dbe4f3;
+  --ui-sidebar-text-2: #9fb0cc;
+  --ui-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --ui-sidebar-active-bg: rgba(129, 140, 248, 0.2);
+  --ui-sidebar-active-text: #ffffff;
+  --ui-sidebar-accent: #a5b4fc;
+
+  /* Status: used for state only, never for decoration */
+  --ui-success: #047857;
+  --ui-success-bg: #ecfdf5;
+  --ui-success-border: #a7f3d0;
+  --ui-success-fill: #059669;
+  --ui-warning: #b45309;
+  --ui-warning-bg: #fffbeb;
+  --ui-warning-border: #fde68a;
+  --ui-warning-fill: #d97706;
+  --ui-danger: #b91c1c;
+  --ui-danger-bg: #fef2f2;
+  --ui-danger-border: #fecaca;
+  --ui-danger-fill: #dc2626;
+  --ui-info: #1d4ed8;
+  --ui-info-bg: #eff6ff;
+  --ui-info-border: #bfdbfe;
+  --ui-neutral: #475569;
+  --ui-neutral-bg: #f1f5f9;
+  --ui-neutral-border: #e2e8f0;
+
+  /* Data marks */
+  --ui-chart-1: #4f46e5;
+  --ui-chart-track: #e8edf4;
+
+  /* Elevation: borders first, two shadow levels */
+  --ui-shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --ui-shadow-overlay: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="dark"],
+body.dark {
+  --ui-bg: #0b1220;
+  --ui-surface: #111a2c;
+  --ui-surface-2: #172238;
+  --ui-surface-hover: #15203a;
+  --ui-border: #22304a;
+  --ui-border-strong: #33435f;
+  --ui-text: #e8edf5;
+  --ui-text-2: #b3bfd1;
+  --ui-text-3: #8a98ae;
+
+  --ui-input-bg: #0d1526;
+  --ui-input-disabled-bg: #172238;
+  --ui-overlay: rgba(2, 6, 16, 0.68);
+
+  --ui-primary: #5b54ea;
+  --ui-primary-hover: #6d67f0;
+  --ui-primary-soft: rgba(129, 140, 248, 0.16);
+  --ui-primary-text: #a5b4fc;
+  --ui-primary-ring: rgba(165, 180, 252, 0.6);
+  --ui-on-primary: #ffffff;
+
+  --ui-sidebar-bg: #0a1326;
+  --ui-sidebar-border: #1b2942;
+
+  --ui-success: #6ee7b7;
+  --ui-success-bg: rgba(16, 185, 129, 0.12);
+  --ui-success-border: rgba(16, 185, 129, 0.32);
+  --ui-success-fill: #34d399;
+  --ui-warning: #fcd34d;
+  --ui-warning-bg: rgba(245, 158, 11, 0.12);
+  --ui-warning-border: rgba(245, 158, 11, 0.32);
+  --ui-warning-fill: #fbbf24;
+  --ui-danger: #fca5a5;
+  --ui-danger-bg: rgba(239, 68, 68, 0.14);
+  --ui-danger-border: rgba(239, 68, 68, 0.36);
+  --ui-danger-fill: #f87171;
+  --ui-info: #93c5fd;
+  --ui-info-bg: rgba(59, 130, 246, 0.14);
+  --ui-info-border: rgba(59, 130, 246, 0.34);
+  --ui-neutral: #cbd5e1;
+  --ui-neutral-bg: rgba(148, 163, 184, 0.12);
+  --ui-neutral-border: rgba(148, 163, 184, 0.24);
+
+  --ui-chart-1: #818cf8;
+  --ui-chart-track: #1c2942;
+
+  --ui-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ui-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+}

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { shareInFlightGets } from "./shareInFlightGets";
 import { clearCrmAuthStorage } from "../utils/authRouting";
 import {
   clearPlatformSession,
@@ -33,6 +34,9 @@ const apiClient = axios.create({
   },
 });
 
+// Identical GETs issued at the same moment share one network call (never cached afterwards).
+shareInFlightGets(apiClient);
+
 // Attach Authorization header from sessionStorage or localStorage to all authenticated API requests
 apiClient.interceptors.request.use(
   (config) => {
@@ -54,9 +58,10 @@ apiClient.interceptors.request.use(
     }
 
     if (!isAuthEndpoint) {
-      const token =
-        sessionStorage.getItem("access_token") ||
-        localStorage.getItem("access_token");
+      const primaryStorage = sessionStorage.getItem("access_token")
+        ? sessionStorage
+        : localStorage;
+      const token = primaryStorage.getItem("access_token");
       if (token) {
         if (typeof config.headers.set === "function") {
           config.headers.set("Authorization", `Bearer ${token}`);
@@ -65,27 +70,25 @@ apiClient.interceptors.request.use(
         }
       }
 
-      // Ensure X-Tenant-ID header is attached for tenant identification
-      let tenantId: string | null =
-        sessionStorage.getItem("tenant_id") ||
-        localStorage.getItem("tenant_id");
+      // Ensure X-Tenant-ID header is attached from the same storage scope as the active token
+      let tenantId: string | null = primaryStorage.getItem("tenant_id");
       if (!tenantId) {
         try {
-          const userStr = sessionStorage.getItem("user") || localStorage.getItem("user");
+          const userStr = primaryStorage.getItem("user");
           if (userStr) {
             const userObj = JSON.parse(userStr);
             tenantId = userObj.tenant_id || userObj.tenant?.id || null;
           }
-        } catch {}
+        } catch { }
       }
       if (!tenantId) {
         try {
-          const tenantStr = sessionStorage.getItem("tenant") || localStorage.getItem("tenant");
+          const tenantStr = primaryStorage.getItem("tenant");
           if (tenantStr) {
             const tObj = JSON.parse(tenantStr);
             tenantId = tObj.id || null;
           }
-        } catch {}
+        } catch { }
       }
 
       if (tenantId) {
@@ -161,9 +164,13 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      const refreshToken =
-        sessionStorage.getItem("refresh_token") ||
-        localStorage.getItem("refresh_token");
+      const sessionRefresh = sessionStorage.getItem("refresh_token");
+      const refreshInSessionStorage = Boolean(
+        sessionRefresh || sessionStorage.getItem("access_token")
+      );
+      const refreshToken = refreshInSessionStorage
+        ? sessionRefresh
+        : localStorage.getItem("refresh_token");
 
       // Attempt token refresh if a refresh token is present and not already retried
       if (refreshToken && !originalRequest._retry) {
@@ -191,15 +198,10 @@ apiClient.interceptors.response.use(
 
           const newAccessToken = refreshResponse.data?.access_token;
           if (newAccessToken) {
-            sessionStorage.setItem("access_token", newAccessToken);
-            if (localStorage.getItem("access_token")) {
-              localStorage.setItem("access_token", newAccessToken);
-            }
+            const refreshStorage = refreshInSessionStorage ? sessionStorage : localStorage;
+            refreshStorage.setItem("access_token", newAccessToken);
             if (refreshResponse.data?.refresh_token) {
-              sessionStorage.setItem("refresh_token", refreshResponse.data.refresh_token);
-              if (localStorage.getItem("refresh_token")) {
-                localStorage.setItem("refresh_token", refreshResponse.data.refresh_token);
-              }
+              refreshStorage.setItem("refresh_token", refreshResponse.data.refresh_token);
             }
 
             isRefreshing = false;
@@ -220,13 +222,10 @@ apiClient.interceptors.response.use(
         } catch {
           isRefreshing = false;
           refreshSubscribers = [];
-          // Refresh failed, clear session and redirect only once
-          sessionStorage.removeItem("access_token");
-          sessionStorage.removeItem("refresh_token");
-          sessionStorage.removeItem("user");
-          sessionStorage.removeItem("tenant");
-          localStorage.removeItem("access_token");
-          localStorage.removeItem("refresh_token");
+          // Refresh failed, clear ONLY this tab's CRM session keys and redirect once
+          const clearScope = refreshInSessionStorage ? "session" : "all";
+          clearCrmAuthStorage({ scope: clearScope });
+          clearPlatformSession({ scope: clearScope });
           window.location.href = "/login";
           return Promise.reject(error);
         }
@@ -238,15 +237,13 @@ apiClient.interceptors.response.use(
         requestUrl.includes("/api/v1/auth/me");
 
       if (isCoreIdentityEndpoint) {
-        const hasSession = Boolean(
-          sessionStorage.getItem("access_token") ||
-          localStorage.getItem("access_token")
-        );
+        const hasSessionCrmToken = Boolean(sessionStorage.getItem("access_token"));
+        const hasSession =
+          hasSessionCrmToken || Boolean(localStorage.getItem("access_token"));
         if (hasSession) {
-          sessionStorage.removeItem("access_token");
-          sessionStorage.removeItem("user");
-          sessionStorage.removeItem("tenant");
-          localStorage.removeItem("access_token");
+          const clearScope = hasSessionCrmToken ? "session" : "all";
+          clearCrmAuthStorage({ scope: clearScope });
+          clearPlatformSession({ scope: clearScope });
           window.location.href = "/login";
         }
       }
@@ -283,13 +280,31 @@ function handleApiError(error: unknown): never {
       let message = "Something went wrong. Please try again.";
 
       if (data) {
-        if (typeof data.message === "string") {
+        if (typeof data.message === "string" && data.message.trim()) {
           message = data.message;
-        } else if (typeof data.detail === "string") {
+        } else if (typeof data.detail === "string" && data.detail.trim()) {
           message = data.detail;
-        } else if (Array.isArray(data.detail)) {
-          const first = data.detail[0] as { msg?: string } | undefined;
-          message = first?.msg ?? message;
+        } else if (Array.isArray(data.detail) && data.detail.length > 0) {
+          const formatted = data.detail
+            .map((item) => {
+              if (typeof item === "string") return item;
+              if (item && typeof item === "object") {
+                const errItem = item as { loc?: unknown[]; msg?: string };
+                const msg = errItem.msg || "";
+                const field = Array.isArray(errItem.loc)
+                  ? String(errItem.loc[errItem.loc.length - 1] || "")
+                  : "";
+                if (field && field !== "body" && msg) {
+                  return `${field.replace(/_/g, " ")}: ${msg}`;
+                }
+                return msg;
+              }
+              return "";
+            })
+            .filter(Boolean);
+          if (formatted.length > 0) {
+            message = formatted.join(" • ");
+          }
         }
       }
 
@@ -590,6 +605,27 @@ export interface TenantBillingProfileResponse {
   billing_email?: string | null;
 }
 
+export interface RealEstateBusinessProfileResponse {
+  tenant_id: string;
+  tenant_name: string;
+  industry?: string | null;
+  business_type?: string | null;
+  dashboard_type?: string | null;
+  agency_id?: string | null;
+  agency_code?: string | null;
+}
+
+export interface AgencyActorContextResponse {
+  agency_id: string;
+  agency_code: string;
+  display_name?: string | null;
+  operating_mode: "free_external" | "paid_tenant" | string;
+  tenant_id?: string | null;
+  email: string;
+  role: string;
+  can_manage_independent_crm: boolean;
+}
+
 export async function fetchCurrentAuthUser(
   token?: string
 ): Promise<AuthMeResponse> {
@@ -641,10 +677,70 @@ export async function fetchTenantBillingProfile(
   return response.data;
 }
 
+export async function fetchRealEstateBusinessProfile(
+  token?: string,
+  tenantId?: string | null
+): Promise<RealEstateBusinessProfileResponse> {
+  if (token) {
+    const baseUrl = String(import.meta.env.VITE_API_BASE_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "");
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+    if (tenantId) {
+      headers["X-Tenant-ID"] = tenantId;
+    }
+    const response = await axios.get<RealEstateBusinessProfileResponse>(
+      `${baseUrl}/api/v1/real-estate/business-profile`,
+      { headers }
+    );
+    return response.data;
+  }
+
+  const response = await apiClient.get<RealEstateBusinessProfileResponse>(
+    "/api/v1/real-estate/business-profile"
+  );
+  return response.data;
+}
+
+export async function fetchAgencyActorContext(
+  token?: string
+): Promise<AgencyActorContextResponse> {
+  if (token) {
+    const baseUrl = String(import.meta.env.VITE_API_BASE_URL ?? "")
+      .trim()
+      .replace(/\/+$/, "");
+    const response = await axios.get<AgencyActorContextResponse>(
+      `${baseUrl}/api/v1/agency-auth/me`,
+      {
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return response.data;
+  }
+
+  const response = await apiClient.get<AgencyActorContextResponse>(
+    "/api/v1/agency-auth/me"
+  );
+  return response.data;
+}
+
 export async function logoutUserSession(): Promise<void> {
-  const crmRefreshToken =
-    sessionStorage.getItem("refresh_token") ||
-    localStorage.getItem("refresh_token");
+  const hasSessionCrm = Boolean(
+    sessionStorage.getItem("access_token") || sessionStorage.getItem("refresh_token")
+  );
+  const crmRefreshToken = hasSessionCrm
+    ? sessionStorage.getItem("refresh_token")
+    : localStorage.getItem("refresh_token");
+  const platformInSession = Boolean(
+    sessionStorage.getItem("platform_access_token") ||
+      sessionStorage.getItem("platform_refresh_token")
+  );
   const platformRefreshToken = getPlatformRefreshToken();
   const uniqueTokens = Array.from(
     new Set(
@@ -675,8 +771,15 @@ export async function logoutUserSession(): Promise<void> {
       );
     }
   } finally {
-    clearCrmAuthStorage();
-    clearPlatformSession();
+    clearCrmAuthStorage({ scope: hasSessionCrm ? "session" : "all" });
+    clearPlatformSession({ scope: platformInSession ? "session" : "all" });
+    if (
+      typeof window !== "undefined" &&
+      typeof CustomEvent === "function" &&
+      typeof window.dispatchEvent === "function"
+    ) {
+      window.dispatchEvent(new CustomEvent("agency:auth-changed"));
+    }
   }
 }
 

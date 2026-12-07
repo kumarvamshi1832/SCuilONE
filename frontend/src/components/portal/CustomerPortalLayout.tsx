@@ -1,8 +1,8 @@
-import { useEffect, useState, useRef } from "react";
+import { Suspense, useEffect, useState, useRef } from "react";
+import RouteLoader from "../common/RouteLoader";
 import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import {
   LifeBuoyIcon,
-  LogOutIcon,
   MoonIcon,
   SunIcon,
   BuildingIcon,
@@ -27,6 +27,8 @@ import type {
   PortalWorkspace,
 } from "../../types/customerPortal";
 import { normalizeIndustry, getIndustryDisplayName } from "../../utils/industryUtils";
+import { useTheme } from "../../context/ThemeContext";
+import ProfileDropdown from "../common/ProfileDropdown";
 import CustomerPortalSidebar from "./CustomerPortalSidebar";
 import CustomerPortalNotifications from "./CustomerPortalNotifications";
 import "./CustomerPortalLayout.css";
@@ -36,6 +38,7 @@ const SIDEBAR_STORAGE_KEY = "scuilone_cp_sidebar_collapsed";
 export default function CustomerPortalLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { theme, toggleTheme } = useTheme();
 
   const [profile, setProfile] = useState<PortalProfileResponse | null>(null);
   const [workspaces, setWorkspaces] = useState<PortalWorkspace[]>([]);
@@ -44,9 +47,7 @@ export default function CustomerPortalLayout() {
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    return localStorage.getItem("portal_theme") === "dark";
-  });
+  const isDarkMode = theme === "dark";
 
   // Responsive sidebar collapse state with session storage memory
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -198,11 +199,7 @@ export default function CustomerPortalLayout() {
   }, [isMobileOpen]);
 
   const toggleDarkMode = () => {
-    setIsDarkMode((prev) => {
-      const next = !prev;
-      localStorage.setItem("portal_theme", next ? "dark" : "light");
-      return next;
-    });
+    toggleTheme();
   };
 
   const handleLogout = async () => {
@@ -387,7 +384,7 @@ export default function CustomerPortalLayout() {
           )}
         </div>
 
-        {/* Right Section: Notifications, Theme Toggle, User Profile, Logout */}
+        {/* Right Section: Notifications, Theme Toggle, User Profile Dropdown */}
         <div className="cp-nav-right">
           <CustomerPortalNotifications currentTenantId={activeTenantId || "default"} />
 
@@ -401,31 +398,16 @@ export default function CustomerPortalLayout() {
             {isDarkMode ? <SunIcon size={18} /> : <MoonIcon size={18} />}
           </button>
 
-          <div className="cp-user-badge">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={contactName}
-                className="cp-avatar cp-avatar-img"
-              />
-            ) : (
-              <div className="cp-avatar">{initials}</div>
-            )}
-            <div className="cp-user-info">
-              <span className="cp-user-name">{contactName}</span>
-              <span className="cp-user-account">{accountName}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            className="cp-logout-btn"
-            onClick={handleLogout}
-            title="Sign out of Client Portal"
-            aria-label="Sign out of Client Portal"
-          >
-            <LogOutIcon size={18} />
-          </button>
+          <ProfileDropdown
+            displayName={contactName}
+            subtitle={profile?.contact?.email || localCustomer?.email || accountName}
+            badgeLabel={accountName}
+            avatarUrl={avatarUrl}
+            initials={initials}
+            onMyProfile={() => navigate("/portal/profile")}
+            onAccountSettings={() => navigate("/portal/profile")}
+            onSignOut={() => void handleLogout()}
+          />
         </div>
       </header>
 
@@ -452,7 +434,9 @@ export default function CustomerPortalLayout() {
         {/* Main Content Area beside Sidebar */}
         <div className="cp-content-wrapper">
           <main className="cp-main-content">
-            <Outlet context={{ isRealEstate, profile, currentWorkspace }} />
+            <Suspense fallback={<RouteLoader inline />}>
+              <Outlet context={{ isRealEstate, profile, currentWorkspace }} />
+            </Suspense>
           </main>
 
           {/* Footer */}

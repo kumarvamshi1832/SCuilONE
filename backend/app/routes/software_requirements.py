@@ -4,6 +4,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 from app.core.industry_modules import require_enabled_module
+from app.core.industry_registry import is_software_industry
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -68,20 +69,7 @@ def require_software_industry(db: Session, tenant_id: uuid.UUID):
             detail="Company not found.",
         )
 
-    industry = (tenant.industry or "").strip().lower()
-
-    allowed_industries = {
-        "software",
-        "software services",
-        "software services / it consulting",
-        "software_services",
-        "it consulting",
-        "it & software",
-        "it and software",
-        "software companies",
-    }
-
-    if industry not in allowed_industries:
+    if not is_software_industry(tenant.industry):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This module is available only to Software Services companies.",

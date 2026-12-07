@@ -4,34 +4,58 @@ type Theme = "light" | "dark";
 
 interface ThemeContextType {
   theme: Theme;
+  setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+function getInitialTheme(): Theme {
+  const saved = localStorage.getItem("portal_theme") || localStorage.getItem("theme");
+  if (saved === "dark" || saved === "light") return saved;
+  if (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+    return "dark";
+  }
+  return "dark";
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem("portal_theme") || localStorage.getItem("theme");
-    if (saved === "dark" || saved === "light") return saved;
-    // System preference fallback when no saved preference exists
-    if (typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      return "dark";
-    }
-    return "dark"; // Default approved theme for SCuilONE Customer Portal
-  });
+  const [theme, setThemeState] = useState<Theme>(getInitialTheme);
 
   useEffect(() => {
-    localStorage.setItem("theme", theme);
-    localStorage.setItem("portal_theme", theme);
-    document.body.className = theme;
+    try {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("portal_theme", theme);
+    } catch {
+      /* ignore storage errors */
+    }
+    document.body.classList.remove("light", "dark");
+    document.body.classList.add(theme);
+    document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => {
+    const syncFromStorage = (e: StorageEvent) => {
+      if (e.key === "theme" || e.key === "portal_theme") {
+        if (e.newValue === "light" || e.newValue === "dark") {
+          setThemeState(e.newValue);
+        }
+      }
+    };
+    window.addEventListener("storage", syncFromStorage);
+    return () => window.removeEventListener("storage", syncFromStorage);
+  }, []);
+
+  const setTheme = (nextTheme: Theme) => {
+    setThemeState(nextTheme);
+  };
+
   const toggleTheme = () => {
-    setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    setThemeState((prev) => (prev === "light" ? "dark" : "light"));
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

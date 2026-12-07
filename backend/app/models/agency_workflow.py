@@ -117,8 +117,9 @@ class AgencyShortlist(Base):
     agency_requirement_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("agency_requirements.id", ondelete="CASCADE"), nullable=False
     )
-    connection_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("company_agency_connections.id", ondelete="CASCADE"), nullable=False
+    # NULL for a shortlist on the paid agency's own listing; company_tenant_id is then the agency's own tenant.
+    connection_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("company_agency_connections.id", ondelete="CASCADE"), nullable=True
     )
     company_tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
@@ -188,6 +189,8 @@ class AgencySaleBookingRequest(Base):
     customer_name: Mapped[str] = mapped_column(String(150), nullable=False)
     customer_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     customer_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    customer_alt_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    customer_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     customer_consent_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_utc_now)
 
     proposed_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)

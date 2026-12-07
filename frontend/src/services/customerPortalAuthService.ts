@@ -71,6 +71,9 @@ export function setPortalAuthSession(
   alternateStorage.removeItem(PORTAL_CUSTOMER_KEY);
   alternateStorage.removeItem(PORTAL_TENANT_ID_KEY);
 
+  // Invalidate any cached /me profile from a previous customer or workspace session
+  clearPortalProfileCache();
+
   targetStorage.setItem(PORTAL_ACCESS_TOKEN_KEY, authData.access_token);
   targetStorage.setItem(PORTAL_REFRESH_TOKEN_KEY, authData.refresh_token);
   if (authData.customer) {

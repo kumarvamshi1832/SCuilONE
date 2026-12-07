@@ -29,6 +29,13 @@ export interface SiteVisit {
   id: string;
   tenant_id: string;
   property_match_id: string;
+  /** Set on agency visits, which have no property match. */
+  property_id?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  company_approval_status?: string | null;
+  /** The tenant's own listing, requested from its agency portal and handled like any internal visit. */
+  is_own_listing_visit?: boolean;
   assigned_to?: string | null;
   created_by?: string | null;
   scheduled_start: string;

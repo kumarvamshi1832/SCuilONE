@@ -133,6 +133,7 @@ const industries: IndustryConfig[] = [
       "bookings",
       "customer-booking-requests",
       "rentals",
+      "owner-dashboard",
       "payments",
       "audit-logs",
       "documents",
@@ -234,6 +235,18 @@ const industries: IndustryConfig[] = [
       "software-time-tracking",
       "software-delivery-reports",
       "software-invoices",
+      // Delivery lifecycle (phases, tasks, change requests, expenses, handover) and warranty / AMC / SLA support.
+      "software-project-delivery",
+      "software-support-sla",
+      "software-dashboards",
+      // Targets and forecast (/api/v1/sales-targets).
+      "sales-targets",
+      // Outgoing webhooks and GitHub/Jira integrations (/api/v1/webhooks).
+      "webhooks",
+      // Meetings, calls and their reports (/api/v1/software-meetings).
+      "software-meetings",
+      // India GST profile (/api/v1/software-tax).
+      "software-tax",
       "products",
       "proposals",
       "contracts",

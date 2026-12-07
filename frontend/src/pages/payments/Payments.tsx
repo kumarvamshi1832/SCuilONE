@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Pagination } from "../../components/common/Pagination";
 import {
   getPayments,
   createPayment,
@@ -61,6 +62,9 @@ interface EnrichedPayment extends Payment {
   receipt_number?: string | null;
 }
 
+/** Payments shown per page in the table and grid views. */
+const PAYMENTS_PAGE_SIZE = 10;
+
 export default function Payments() {
   const [payments, setPayments] = useState<EnrichedPayment[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -78,6 +82,7 @@ export default function Payments() {
   const [methodFilter, setMethodFilter] = useState("");
   const [bookingFilter, setBookingFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Modals
   const [isRecordOpen, setIsRecordOpen] = useState(false);
@@ -499,6 +504,18 @@ export default function Payments() {
       return true;
     });
   }, [payments, statusFilter, methodFilter, bookingFilter, typeFilter, searchQuery]);
+
+  // A new search or filter starts again from the first page. A reload (e.g. after verifying
+  // a payment) keeps the current page; Pagination moves back if that page no longer exists.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, methodFilter, bookingFilter, typeFilter, searchQuery]);
+
+  const pagedPayments = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredPayments.length / PAYMENTS_PAGE_SIZE));
+    const page = Math.min(Math.max(1, currentPage), totalPages);
+    return filteredPayments.slice((page - 1) * PAYMENTS_PAGE_SIZE, page * PAYMENTS_PAGE_SIZE);
+  }, [filteredPayments, currentPage]);
 
   // Selected Booking and Installment Computed Values
   const selectedBooking = useMemo(
@@ -1423,7 +1440,7 @@ export default function Payments() {
               </tr>
             </thead>
             <tbody>
-              {filteredPayments.map((pmt) => {
+              {pagedPayments.map((pmt) => {
                 const isPending = pmt.status === "Pending" || pmt.status === "Under Verification";
                 const statusClass =
                   pmt.status === "Verified"
@@ -1557,7 +1574,7 @@ export default function Payments() {
       ) : (
         /* ─── Grid View ─── */
         <div className="payments-grid">
-          {filteredPayments.map((pmt) => {
+          {pagedPayments.map((pmt) => {
             const isPending = pmt.status === "Pending" || pmt.status === "Under Verification";
             const statusClass =
               pmt.status === "Verified"
@@ -1688,6 +1705,18 @@ export default function Payments() {
             );
           })}
         </div>
+      )}
+
+      {!loading && !error && filteredPayments.length > 0 && (
+        <Pagination
+          className="payments-pagination"
+          currentPage={currentPage}
+          totalItems={filteredPayments.length}
+          pageSize={PAYMENTS_PAGE_SIZE}
+          onPageChange={setCurrentPage}
+          entityName="payments"
+          showPageIndicator
+        />
       )}
 
       {/* ─── Record Payment & Configure Installment Plan Modal ─── */}
@@ -2514,6 +2543,47 @@ export default function Payments() {
                 </span>
                 ?
               </p>
+
+              {(() => {
+                // Other payments on the same booking still waiting for a decision. Showing them
+                // here makes duplicate or mistaken submissions easy to spot before verifying.
+                const others = payments.filter(
+                  (p) =>
+                    p.id !== decidingPayment.id &&
+                    p.booking_id === decidingPayment.booking_id &&
+                    Boolean(p.is_rental) === Boolean(decidingPayment.is_rental) &&
+                    ["pending", "under verification"].includes(String(p.status || "").toLowerCase())
+                );
+                if (others.length === 0) return null;
+                const sameAmount = others.filter((p) => Number(p.amount) === Number(decidingPayment.amount));
+                return (
+                  <div className="payment-decision-others">
+                    <p className="payment-decision-others-title">
+                      {others.length === 1
+                        ? "1 other payment on this booking is also waiting for a decision"
+                        : `${others.length} other payments on this booking are also waiting for a decision`}
+                    </p>
+                    <ul>
+                      {others.map((p) => (
+                        <li key={p.id}>
+                          <strong>{formatCurrency(p.amount)}</strong>
+                          <span>{p.payment_method}</span>
+                          <span className="payment-decision-ref">{p.transaction_reference || "No reference"}</span>
+                          {Number(p.amount) === Number(decidingPayment.amount) && (
+                            <span className="payment-decision-same">Same amount</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {decisionType === "Verified" && sameAmount.length > 0 && (
+                      <p className="payment-decision-others-hint">
+                        Match each reference against the bank statement before verifying. If the client paid only once,
+                        reject the duplicate.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="form-group" style={{ marginTop: "12px" }}>
                 <label>Verification Notes / Reason (Optional)</label>

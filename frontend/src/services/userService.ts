@@ -1,5 +1,6 @@
 import { apiClient } from "./authService";
 import { User, Role } from "../types/user";
+import { TENANT_ROLE_NAMES, isTenantRoleName } from "../config/tenantRoles";
 
 const getHeaders = () => {
   const token = sessionStorage.getItem("access_token");
@@ -79,16 +80,28 @@ export const resendUserInvitation = async (userId: string): Promise<ResendInvita
 export const getRoles = async (): Promise<Role[]> => {
   try {
     const response = await apiClient.get<Role[]>("/api/v1/users/roles", getHeaders());
-    return response.data;
+    // The backend already returns only the seven tenant roles; keep that guarantee on this side too.
+    return response.data.filter(isTenantRoleName);
   } catch (error) {
-    return [
-      "Tenant Owner",
-      "Tenant Admin",
-      "Manager",
-      "Sales User",
-      "Operations User",
-      "Support User",
-      "Read-only / Auditor",
-    ];
+    return [...TENANT_ROLE_NAMES];
   }
+};
+
+export interface RoleCatalogPermission {
+  name: string;
+  description: string;
+}
+
+export interface RoleCatalogEntry {
+  name: Role;
+  /** Whether the signed-in user may assign this role (enforced again by the backend). */
+  assignable: boolean;
+  permission_count: number;
+  permissions: RoleCatalogPermission[];
+}
+
+/** The seven tenant roles with their existing permission mappings. Read-only. */
+export const getRoleCatalog = async (): Promise<RoleCatalogEntry[]> => {
+  const response = await apiClient.get<RoleCatalogEntry[]>("/api/v1/users/roles/catalog", getHeaders());
+  return response.data.filter((entry) => isTenantRoleName(entry.name));
 };

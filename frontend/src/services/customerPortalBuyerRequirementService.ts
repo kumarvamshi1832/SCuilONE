@@ -2,6 +2,7 @@ import { portalApiClient } from "./customerPortalAuthService";
 import type {
   PortalBuyerRequirement,
   PortalBuyerRequirementCreate,
+  PortalExperienceProfile,
   PortalPropertyMatch,
   PortalRequirementRevision,
   PortalShortlistEntry,
@@ -17,6 +18,10 @@ import type {
  */
 
 const BASE = "/api/v1/customer-portal/buyer-requirements";
+
+/** What this portal customer may do; creating requirements is refused (403) for post-booking-only customers. */
+export const getPortalExperienceProfile = async (): Promise<PortalExperienceProfile> =>
+  (await portalApiClient.get<PortalExperienceProfile>("/api/v1/customer-portal/experience-profile")).data;
 
 export const getPortalBuyerRequirements = async (): Promise<PortalBuyerRequirement[]> => {
   const response = await portalApiClient.get<PortalBuyerRequirement[]>(BASE);

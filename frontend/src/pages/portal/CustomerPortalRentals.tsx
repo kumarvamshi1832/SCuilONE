@@ -82,18 +82,89 @@ export default function CustomerPortalRentals() {
   const [selectedMatch, setSelectedMatch] = useState<PortalPropertyMatch | null>(null);
   const [modalAction, setModalAction] = useState<"offer" | "counter" | "accept" | "reject">("offer");
   const [loadingOffers, setLoadingOffers] = useState(false);
-  const [agreementsViewMode, setAgreementsViewMode] = useState<"grid" | "table">(() => {
+
+  // View modes (Grid / Table)
+  const [globalViewMode, setGlobalViewMode] = useState<"grid" | "table">(() => {
     try {
-      return (localStorage.getItem("cp_rental_agreements_view") as "grid" | "table") || "grid";
+      return (localStorage.getItem("cp_rental_view_mode") as "grid" | "table") || "grid";
     } catch {
       return "grid";
     }
   });
 
+  const [requestsViewMode, setRequestsViewMode] = useState<"grid" | "table">(() => {
+    try {
+      return (
+        (localStorage.getItem("cp_rental_requests_view") as "grid" | "table") ||
+        (localStorage.getItem("cp_rental_view_mode") as "grid" | "table") ||
+        "grid"
+      );
+    } catch {
+      return "grid";
+    }
+  });
+
+  const [agreementsViewMode, setAgreementsViewMode] = useState<"grid" | "table">(() => {
+    try {
+      return (
+        (localStorage.getItem("cp_rental_agreements_view") as "grid" | "table") ||
+        (localStorage.getItem("cp_rental_view_mode") as "grid" | "table") ||
+        "grid"
+      );
+    } catch {
+      return "grid";
+    }
+  });
+
+  const [offersViewMode, setOffersViewMode] = useState<"grid" | "table">(() => {
+    try {
+      return (
+        (localStorage.getItem("cp_rental_offers_view") as "grid" | "table") ||
+        (localStorage.getItem("cp_rental_view_mode") as "grid" | "table") ||
+        "grid"
+      );
+    } catch {
+      return "grid";
+    }
+  });
+
+  const handleToggleGlobalView = (mode: "grid" | "table") => {
+    setGlobalViewMode(mode);
+    setRequestsViewMode(mode);
+    setAgreementsViewMode(mode);
+    setOffersViewMode(mode);
+    try {
+      localStorage.setItem("cp_rental_view_mode", mode);
+      localStorage.setItem("cp_rental_requests_view", mode);
+      localStorage.setItem("cp_rental_agreements_view", mode);
+      localStorage.setItem("cp_rental_offers_view", mode);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const handleToggleRequestsView = (mode: "grid" | "table") => {
+    setRequestsViewMode(mode);
+    try {
+      localStorage.setItem("cp_rental_requests_view", mode);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
   const handleToggleAgreementsView = (mode: "grid" | "table") => {
     setAgreementsViewMode(mode);
     try {
       localStorage.setItem("cp_rental_agreements_view", mode);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const handleToggleOffersView = (mode: "grid" | "table") => {
+    setOffersViewMode(mode);
+    try {
+      localStorage.setItem("cp_rental_offers_view", mode);
     } catch {
       /* storage unavailable */
     }
@@ -322,10 +393,34 @@ export default function CustomerPortalRentals() {
           <h1>My Rentals &amp; Leases</h1>
           <p>Review rental offers, sign agreements, pay rent &amp; security deposits, and manage your tenancy.</p>
         </div>
-        <button className="btn-secondary cp-rentals-refresh-btn" onClick={() => void load()} aria-label="Refresh">
-          <RefreshIcon size={15} />
-          <span>Refresh</span>
-        </button>
+        <div className="cp-rentals-header-actions">
+          <div className="cp-view-toggle" role="group" aria-label="Page view mode">
+            <button
+              type="button"
+              className={`cp-view-toggle-btn ${globalViewMode === "grid" ? "active" : ""}`}
+              onClick={() => handleToggleGlobalView("grid")}
+              aria-pressed={globalViewMode === "grid"}
+              title="Grid view"
+            >
+              <GridIcon size={14} />
+              <span>Grid</span>
+            </button>
+            <button
+              type="button"
+              className={`cp-view-toggle-btn ${globalViewMode === "table" ? "active" : ""}`}
+              onClick={() => handleToggleGlobalView("table")}
+              aria-pressed={globalViewMode === "table"}
+              title="Table view"
+            >
+              <TableIcon size={14} />
+              <span>Table</span>
+            </button>
+          </div>
+          <button className="btn-secondary cp-rentals-refresh-btn" onClick={() => void load()} aria-label="Refresh">
+            <RefreshIcon size={15} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -367,32 +462,171 @@ export default function CustomerPortalRentals() {
                 counter, or decline.
               </p>
             </div>
+            <div className="cp-rentals-header-actions">
+              <div className="cp-view-toggle" role="group" aria-label="Rental offers view mode">
+                <button
+                  type="button"
+                  className={`cp-view-toggle-btn ${offersViewMode === "grid" ? "active" : ""}`}
+                  onClick={() => handleToggleOffersView("grid")}
+                  aria-pressed={offersViewMode === "grid"}
+                  title="Grid view"
+                >
+                  <GridIcon size={14} />
+                  <span>Grid</span>
+                </button>
+                <button
+                  type="button"
+                  className={`cp-view-toggle-btn ${offersViewMode === "table" ? "active" : ""}`}
+                  onClick={() => handleToggleOffersView("table")}
+                  aria-pressed={offersViewMode === "table"}
+                  title="Table view"
+                >
+                  <TableIcon size={14} />
+                  <span>Table</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="cp-rentals-grid cp-rental-offers-grid">
-            {rentalOffers.map((item) => (
-              <RentalOfferCard
-                key={item.offer.id}
-                item={item}
-                onViewOffer={() => {
-                  setModalAction("offer");
-                  setSelectedMatch(item.match);
-                }}
-                onAcceptOffer={() => {
-                  setModalAction("accept");
-                  setSelectedMatch(item.match);
-                }}
-                onRejectOffer={() => {
-                  setModalAction("reject");
-                  setSelectedMatch(item.match);
-                }}
-                onCounterOffer={() => {
-                  setModalAction("counter");
-                  setSelectedMatch(item.match);
-                }}
-              />
-            ))}
-          </div>
+          {offersViewMode === "table" ? (
+            <div className="cp-table-card" style={{ marginTop: 12 }}>
+              <div className="cp-table-responsive">
+                <table className="cp-table cp-rentals-table">
+                  <thead>
+                    <tr>
+                      <th>Property</th>
+                      <th>Type</th>
+                      <th>Listed Rent</th>
+                      <th>Staff Offer</th>
+                      <th>Deposit</th>
+                      <th>Term</th>
+                      <th>Status / Validity</th>
+                      <th style={{ textAlign: "right" }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rentalOffers.map((item) => (
+                      <tr key={item.offer.id}>
+                        <td>
+                          <div className="cp-table-cell-title">
+                            <strong>{item.propertyName}</strong>
+                            {item.propertyLocation && (
+                              <span className="cp-table-cell-sub">{item.propertyLocation}</span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="cp-req-card-sub">{item.propertyType}</span>
+                        </td>
+                        <td>
+                          <div className="cp-table-cell-amount">
+                            <span>{item.listedRent}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="cp-table-cell-amount">
+                            <strong>{item.monthlyRent}</strong>
+                            {item.diffInfo && (
+                              <span
+                                className={`cp-table-cell-sub ${
+                                  item.diffInfo.isBelow
+                                    ? "cp-diff-lower"
+                                    : item.diffInfo.isAbove
+                                    ? "cp-diff-higher"
+                                    : ""
+                                }`}
+                              >
+                                {item.diffInfo.text}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="cp-table-cell-amount">
+                            <span>{item.securityDeposit ?? "—"}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span>{item.durationText ?? "—"}</span>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                            <span className="cp-hold-pill" style={{ background: "rgba(59, 130, 246, 0.15)", color: "#60A5FA", borderColor: "rgba(59, 130, 246, 0.3)" }}>
+                              Awaiting response
+                            </span>
+                            {item.expiresAt && (
+                              <span className="cp-table-cell-sub">
+                                Valid until {new Date(item.expiresAt).toLocaleDateString()}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          <div style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end" }}>
+                            <button
+                              type="button"
+                              className="btn-secondary cp-table-action-btn"
+                              onClick={() => {
+                                setModalAction("offer");
+                                setSelectedMatch(item.match);
+                              }}
+                            >
+                              View offer
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary cp-table-action-btn"
+                              onClick={() => {
+                                setModalAction("counter");
+                                setSelectedMatch(item.match);
+                              }}
+                            >
+                              Counter
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-primary cp-table-action-btn"
+                              onClick={() => {
+                                setModalAction("accept");
+                                setSelectedMatch(item.match);
+                              }}
+                            >
+                              Accept
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="cp-rentals-grid cp-rental-offers-grid">
+              {rentalOffers.map((item) => (
+                <RentalOfferCard
+                  key={item.offer.id}
+                  item={item}
+                  onViewOffer={() => {
+                    setModalAction("offer");
+                    setSelectedMatch(item.match);
+                  }}
+                  onAcceptOffer={() => {
+                    setModalAction("accept");
+                    setSelectedMatch(item.match);
+                  }}
+                  onRejectOffer={() => {
+                    setModalAction("reject");
+                    setSelectedMatch(item.match);
+                  }}
+                  onCounterOffer={() => {
+                    setModalAction("counter");
+                    setSelectedMatch(item.match);
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -409,7 +643,12 @@ export default function CustomerPortalRentals() {
         />
       )}
 
-      <PortalRentalRequests names={names} onChanged={() => void load()} />
+      <PortalRentalRequests
+        names={names}
+        viewMode={requestsViewMode}
+        onViewModeChange={handleToggleRequestsView}
+        onChanged={() => void load()}
+      />
 
       <section className="cp-panel cp-rentals-section" aria-label="Rental agreements">
         <div className="cp-rentals-section-header">

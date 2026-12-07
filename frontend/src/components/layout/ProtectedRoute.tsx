@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
@@ -14,12 +15,20 @@ import {
   type VerifiedAuthSession,
 } from "../../services/authSession";
 import { getPlatformAccessToken } from "../../services/platformApiClient";
+import { hasDedicatedAgencyToken } from "../../services/agencyAuthService";
 import {
   CRM_ADMIN_ONLY_SUFFIXES,
   CRM_GLOBAL_ROUTES,
   CRM_NAKED_MODULE_ROOTS,
+  isAgencyPortalSession,
   isKnownIndustrySegment,
 } from "../../utils/authRouting";
+import {
+  AGENCY_COMPANY_LINKS_PATH,
+  isCompanyOnlyCrmPath,
+  resolveAgencyCrmHome,
+} from "../../utils/agencyCrmWorkspace";
+import { useAgencyCrmAccess } from "../../hooks/useAgencyCrmAccess";
 
 export const VerifiedAuthContext = createContext<VerifiedAuthSession | null>(
   null
@@ -44,6 +53,9 @@ const SOFTWARE_ONLY_SEGMENTS = new Set<string>([
   "software-time-tracking",
   "software-delivery-reports",
   "software-invoices",
+  "software-project-delivery",
+  "software-support-sla",
+  "software-dashboards",
 ]);
 
 function hasAnyToken(): boolean {
@@ -63,6 +75,26 @@ function getInitialRouteState(): RouteVerifyState {
     return { status: "authenticated", session: cached };
   }
   return { status: "loading" };
+}
+
+function VerifyingWorkspace() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--bg-primary, #0b1120)",
+        color: "var(--text-primary, #f8fafc)",
+        fontFamily: "inherit",
+      }}
+    >
+      <div style={{ textAlign: "center", fontSize: "14px", opacity: 0.85 }}>
+        Verifying workspace session...
+      </div>
+    </div>
+  );
 }
 
 export default function ProtectedRoute() {
@@ -120,29 +152,31 @@ export default function ProtectedRoute() {
     };
   }, [syncVerification]);
 
-  if (!hasAnyToken() || state.status === "unauthenticated") {
+  const verifiedSession = state.status === "authenticated" ? state.session : null;
+  const agencyCrm = useAgencyCrmAccess(verifiedSession);
+
+  // A paid agency owner or admin lands on the Agency Portal. Inside the CRM
+  // Workspace, "home" is the CRM dashboard that matches their CRM role.
+  const crmSession = useMemo(() => {
+    if (!verifiedSession || agencyCrm.access !== "allowed") return verifiedSession;
+    const crmHome = resolveAgencyCrmHome(verifiedSession);
+    return crmHome ? { ...verifiedSession, destination: crmHome } : verifiedSession;
+  }, [verifiedSession, agencyCrm.access]);
+
+  if (!hasAnyToken()) {
+    if (hasDedicatedAgencyToken()) {
+      return <Navigate to="/agency/dashboard" replace />;
+    }
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (state.status === "unauthenticated") {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
   const storageTamperedNow = isAuthStorageModifiedSinceVerification();
   if (state.status === "loading" || (storageTamperedNow && state.status === "authenticated")) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "var(--bg-primary, #0b1120)",
-          color: "var(--text-primary, #f8fafc)",
-          fontFamily: "inherit",
-        }}
-      >
-        <div style={{ textAlign: "center", fontSize: "14px", opacity: 0.85 }}>
-          Verifying workspace session...
-        </div>
-      </div>
-    );
+    return <VerifyingWorkspace />;
   }
 
   if (state.status === "error") {
@@ -157,7 +191,7 @@ export default function ProtectedRoute() {
     );
   }
 
-  const { session } = state;
+  const session = crmSession ?? state.session;
 
   // Never allow Platform staff/admin accounts into Customer Tenant CRM routes
   if (session.kind === "platform") {
@@ -165,6 +199,32 @@ export default function ProtectedRoute() {
   }
 
   const path = location.pathname;
+
+  // Agency Portal accounts enter the CRM Workspace only once the server has
+  // confirmed a paid agency workspace for this tenant.
+  if (isAgencyPortalSession(state.session)) {
+    if (agencyCrm.access === "checking") {
+      return <VerifyingWorkspace />;
+    }
+    if (agencyCrm.access === "error") {
+      return (
+        <AuthErrorState
+          title="CRM Workspace Unavailable"
+          message="Your paid agency workspace could not be confirmed. Check your connection and try again."
+          loginPath="/login"
+          primaryActionLabel="Retry Verification"
+          onPrimaryAction={agencyCrm.retry}
+        />
+      );
+    }
+    if (agencyCrm.access !== "allowed" || isAgencyPortalSession(session)) {
+      return <Navigate to="/agency/dashboard" replace />;
+    }
+    if (isCompanyOnlyCrmPath(path)) {
+      return <Navigate to={AGENCY_COMPANY_LINKS_PATH} replace />;
+    }
+  }
+
   const segments = path.split("/").filter(Boolean);
   const urlFirstSegment = segments[0] || "";
 

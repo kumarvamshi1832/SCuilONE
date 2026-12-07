@@ -19,6 +19,8 @@ export interface SoftwareProjectFilterParams {
   project_manager_id?: string;
   search?: string;
   skip?: number;
+  /** The backend's real paging parameter (GET /software-projects: offset >= 0, limit 1-100, default 50). */
+  offset?: number;
   limit?: number;
 }
 
@@ -39,6 +41,7 @@ export const getSoftwareProjects = async (
   if (params?.project_manager_id) query.append("project_manager_id", params.project_manager_id);
   if (params?.search) query.append("search", params.search);
   if (params?.skip !== undefined) query.append("skip", String(params.skip));
+  if (params?.offset !== undefined) query.append("offset", String(params.offset));
   if (params?.limit !== undefined) query.append("limit", String(params.limit));
 
   const qs = query.toString();

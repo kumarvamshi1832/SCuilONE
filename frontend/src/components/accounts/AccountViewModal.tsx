@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useParams } from "react-router-dom";
+import { isSoftwareWorkspace } from "../../utils/softwareGst";
 import type { Account, AccountDetails } from "../../types/account";
 import { User } from "../../types/user";
 import { formatDateTime } from "../../utils/dateFormatter";
@@ -24,6 +26,8 @@ export default function AccountViewModal({ account, users, onClose }: AccountVie
   const [details, setDetails] = useState<AccountDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { industry: routeIndustry } = useParams();
+  const showGst = isSoftwareWorkspace(routeIndustry);
 
   // Section expand/collapse states (collapsed by default)
   const [showDeals, setShowDeals] = useState(false);
@@ -231,6 +235,23 @@ export default function AccountViewModal({ account, users, onClose }: AccountVie
                     <label className="text-muted">Address</label>
                     <p className="detail-value">{details.address || "—"}</p>
                   </div>
+                  {/* Read from the list record: the single-account API leaves these fields out. */}
+                  {showGst && (
+                    <>
+                      <div className="detail-group">
+                        <label className="text-muted">Customer GSTIN</label>
+                        <p className="detail-value">{account.gstin || "—"}</p>
+                      </div>
+                      <div className="detail-group">
+                        <label className="text-muted">GST State Code</label>
+                        <p className="detail-value">{account.billing_state_code || "—"}</p>
+                      </div>
+                      <div className="detail-group">
+                        <label className="text-muted">Export / SEZ (zero-rated)</label>
+                        <p className="detail-value">{account.is_export_sez_zero_rated ? "Yes" : "No"}</p>
+                      </div>
+                    </>
+                  )}
                   <div className="detail-group">
                     <label className="text-muted">Created At</label>
                     <p className="detail-value">{formatDateTime(details.created_at)}</p>

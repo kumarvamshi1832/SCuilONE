@@ -474,6 +474,18 @@
   border-top-color: rgba(255, 255, 255, 0.08);
 }
 
+/* The invoice popup has up to five actions: wrap them instead of squeezing */
+.sw-invoice-view-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sw-invoice-view-footer button {
+  min-height: 40px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
 .sw-form-group {
   display: flex;
   flex-direction: column;

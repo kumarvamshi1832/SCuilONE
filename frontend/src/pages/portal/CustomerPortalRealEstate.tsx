@@ -638,6 +638,45 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
                 </div>
               )}
 
+              {/* Booking reference, token and verification state */}
+              {(selectedBooking.booking_reference || selectedBooking.token_status) && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    alignItems: "center",
+                    marginBottom: 16,
+                    fontSize: 13,
+                    color: "var(--cp-text-main)",
+                  }}
+                >
+                  {selectedBooking.booking_reference && (
+                    <span style={{ padding: "4px 10px", borderRadius: 999, border: "1px solid var(--cp-border)", background: "var(--cp-bg-muted)", fontFamily: "ui-monospace, monospace" }}>
+                      Booking ref: {selectedBooking.booking_reference}
+                    </span>
+                  )}
+                  {selectedBooking.token_status && (
+                    <span
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: 999,
+                        fontWeight: 600,
+                        color: selectedBooking.token_status === "Verified" ? "#059669" : selectedBooking.token_status === "Under Verification" ? "#2563eb" : "#b45309",
+                        background: selectedBooking.token_status === "Verified" ? "rgba(5,150,105,0.1)" : selectedBooking.token_status === "Under Verification" ? "rgba(37,99,235,0.1)" : "rgba(217,119,6,0.12)",
+                      }}
+                    >
+                      Token {formatCurrency(selectedBooking.token_amount ?? selectedBooking.booking_amount, selectedBooking.property?.currency || "USD")}: {selectedBooking.token_status}
+                    </span>
+                  )}
+                  {Number(selectedBooking.pending_verification_amount || 0) > 0 && (
+                    <span style={{ color: "var(--cp-text-muted)" }}>
+                      {formatCurrency(selectedBooking.pending_verification_amount, selectedBooking.property?.currency || "USD")} awaiting verification (not counted as paid yet)
+                    </span>
+                  )}
+                </div>
+              )}
+
               {/* Financial Summary KPIs */}
               <div
                 style={{

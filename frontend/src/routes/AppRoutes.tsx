@@ -1,137 +1,177 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 
 import Login from "../pages/auth/Login";
-import Register from "../pages/auth/Register";
-import MFA from "../pages/auth/MFA";
-import ForgotPassword from "../pages/auth/ForgotPassword";
-import VerifyResetOTP from "../pages/auth/VerifyResetOTP";
-import ResetPassword from "../pages/auth/ResetPassword";
-import CompleteProfile from "../pages/auth/CompleteProfile";
-import AcceptInvitation from "../pages/auth/AcceptInvitation";
-import Workflows from "../pages/workflows/Workflows";
 import ProtectedRoute, { useVerifiedAuth } from "../components/layout/ProtectedRoute";
-import DashboardLayout from "../components/layout/DashboardLayout";
-import MFASetup from "../pages/auth/MFASetup";
-import RealEstateDashboard from "../pages/dashboard/RealEstateDashboard";
-import EducationConsultingDashboard from "../pages/dashboard/EducationConsultingDashboard";
-import SoftwareCompanyDashboard from "../pages/dashboard/SoftwareCompanyDashboard";
-import TrainingInstituteDashboard from "../pages/dashboard/TrainingInstituteDashboard";
-import DigitalMarketingAgencyDashboard from "../pages/dashboard/DigitalMarketingAgencyDashboard";
-import InsuranceAgencyDashboard from "../pages/dashboard/InsuranceAgencyDashboard";
-import IndustryDashboard from "../pages/dashboard/IndustryDashboard";
 import { tryNormalizeIndustry } from "../utils/industryUtils";
+import { isAgencyPortalSession } from "../utils/authRouting";
 import {
   getSynchronouslyValidCachedSession,
   verifyExistingSession,
 } from "../services/authSession";
+import { hasDedicatedAgencyToken } from "../services/agencyAuthService";
 import { getPlatformAccessToken } from "../services/platformApiClient";
 import AuthErrorState from "../components/common/AuthErrorState";
-import ManagerDashboard from "../pages/dashboard/ManagerDashboard";
-import SalesDashboard from "../pages/dashboard/SalesDashboard";
-import OperationsDashboard from "../pages/dashboard/OperationsDashboard";
-import SupportDashboard from "../pages/dashboard/SupportDashboard";
-import AuditorDashboard from "../pages/dashboard/AuditorDashboard";
-
-import Users from "../pages/users/Users";
-import Leads from "../pages/leads/Leads";
-import Contacts from "../pages/contacts/Contacts";
-import Accounts from "../pages/accounts/Accounts";
-import Deals from "../pages/deals/Deals";
-import MyProfile from "../pages/profile/MyProfile";
-import CompanyProfile from "../pages/company/CompanyProfile";
-import FormBuilder from "../pages/form-builder/FormBuilder";
-import Pipelines from "../pages/pipelines/Pipelines";
+import RouteLoader from "../components/common/RouteLoader";
 
 /* Dedicated Activities page */
-import Activities from "../pages/activities/Activities";
 
 /* Dedicated Tasks page */
-import Tasks from "../pages/tasks/Tasks";
 
 /* Keep these pages as placeholders */
-import {
-  Help,
-} from "../pages/dashboard/Placeholders";
-import IndustrySettings from "../pages/settings/IndustrySettings";
-import Reports from "../pages/dashboard/Reports";
-import Trash from "../pages/trash/Trash";
-import CustomerBookingRequests from "../pages/booking-workflow/CustomerBookingRequests";
-import Rentals from "../pages/rentals/Rentals";
-import RentalAgreementDetail from "../pages/rentals/RentalAgreementDetail";
-import CustomerPortalRentals from "../pages/portal/CustomerPortalRentals";
-import CustomerPortalRentalDetail from "../pages/portal/CustomerPortalRentalDetail";
-import CustomerBookingRequestDetail from "../pages/booking-workflow/CustomerBookingRequestDetail";
-import InsightShortcuts from "../components/dashboard/InsightShortcuts";
-import SalesForecast from "../pages/forecast/SalesForecast";
-import LeadScoring from "../pages/lead-scoring/LeadScoring";
-import CustomerChat from "../pages/customer-chat/CustomerChat";
-import EmailLogs from "../pages/emails/EmailLogs";
-import CustomFields from "../pages/custom-fields/CustomFields";
+
 import { getIndustryConfig } from "../config/industryConfig";
-import Roles from "../pages/roles/Roles";
-import Permissions from "../pages/permissions/Permissions";
-import Projects from "../pages/projects/Projects";
-import Buildings from "../pages/buildings/Buildings";
-import Properties from "../pages/properties/Properties";
-import BuyerRequirements from "../pages/buyer-requirements/BuyerRequirements";
-import SiteVisits from "../pages/site-visits/SiteVisits";
-import Bookings from "../pages/bookings/Bookings";
-import Payments from "../pages/payments/Payments";
-import AuditLogs from "../pages/audit-logs/AuditLogs";
-import Documents from "../pages/documents/Documents";
-import SoftwareRequirements from "../pages/software/SoftwareRequirements";
-import SoftwareEstimates from "../pages/software/SoftwareEstimates";
-import SoftwareContracts from "../pages/software/SoftwareContracts";
-import SoftwareProjects from "../pages/software/SoftwareProjects";
-import SoftwareSprints from "../pages/software/SoftwareSprints";
-import SoftwareTimeTracking from "../pages/software/SoftwareTimeTracking";
-import SoftwareDeliveryReports from "../pages/software/SoftwareDeliveryReports";
-import SoftwareInvoices from "../pages/software/SoftwareInvoices";
 
 /* Customer Support & Customer Portal Modules */
-import SupportTickets from "../pages/support/SupportTickets";
-import CustomerPortalUsers from "../pages/customer-portal/CustomerPortalUsers";
-import CustomerPortalProtectedRoute from "../components/portal/CustomerPortalProtectedRoute";
-import CustomerPortalLayout from "../components/portal/CustomerPortalLayout";
-import CustomerPortalLogin from "../pages/portal/CustomerPortalLogin";
-import CustomerPortalForgotPassword from "../pages/portal/CustomerPortalForgotPassword";
-import CustomerPortalResetPassword from "../pages/portal/CustomerPortalResetPassword";
-import CustomerPortalActivate from "../pages/portal/CustomerPortalActivate";
-import CustomerPortalDashboard from "../pages/portal/CustomerPortalDashboard";
-import CustomerPortalEstimates from "../pages/portal/CustomerPortalEstimates";
-import CustomerPortalContracts from "../pages/portal/CustomerPortalContracts";
-import CustomerPortalProjects from "../pages/portal/CustomerPortalProjects";
-import CustomerPortalInvoices from "../pages/portal/CustomerPortalInvoices";
-import CustomerPortalDocuments from "../pages/portal/CustomerPortalDocuments";
-import CustomerPortalTickets from "../pages/portal/CustomerPortalTickets";
-import CustomerPortalTicketDetails from "../pages/portal/CustomerPortalTicketDetails";
-import CustomerPortalRealEstate from "../pages/portal/CustomerPortalRealEstate";
-import CustomerPortalProfile from "../pages/portal/CustomerPortalProfile";
-import CustomerPortalNotificationsPage from "../pages/portal/CustomerPortalNotificationsPage";
-import CustomerPortalBuyerRequirements from "../pages/portal/CustomerPortalBuyerRequirements";
-import CustomerPortalBuyerRequirementDetail from "../pages/portal/CustomerPortalBuyerRequirementDetail";
-import CustomerPortalShortlist from "../pages/portal/CustomerPortalShortlist";
-import CustomerPortalBookingJourney from "../pages/portal/CustomerPortalBookingJourney";
-import CustomerPortalBookingRequests from "../pages/portal/CustomerPortalBookingRequests";
-import CustomerPortalBookingRequestDetail from "../pages/portal/CustomerPortalBookingRequestDetail";
-import CustomerPortalChat from "../pages/portal/CustomerPortalChat";
-import SubscriptionBilling from "../pages/billing/SubscriptionBilling";
-import UnsubscribeReminder from "../pages/billing/UnsubscribeReminder";
-import PlatformProtectedRoute from "../components/platform/PlatformProtectedRoute";
-import PlatformLayout from "../components/platform/PlatformLayout";
-import PlatformLogin from "../pages/platform/PlatformLogin";
-import PlatformDashboardPage from "../pages/platform/PlatformDashboardPage";
-import PlatformDashboardRoute from "../pages/platform/PlatformDashboardRoute";
-import PlatformTenantsPage from "../pages/platform/PlatformTenantsPage";
-import PlatformEmployeesTeamsPage from "../pages/platform/PlatformEmployeesTeamsPage";
-import PlatformRolesPermissionsPage from "../pages/platform/PlatformRolesPermissionsPage";
-import PlatformSupportKbPage from "../pages/platform/PlatformSupportKbPage";
-import PlatformBillingSubsPage from "../pages/platform/PlatformBillingSubsPage";
-import PlatformSalesFinancePage from "../pages/platform/PlatformSalesFinancePage";
-import PlatformTechSecurityAuditPage from "../pages/platform/PlatformTechSecurityAuditPage";
-import PlatformAnalyticsSettingsPage from "../pages/platform/PlatformAnalyticsSettingsPage";
-import PlatformProfilePage from "../pages/platform/PlatformProfilePage";
+
+/* Real Estate Agency Portal & Company Collaboration Modules */
+
+/*
+ * Route-level code splitting: only the login screen and the auth/routing shell are in the entry bundle.
+ * Every other page, layout and portal is fetched the first time its route is opened.
+ */
+const Register = lazy(() => import("../pages/auth/Register"));
+const MFA = lazy(() => import("../pages/auth/MFA"));
+const ForgotPassword = lazy(() => import("../pages/auth/ForgotPassword"));
+const VerifyResetOTP = lazy(() => import("../pages/auth/VerifyResetOTP"));
+const ResetPassword = lazy(() => import("../pages/auth/ResetPassword"));
+const CompleteProfile = lazy(() => import("../pages/auth/CompleteProfile"));
+const AcceptInvitation = lazy(() => import("../pages/auth/AcceptInvitation"));
+const Workflows = lazy(() => import("../pages/workflows/Workflows"));
+const DashboardLayout = lazy(() => import("../components/layout/DashboardLayout"));
+const MFASetup = lazy(() => import("../pages/auth/MFASetup"));
+const RealEstateDashboard = lazy(() => import("../pages/dashboard/RealEstateDashboard"));
+const EducationConsultingDashboard = lazy(() => import("../pages/dashboard/EducationConsultingDashboard"));
+const SoftwareCompanyDashboard = lazy(() => import("../pages/dashboard/SoftwareCompanyDashboard"));
+const TrainingInstituteDashboard = lazy(() => import("../pages/dashboard/TrainingInstituteDashboard"));
+const DigitalMarketingAgencyDashboard = lazy(() => import("../pages/dashboard/DigitalMarketingAgencyDashboard"));
+const InsuranceAgencyDashboard = lazy(() => import("../pages/dashboard/InsuranceAgencyDashboard"));
+const IndustryDashboard = lazy(() => import("../pages/dashboard/IndustryDashboard"));
+const ManagerDashboard = lazy(() => import("../pages/dashboard/ManagerDashboard"));
+const SalesDashboard = lazy(() => import("../pages/dashboard/SalesDashboard"));
+const OperationsDashboard = lazy(() => import("../pages/dashboard/OperationsDashboard"));
+const SupportDashboard = lazy(() => import("../pages/dashboard/SupportDashboard"));
+const AuditorDashboard = lazy(() => import("../pages/dashboard/AuditorDashboard"));
+const Users = lazy(() => import("../pages/users/Users"));
+const Leads = lazy(() => import("../pages/leads/Leads"));
+const Contacts = lazy(() => import("../pages/contacts/Contacts"));
+const Accounts = lazy(() => import("../pages/accounts/Accounts"));
+const Deals = lazy(() => import("../pages/deals/Deals"));
+const MyProfile = lazy(() => import("../pages/profile/MyProfile"));
+const CompanyProfile = lazy(() => import("../pages/company/CompanyProfile"));
+const FormBuilder = lazy(() => import("../pages/form-builder/FormBuilder"));
+const Pipelines = lazy(() => import("../pages/pipelines/Pipelines"));
+const Activities = lazy(() => import("../pages/activities/Activities"));
+const Tasks = lazy(() => import("../pages/tasks/Tasks"));
+const IndustrySettings = lazy(() => import("../pages/settings/IndustrySettings"));
+const Reports = lazy(() => import("../pages/dashboard/Reports"));
+const Trash = lazy(() => import("../pages/trash/Trash"));
+const CustomerBookingRequests = lazy(() => import("../pages/booking-workflow/CustomerBookingRequests"));
+const Rentals = lazy(() => import("../pages/rentals/Rentals"));
+const RentalAgreementDetail = lazy(() => import("../pages/rentals/RentalAgreementDetail"));
+const CustomerPortalRentals = lazy(() => import("../pages/portal/CustomerPortalRentals"));
+const CustomerPortalRentalDetail = lazy(() => import("../pages/portal/CustomerPortalRentalDetail"));
+const CustomerBookingRequestDetail = lazy(() => import("../pages/booking-workflow/CustomerBookingRequestDetail"));
+const InsightShortcuts = lazy(() => import("../components/dashboard/InsightShortcuts"));
+const SalesForecast = lazy(() => import("../pages/forecast/SalesForecast"));
+const LeadScoring = lazy(() => import("../pages/lead-scoring/LeadScoring"));
+const CustomerChat = lazy(() => import("../pages/customer-chat/CustomerChat"));
+const EmailLogs = lazy(() => import("../pages/emails/EmailLogs"));
+const CustomFields = lazy(() => import("../pages/custom-fields/CustomFields"));
+const Roles = lazy(() => import("../pages/roles/Roles"));
+const Permissions = lazy(() => import("../pages/permissions/Permissions"));
+const Projects = lazy(() => import("../pages/projects/Projects"));
+const Buildings = lazy(() => import("../pages/buildings/Buildings"));
+const Properties = lazy(() => import("../pages/properties/Properties"));
+const BuyerRequirements = lazy(() => import("../pages/buyer-requirements/BuyerRequirements"));
+const SiteVisits = lazy(() => import("../pages/site-visits/SiteVisits"));
+const Bookings = lazy(() => import("../pages/bookings/Bookings"));
+const Payments = lazy(() => import("../pages/payments/Payments"));
+const AuditLogs = lazy(() => import("../pages/audit-logs/AuditLogs"));
+const Documents = lazy(() => import("../pages/documents/Documents"));
+const SoftwareRequirements = lazy(() => import("../pages/software/SoftwareRequirements"));
+const SoftwareEstimates = lazy(() => import("../pages/software/SoftwareEstimates"));
+const SoftwareContracts = lazy(() => import("../pages/software/SoftwareContracts"));
+const SoftwareProjects = lazy(() => import("../pages/software/SoftwareProjects"));
+const SoftwareSprints = lazy(() => import("../pages/software/SoftwareSprints"));
+const SoftwareTimeTracking = lazy(() => import("../pages/software/SoftwareTimeTracking"));
+const SoftwareDeliveryReports = lazy(() => import("../pages/software/SoftwareDeliveryReports"));
+const SoftwareProjectDelivery = lazy(() => import("../pages/software/SoftwareProjectDelivery"));
+const SoftwareSupportSla = lazy(() => import("../pages/software/SoftwareSupportSla"));
+const SoftwareDashboards = lazy(() => import("../pages/software/SoftwareDashboards"));
+const SoftwareInvoices = lazy(() => import("../pages/software/SoftwareInvoices"));
+const SalesTargetsPage = lazy(() => import("../pages/sales-targets/SalesTargetsPage"));
+const TeamSalesTargetsPage = lazy(() => import("../pages/sales-targets/TeamSalesTargetsPage"));
+const WebhooksPage = lazy(() => import("../pages/webhooks/WebhooksPage"));
+const SoftwareMeetings = lazy(() => import("../pages/software/SoftwareMeetings"));
+const SoftwareTaxSettings = lazy(() => import("../pages/software/SoftwareTaxSettings"));
+const SupportTickets = lazy(() => import("../pages/support/SupportTickets"));
+const CustomerPortalUsers = lazy(() => import("../pages/customer-portal/CustomerPortalUsers"));
+const CustomerPortalProtectedRoute = lazy(() => import("../components/portal/CustomerPortalProtectedRoute"));
+const CustomerPortalLayout = lazy(() => import("../components/portal/CustomerPortalLayout"));
+const CustomerPortalLogin = lazy(() => import("../pages/portal/CustomerPortalLogin"));
+const CustomerPortalForgotPassword = lazy(() => import("../pages/portal/CustomerPortalForgotPassword"));
+const CustomerPortalResetPassword = lazy(() => import("../pages/portal/CustomerPortalResetPassword"));
+const CustomerPortalActivate = lazy(() => import("../pages/portal/CustomerPortalActivate"));
+const CustomerPortalDashboard = lazy(() => import("../pages/portal/CustomerPortalDashboard"));
+const CustomerPortalEstimates = lazy(() => import("../pages/portal/CustomerPortalEstimates"));
+const CustomerPortalContracts = lazy(() => import("../pages/portal/CustomerPortalContracts"));
+const CustomerPortalProjects = lazy(() => import("../pages/portal/CustomerPortalProjects"));
+const CustomerPortalInvoices = lazy(() => import("../pages/portal/CustomerPortalInvoices"));
+const CustomerPortalDocuments = lazy(() => import("../pages/portal/CustomerPortalDocuments"));
+const CustomerPortalTickets = lazy(() => import("../pages/portal/CustomerPortalTickets"));
+const CustomerPortalTicketDetails = lazy(() => import("../pages/portal/CustomerPortalTicketDetails"));
+const CustomerPortalRealEstate = lazy(() => import("../pages/portal/CustomerPortalRealEstate"));
+const CustomerPortalProfile = lazy(() => import("../pages/portal/CustomerPortalProfile"));
+const CustomerPortalNotificationsPage = lazy(() => import("../pages/portal/CustomerPortalNotificationsPage"));
+const CustomerPortalBuyerRequirements = lazy(() => import("../pages/portal/CustomerPortalBuyerRequirements"));
+const CustomerPortalBuyerRequirementDetail = lazy(() => import("../pages/portal/CustomerPortalBuyerRequirementDetail"));
+const CustomerPortalShortlist = lazy(() => import("../pages/portal/CustomerPortalShortlist"));
+const CustomerPortalBookingJourney = lazy(() => import("../pages/portal/CustomerPortalBookingJourney"));
+const CustomerPortalBookingRequests = lazy(() => import("../pages/portal/CustomerPortalBookingRequests"));
+const CustomerPortalBookingRequestDetail = lazy(() => import("../pages/portal/CustomerPortalBookingRequestDetail"));
+const CustomerPortalChat = lazy(() => import("../pages/portal/CustomerPortalChat"));
+const CustomerPortalSoftwareRequirements = lazy(() => import("../pages/portal/CustomerPortalSoftwareRequirements"));
+const CustomerPortalWarranties = lazy(() => import("../pages/portal/CustomerPortalWarranties"));
+const CustomerPortalChangeRequests = lazy(() => import("../pages/portal/CustomerPortalChangeRequests"));
+const CustomerPortalAiAssistant = lazy(() => import("../pages/portal/CustomerPortalAiAssistant"));
+const SubscriptionBilling = lazy(() => import("../pages/billing/SubscriptionBilling"));
+const UnsubscribeReminder = lazy(() => import("../pages/billing/UnsubscribeReminder"));
+const OwnerPortalProtectedRoute = lazy(() => import("../components/owner/OwnerPortalProtectedRoute"));
+const OwnerPortalLayout = lazy(() => import("../components/owner/OwnerPortalLayout"));
+const OwnerPortalLogin = lazy(() => import("../pages/owner/OwnerPortalLogin"));
+const OwnerDashboard = lazy(() => import("../pages/owner/OwnerDashboard"));
+const CrmOwnersConsole = lazy(() => import("../pages/owner/CrmOwnersConsole"));
+const PlatformProtectedRoute = lazy(() => import("../components/platform/PlatformProtectedRoute"));
+const PlatformLayout = lazy(() => import("../components/platform/PlatformLayout"));
+const PlatformLogin = lazy(() => import("../pages/platform/PlatformLogin"));
+const PlatformDashboardPage = lazy(() => import("../pages/platform/PlatformDashboardPage"));
+const PlatformDashboardRoute = lazy(() => import("../pages/platform/PlatformDashboardRoute"));
+const PlatformTenantsPage = lazy(() => import("../pages/platform/PlatformTenantsPage"));
+const PlatformEmployeesTeamsPage = lazy(() => import("../pages/platform/PlatformEmployeesTeamsPage"));
+const PlatformRolesPermissionsPage = lazy(() => import("../pages/platform/PlatformRolesPermissionsPage"));
+const PlatformSupportKbPage = lazy(() => import("../pages/platform/PlatformSupportKbPage"));
+const PlatformBillingSubsPage = lazy(() => import("../pages/platform/PlatformBillingSubsPage"));
+const PlatformSalesFinancePage = lazy(() => import("../pages/platform/PlatformSalesFinancePage"));
+const PlatformTechSecurityAuditPage = lazy(() => import("../pages/platform/PlatformTechSecurityAuditPage"));
+const PlatformAnalyticsSettingsPage = lazy(() => import("../pages/platform/PlatformAnalyticsSettingsPage"));
+const PlatformProfilePage = lazy(() => import("../pages/platform/PlatformProfilePage"));
+const AgencyLayout = lazy(() => import("../components/agency/AgencyLayout"));
+const AgencyLogin = lazy(() => import("../pages/agency/AgencyLogin"));
+const AgencyOnboarding = lazy(() => import("../pages/agency/AgencyOnboarding"));
+const AgencyDashboard = lazy(() => import("../pages/agency/AgencyDashboard"));
+const AgencySharedProperties = lazy(() => import("../pages/agency/AgencySharedProperties"));
+const AgencyLeads = lazy(() => import("../pages/agency/AgencyLeads"));
+const AgencyRequirementsMatches = lazy(() => import("../pages/agency/AgencyRequirementsMatches"));
+const AgencySiteVisitsOffers = lazy(() => import("../pages/agency/AgencySiteVisitsOffers"));
+const AgencyBookings = lazy(() => import("../pages/agency/AgencyBookings"));
+const AgencyConnections = lazy(() => import("../pages/agency/AgencyConnections"));
+const AgencyCommissions = lazy(() => import("../pages/agency/AgencyCommissions"));
+const AgencyTeam = lazy(() => import("../pages/agency/AgencyTeam"));
+const AgencyNotifications = lazy(() => import("../pages/agency/AgencyNotifications"));
+const AgencyUpgrade = lazy(() => import("../pages/agency/AgencyUpgrade"));
+const CompanyAgencyCollaboration = lazy(() => import("../pages/agencies/CompanyAgencyCollaboration"));
+const Help = lazy(() => import("../pages/dashboard/Placeholders").then((m) => ({ default: m.Help })));
 
 function DashboardResolver() {
   const { industry } = useParams();
@@ -185,7 +225,7 @@ function ModuleRedirect({ target }: { target: string }) {
   if (!verifiedAuth) {
     return <Navigate to="/login" replace />;
   }
-  if (verifiedAuth.kind === "platform") {
+  if (verifiedAuth.kind === "platform" || isAgencyPortalSession(verifiedAuth)) {
     return <Navigate to={verifiedAuth.destination} replace />;
   }
 
@@ -282,17 +322,19 @@ function RootRedirect() {
       localStorage.getItem("access_token") ||
       getPlatformAccessToken()
   );
+  const hasAgencyToken = !hasToken && hasDedicatedAgencyToken();
 
   const initialCached = hasToken ? getSynchronouslyValidCachedSession() : null;
   const [status, setStatus] = useState<
     "loading" | "redirect" | "unauthenticated" | "error"
   >(() => {
+    if (hasAgencyToken) return "redirect";
     if (!hasToken) return "unauthenticated";
     if (initialCached) return "redirect";
     return "loading";
   });
   const [destination, setDestination] = useState<string>(
-    initialCached?.destination ?? "/login"
+    hasAgencyToken ? "/agency/dashboard" : initialCached?.destination ?? "/login"
   );
   const [errorMessage, setErrorMessage] = useState<string>("");
 
@@ -362,10 +404,21 @@ function RootRedirect() {
 export default function AppRoutes() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<RouteLoader />}>
       <Routes>
         {/* Authentication Routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route
+          path="/agency/register"
+          element={
+            <Register
+              defaultIndustry="Real Estate"
+              defaultBusinessType="real_estate_agency"
+              mode="agency"
+            />
+          }
+        />
         <Route path="/mfa" element={<MFA />} />
         <Route path="/mfa-setup" element={<MFASetup />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -420,6 +473,10 @@ export default function AppRoutes() {
             <Route path="booking-requests" element={<CustomerPortalBookingRequests />} />
             <Route path="booking-requests/:requestId" element={<CustomerPortalBookingRequestDetail />} />
             <Route path="chat" element={<CustomerPortalChat />} />
+            <Route path="software-requirements" element={<CustomerPortalSoftwareRequirements />} />
+            <Route path="warranties" element={<CustomerPortalWarranties />} />
+            <Route path="change-requests" element={<CustomerPortalChangeRequests />} />
+            <Route path="ai-assistant" element={<CustomerPortalAiAssistant />} />
           </Route>
         </Route>
 
@@ -450,6 +507,10 @@ export default function AppRoutes() {
             <Route path="booking-requests" element={<CustomerPortalBookingRequests />} />
             <Route path="booking-requests/:requestId" element={<CustomerPortalBookingRequestDetail />} />
             <Route path="chat" element={<CustomerPortalChat />} />
+            <Route path="software-requirements" element={<CustomerPortalSoftwareRequirements />} />
+            <Route path="warranties" element={<CustomerPortalWarranties />} />
+            <Route path="change-requests" element={<CustomerPortalChangeRequests />} />
+            <Route path="ai-assistant" element={<CustomerPortalAiAssistant />} />
           </Route>
         </Route>
         <Route path="/customer_portal" element={<CustomerPortalProtectedRoute />}>
@@ -478,7 +539,39 @@ export default function AppRoutes() {
             <Route path="booking-requests" element={<CustomerPortalBookingRequests />} />
             <Route path="booking-requests/:requestId" element={<CustomerPortalBookingRequestDetail />} />
             <Route path="chat" element={<CustomerPortalChat />} />
+            <Route path="software-requirements" element={<CustomerPortalSoftwareRequirements />} />
+            <Route path="warranties" element={<CustomerPortalWarranties />} />
+            <Route path="change-requests" element={<CustomerPortalChangeRequests />} />
+            <Route path="ai-assistant" element={<CustomerPortalAiAssistant />} />
           </Route>
+        </Route>
+
+        {/* Property Owner Portal (Public Login + Protected Owner Dashboard) */}
+        <Route path="/owner-portal/login" element={<OwnerPortalLogin />} />
+        <Route path="/owner-portal" element={<OwnerPortalProtectedRoute />}>
+          <Route element={<OwnerPortalLayout />}>
+            <Route index element={<Navigate to="/owner-portal/dashboard" replace />} />
+            <Route path="dashboard" element={<OwnerDashboard />} />
+          </Route>
+        </Route>
+
+        {/* Real Estate Agency Portal Routes (Free External & Paid Agency Workspaces) */}
+        <Route path="/agency/login" element={<AgencyLogin />} />
+        <Route path="/agency/onboard" element={<AgencyOnboarding />} />
+        <Route path="/agency" element={<AgencyLayout />}>
+          <Route index element={<Navigate to="/agency/dashboard" replace />} />
+          <Route path="dashboard" element={<AgencyDashboard />} />
+          <Route path="properties" element={<AgencySharedProperties />} />
+          <Route path="leads" element={<AgencyLeads />} />
+          <Route path="requirements" element={<AgencyRequirementsMatches />} />
+          <Route path="site-visits" element={<AgencySiteVisitsOffers initialTab="visits" />} />
+          <Route path="offers" element={<AgencySiteVisitsOffers initialTab="offers" />} />
+          <Route path="bookings" element={<AgencyBookings />} />
+          <Route path="connections" element={<AgencyConnections />} />
+          <Route path="commissions" element={<AgencyCommissions />} />
+          <Route path="team" element={<AgencyTeam />} />
+          <Route path="notifications" element={<AgencyNotifications />} />
+          <Route path="upgrade" element={<AgencyUpgrade />} />
         </Route>
 
         {/* Platform Staff Public & Protected Portal (Isolated from Tenant CRM) */}
@@ -682,6 +775,17 @@ export default function AppRoutes() {
               <IndustryModuleGate module="rentals">
                 <DashboardLayout>
                   <RentalAgreementDetail />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+
+          <Route
+            path="/:industry/owner-dashboard"
+            element={
+              <IndustryModuleGate module="owner-dashboard">
+                <DashboardLayout>
+                  <CrmOwnersConsole />
                 </DashboardLayout>
               </IndustryModuleGate>
             }
@@ -971,11 +1075,91 @@ export default function AppRoutes() {
             }
           />
           <Route
+            path="/:industry/software-project-delivery"
+            element={
+              <IndustryModuleGate module="software-project-delivery">
+                <DashboardLayout>
+                  <SoftwareProjectDelivery />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/software-dashboards"
+            element={
+              <IndustryModuleGate module="software-dashboards">
+                <DashboardLayout>
+                  <SoftwareDashboards />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/software-support-sla"
+            element={
+              <IndustryModuleGate module="software-support-sla">
+                <DashboardLayout>
+                  <SoftwareSupportSla />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
             path="/:industry/software-invoices"
             element={
               <DashboardLayout>
                 <SoftwareInvoices />
               </DashboardLayout>
+            }
+          />
+          <Route
+            path="/:industry/sales-targets"
+            element={
+              <IndustryModuleGate module="sales-targets">
+                <DashboardLayout>
+                  <SalesTargetsPage />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/sales-targets/team"
+            element={
+              <IndustryModuleGate module="sales-targets">
+                <DashboardLayout>
+                  <TeamSalesTargetsPage />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/software-meetings"
+            element={
+              <IndustryModuleGate module="software-meetings">
+                <DashboardLayout>
+                  <SoftwareMeetings />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/software-tax"
+            element={
+              <IndustryModuleGate module="software-tax">
+                <DashboardLayout>
+                  <SoftwareTaxSettings />
+                </DashboardLayout>
+              </IndustryModuleGate>
+            }
+          />
+          <Route
+            path="/:industry/webhooks"
+            element={
+              <IndustryModuleGate module="webhooks">
+                <DashboardLayout>
+                  <WebhooksPage />
+                </DashboardLayout>
+              </IndustryModuleGate>
             }
           />
 
@@ -1086,7 +1270,14 @@ export default function AppRoutes() {
           <Route path="/software-sprints" element={<ModuleRedirect target="software-sprints" />} />
           <Route path="/software-time-tracking" element={<ModuleRedirect target="software-time-tracking" />} />
           <Route path="/software-delivery-reports" element={<ModuleRedirect target="software-delivery-reports" />} />
+          <Route path="/software-project-delivery" element={<ModuleRedirect target="software-project-delivery" />} />
+          <Route path="/software-support-sla" element={<ModuleRedirect target="software-support-sla" />} />
+          <Route path="/software-dashboards" element={<ModuleRedirect target="software-dashboards" />} />
           <Route path="/software-invoices" element={<ModuleRedirect target="software-invoices" />} />
+          <Route path="/sales-targets" element={<ModuleRedirect target="sales-targets" />} />
+          <Route path="/webhooks" element={<ModuleRedirect target="webhooks" />} />
+          <Route path="/software-meetings" element={<ModuleRedirect target="software-meetings" />} />
+          <Route path="/software-tax" element={<ModuleRedirect target="software-tax" />} />
           <Route path="/support-tickets" element={<ModuleRedirect target="support-tickets" />} />
           <Route path="/customer-portal/users" element={<ModuleRedirect target="customer-portal/users" />} />
           <Route path="/customer-portal-users" element={<ModuleRedirect target="customer-portal-users" />} />
@@ -1107,6 +1298,15 @@ export default function AppRoutes() {
           <Route path="/custom-fields" element={<ModuleRedirect target="custom-fields" />} />
           <Route path="/customer-booking-requests" element={<ModuleRedirect target="customer-booking-requests" />} />
           <Route path="/rentals" element={<ModuleRedirect target="rentals" />} />
+          <Route
+            path="/:industry/agencies"
+            element={
+              <DashboardLayout>
+                <CompanyAgencyCollaboration />
+              </DashboardLayout>
+            }
+          />
+          <Route path="/agencies" element={<ModuleRedirect target="agencies" />} />
           <Route path="/pipelines" element={<ModuleRedirect target="pipelines" />} />
           <Route path="/workflows" element={<ModuleRedirect target="workflows" />} />
           <Route path="/form-builder" element={<ModuleRedirect target="form-builder" />} />
@@ -1131,6 +1331,7 @@ export default function AppRoutes() {
         {/* Unknown Routes */}
         <Route path="*" element={<RootRedirect />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

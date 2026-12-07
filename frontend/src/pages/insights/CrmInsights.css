@@ -400,31 +400,36 @@
 .dashboard-wrapper.dark .ins-warning-box { color: #fc8181; }
 
 /* Dashboard shortcuts ------------------------------------------------------------------------------ */
-.ins-shortcuts { margin: 24px 0 8px; }
-.ins-shortcuts h2 { font-size: 1.05rem; margin: 0 0 12px; }
+.ins-shortcuts { max-width: 1440px; margin: var(--ui-sp-4) auto var(--ui-sp-2); }
+.ins-shortcuts h2 { font-size: var(--ui-fs-14); font-weight: 600; color: var(--ui-text); margin: 0 0 var(--ui-sp-2); }
 .ins-shortcut-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 14px;
+  gap: var(--ui-sp-4);
 }
 .ins-shortcut {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid #eaeaea;
+  gap: 2px;
+  padding: var(--ui-sp-3) var(--ui-sp-4);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
   text-decoration: none;
-  color: inherit;
-  transition: border-color 0.15s, box-shadow 0.15s;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+  color: var(--ui-text);
+  transition: border-color var(--ui-dur) var(--ui-ease);
 }
-.dashboard-wrapper.dark .ins-shortcut { background: #1f1f1f; border-color: #333; }
-.ins-shortcut:hover { border-color: #4a90e2; box-shadow: 0 6px 18px rgba(74, 144, 226, 0.15); }
-.ins-shortcut-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; color: #718096; }
-.ins-shortcut-value { font-size: 1.35rem; font-weight: 700; }
-.ins-shortcut-note { font-size: 0.8rem; color: #4a90e2; font-weight: 500; }
+.dashboard-wrapper.dark .ins-shortcut { background: var(--ui-surface); border-color: var(--ui-border); }
+.ins-shortcut:hover { border-color: var(--ui-primary); }
+.ins-shortcut:focus-visible { outline: 2px solid var(--ui-primary-ring); outline-offset: 2px; }
+.ins-shortcut-label { font-size: var(--ui-fs-12); font-weight: 500; color: var(--ui-text-3); }
+.ins-shortcut-value { font-size: var(--ui-fs-16); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ins-shortcut-note { font-size: var(--ui-fs-12); color: var(--ui-primary-text); font-weight: 600; }
+.ins-shortcut-top { display: flex; align-items: center; gap: var(--ui-sp-2); min-width: 0; }
+.ins-shortcut-icon { display: inline-grid; place-items: center; flex: none; color: var(--ui-text-3); }
+.ins-shortcut-icon svg { width: 16px; height: 16px; }
+.ins-shortcut-note { display: inline-flex; align-items: center; gap: 4px; }
+.ins-shortcut-note svg { width: 12px; height: 12px; flex: none; }
 
 /* Responsive ---------------------------------------------------------------------------------------- */
 @media (max-width: 960px) {

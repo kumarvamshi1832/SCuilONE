@@ -11,6 +11,7 @@ import {
   CreditCardIcon,
   KeyRoundIcon,
   LogOutIcon,
+  SearchIcon,
 } from "../../components/common/SupportPortalIcons";
 import { getPropertyNameMap } from "../../services/customerBookingWorkflowService";
 import { getRentalDashboardSummary, listRentalAgreements } from "../../services/rentalService";
@@ -94,9 +95,11 @@ export default function Rentals() {
 
   if (!canView) {
     return (
-      <div className="ins-page">
-        <div className="page-header">
-          <h1>Rentals &amp; Leases</h1>
+      <div className="ins-page rentals-page">
+        <div className="page-header rentals-header">
+          <div className="rentals-header-text">
+            <h1>Rentals &amp; Leases</h1>
+          </div>
         </div>
         <div className="leads-table-container">
           <div className="ins-empty">
@@ -112,19 +115,19 @@ export default function Rentals() {
   const money = (v: unknown) => (v === undefined || v === null ? "—" : formatRent(v as string | number));
 
   return (
-    <div className="ins-page">
+    <div className="ins-page rentals-page">
       {toast && (
         <div className="ins-alert" role="status" style={{ position: "fixed", right: 24, bottom: 24, zIndex: 2000 }}>
           <span>{toast}</span>
         </div>
       )}
 
-      <div className="page-header">
-        <div>
+      <div className="page-header rentals-header">
+        <div className="rentals-header-text">
           <h1>Rentals &amp; Leases</h1>
           <p className="text-muted">Agreements, rent schedules, deposits, move-outs and renewals for rent and lease properties.</p>
         </div>
-        <div className="header-actions">
+        <div className="header-actions rentals-header-actions">
           <button className="btn-secondary" onClick={() => void load()} disabled={loading}>
             Refresh
           </button>
@@ -136,11 +139,23 @@ export default function Rentals() {
         </div>
       </div>
 
-      <div role="tablist" aria-label="Rentals sections" style={{ display: "flex", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
-        <button role="tab" aria-selected={tab === "agreements"} className={tab === "agreements" ? "btn-primary" : "btn-secondary"} onClick={() => setTab("agreements")}>
+      <div role="tablist" aria-label="Rentals sections" className="rentals-tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "agreements"}
+          className={`rentals-tab${tab === "agreements" ? " is-active" : ""}`}
+          onClick={() => setTab("agreements")}
+        >
           Agreements
         </button>
-        <button role="tab" aria-selected={tab === "requests"} className={tab === "requests" ? "btn-primary" : "btn-secondary"} onClick={() => setTab("requests")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "requests"}
+          className={`rentals-tab${tab === "requests" ? " is-active" : ""}`}
+          onClick={() => setTab("requests")}
+        >
           Booking requests
         </button>
       </div>
@@ -236,8 +251,9 @@ export default function Rentals() {
         </div>
       )}
 
-      <div className="ins-toolbar">
+      <div className="ins-toolbar rentals-toolbar">
         <div className="leads-search-box">
+          <SearchIcon size={16} className="rentals-search-icon" />
           <input type="text" placeholder="Search by customer, property or status…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search agreements" />
         </div>
         <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
@@ -295,7 +311,15 @@ export default function Rentals() {
           agreements.length > 0 && (
             <>
               <div className="ins-table-wrap">
-                <table className="leads-table">
+                <table className="leads-table rentals-agreements-table">
+                  <colgroup>
+                    <col className="col-customer" />
+                    <col className="col-property" />
+                    <col className="col-type" />
+                    <col className="col-status" />
+                    <col className="col-rent" />
+                    <col className="col-term" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Customer</th>
@@ -308,19 +332,25 @@ export default function Rentals() {
                   </thead>
                   <tbody>
                     {visible.map((a) => (
-                      <tr key={a.id} onClick={() => navigate(`${base}/${a.id}`)} style={{ cursor: "pointer" }}>
+                      <tr key={a.id} className="rentals-row" onClick={() => navigate(`${base}/${a.id}`)}>
                         <td>
-                          <strong>{a.customer_name}</strong>
-                          <div className="text-muted" style={{ fontSize: "0.78rem" }}>#{a.id.slice(0, 8).toUpperCase()}</div>
+                          <span className="rentals-cell-primary" title={a.customer_name}>{a.customer_name}</span>
+                          <span className="rentals-cell-secondary">#{a.id.slice(0, 8).toUpperCase()}</span>
                         </td>
-                        <td>{propertyNames[a.property_id] ?? "—"}</td>
+                        <td>
+                          <span className="rentals-cell-property" title={propertyNames[a.property_id] ?? undefined}>
+                            {propertyNames[a.property_id] ?? "—"}
+                          </span>
+                        </td>
                         <td>{a.agreement_type}</td>
                         <td>
                           <RentalStatusBadge status={a.status} />
                         </td>
-                        <td className="num">{formatRent(a.rent_amount, a.rent_frequency)}</td>
-                        <td>
-                          {formatDay(a.agreement_start)} → {a.agreement_end ? formatDay(a.agreement_end) : "open-ended"}
+                        <td className="num rentals-cell-rent">{formatRent(a.rent_amount, a.rent_frequency)}</td>
+                        <td className="rentals-cell-term">
+                          <span>{formatDay(a.agreement_start)}</span>
+                          <span className="rentals-term-arrow" aria-hidden="true">→</span>
+                          <span>{a.agreement_end ? formatDay(a.agreement_end) : "open-ended"}</span>
                         </td>
                       </tr>
                     ))}

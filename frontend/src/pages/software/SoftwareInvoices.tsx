@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   getSoftwareInvoices,
   getSoftwareInvoice,
@@ -12,9 +12,8 @@ import {
 import { getSoftwareProjects } from "../../services/softwareProjectService";
 import { getSoftwareContracts } from "../../services/softwareContractService";
 import { getSoftwareEstimates } from "../../services/softwareEstimateService";
-import { getAccounts } from "../../services/accountService";
-import { getLeads } from "../../services/leadService";
-import { downloadSoftwareInvoicePdf } from "../../utils/softwareInvoicePdfGenerator";
+import { getLookupAccounts as getAccounts } from "../../services/softwareLookupCache";
+import { getLookupLeads as getLeads } from "../../services/softwareLookupCache";
 import type { SoftwareEstimate } from "../../types/softwareEstimate";
 import { getSoftwarePermissions } from "../../utils/softwarePermissions";
 import { getActivities } from "../../services/activityService";
@@ -36,6 +35,9 @@ import type { SoftwareContract } from "../../types/softwareContract";
 
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
+import InvoiceGstSummary from "../../components/software-tax/InvoiceGstSummary";
+import { getGstBreakdown } from "../../utils/softwareGst";
 import "./SoftwareModules.css";
 
 function formatCurrency(
@@ -158,6 +160,10 @@ export default function SoftwareInvoices() {
     notes: "",
   });
 
+  // Latest project filter, read by loadData without making it reload every list when the filter changes
+  const projectFilterRef = useRef(projectFilter);
+  projectFilterRef.current = projectFilter;
+
   // Load Data
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -167,7 +173,7 @@ export default function SoftwareInvoices() {
         getSoftwareInvoices(),
         getSoftwareProjects().catch(() => []),
         getSoftwareContracts().catch(() => []),
-        getBillingSummary(projectFilter || undefined).catch(() => null),
+        getBillingSummary(projectFilterRef.current || undefined).catch(() => null),
         getActivities().catch(() => []),
         getSoftwareEstimates().catch(() => []),
         getAccounts().catch(() => []),
@@ -187,7 +193,7 @@ export default function SoftwareInvoices() {
     } finally {
       setLoading(false);
     }
-  }, [projectFilter]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -607,6 +613,8 @@ export default function SoftwareInvoices() {
         clientName = `${project.name} Client`;
       }
 
+      // The PDF library is large and only needed here, so it is fetched on the first download
+      const { downloadSoftwareInvoicePdf } = await import("../../utils/softwareInvoicePdfGenerator");
       const downloadedFileName = await downloadSoftwareInvoicePdf({
         invoice: fullInvoice,
         project,
@@ -2267,12 +2275,15 @@ export default function SoftwareInvoices() {
                 </div>
               </div>
 
+              <InvoiceGstSummary invoice={viewingItem} formatAmount={formatCurrency} />
+
               {/* Billed Items Table */}
               <h4 style={{ margin: "16px 0 8px 0" }}>Billed Items</h4>
               <table className="sw-data-table">
                 <thead>
                   <tr>
                     <th>Description</th>
+                    {(viewingItem.items || []).some((it) => it.sac_code) && <th>SAC</th>}
                     <th>Qty</th>
                     <th>Rate</th>
                     <th>Tax %</th>
@@ -2283,6 +2294,7 @@ export default function SoftwareInvoices() {
                   {(viewingItem.items || []).map((it) => (
                     <tr key={it.id}>
                       <td>{it.description}</td>
+                      {viewingItem.items.some((row) => row.sac_code) && <td>{it.sac_code || "—"}</td>}
                       <td>{it.quantity}</td>
                       <td>{formatCurrency(it.unit_price, viewingItem.currency)}</td>
                       <td>{it.tax_percent}%</td>
@@ -2351,6 +2363,11 @@ export default function SoftwareInvoices() {
                       <td style={{ fontSize: "0.82rem", color: "#94a3b8" }}>{cn.reason}</td>
                       <td style={{ textAlign: "right", fontWeight: 700, color: "#a855f7" }}>
                         {formatCurrency(cn.amount, viewingItem.currency)}
+                        {(getGstBreakdown(cn)?.rows ?? []).map((row) => (
+                          <div key={row.label} style={{ fontSize: "0.72rem", fontWeight: 500, color: "#64748b" }}>
+                            incl. {row.label} {formatCurrency(row.amount, viewingItem.currency)}
+                          </div>
+                        ))}
                       </td>
                     </tr>
                   ))}
@@ -2503,7 +2520,7 @@ export default function SoftwareInvoices() {
               )}
             </div>
 
-            <div className="sw-modal-footer">
+            <div className="sw-modal-footer sw-invoice-view-footer">
               {viewingItem.status === "Draft" && perms.canSendInvoices && (
                 <button
                   className="sw-btn-primary"
@@ -2534,6 +2551,7 @@ export default function SoftwareInvoices() {
                     Issue Credit Note
                   </button>
                 )}
+              <PdfDownloadButton kind="invoice" id={viewingItem.id} reference={viewingItem.invoice_number} audience="staff" label="Official PDF" />
               <button
                 className="sw-btn-download-pdf"
                 disabled={downloadingInvoiceId === viewingItem.id}
@@ -2581,7 +2599,7 @@ export default function SoftwareInvoices() {
                 ✕
               </button>
             </div>
-            <form onSubmit={handlePaymentSubmit}>
+            <form className="sw-modal-form" onSubmit={handlePaymentSubmit}>
               <div className="sw-modal-body">
                 {paymentFormError && (
                   <div
@@ -2768,7 +2786,7 @@ export default function SoftwareInvoices() {
                 ✕
               </button>
             </div>
-            <form onSubmit={handleReverseSubmit}>
+            <form className="sw-modal-form" onSubmit={handleReverseSubmit}>
               <div className="sw-modal-body">
                 {reversalError && (
                   <div
@@ -2853,7 +2871,7 @@ export default function SoftwareInvoices() {
                 ✕
               </button>
             </div>
-            <form onSubmit={handleCreditNoteSubmit}>
+            <form className="sw-modal-form" onSubmit={handleCreditNoteSubmit}>
               <div className="sw-modal-body">
                 {creditNoteError && (
                   <div

@@ -15,8 +15,10 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_db, require_active_user
 from app.core.security import create_access_token, decode_access_token
 from app.models.agency import Agency, AgencyMember, AgencySession
-from app.models.tenant import Tenant
+from app.models.refresh_session import RefreshSession
+from app.models.tenant import REAL_ESTATE_BUSINESS_TYPES, Tenant
 from app.core.timeutils import utcnow_naive
+from app.models.user import User
 
 _bearer = HTTPBearer(auto_error=False)
 AGENCY_SESSION_EXPIRE_DAYS = 7
@@ -75,6 +77,32 @@ def require_real_estate_company(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This action is restricted to Real Estate Company accounts.",
+        )
+    return {
+        **current_user,
+        "tenant_uuid": tenant.id,
+        "user_uuid": UUID(str(current_user["user_id"])),
+        "business_type": tenant.business_type,
+    }
+
+
+def require_real_estate_tenant(
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Ensure the authenticated staff user belongs to a Real Estate Company OR a paid Real Estate Agency tenant.
+
+    Used by workflows (e.g. property owners, owner mandates and payouts) that both tenant types legitimately run.
+    Tenants of any other industry or business type are rejected.
+    """
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found.")
+    if tenant.business_type not in REAL_ESTATE_BUSINESS_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This action is restricted to Real Estate Company and Real Estate Agency accounts.",
         )
     return {
         **current_user,
@@ -160,11 +188,56 @@ def require_agency_actor(
             detail="Only Real Estate Agency accounts may access this endpoint.",
         )
 
+    token_purpose = payload.get("purpose", "access")
+    if token_purpose != "access" or payload.get("mfa_verified") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Complete MFA verification before accessing agency resources.",
+        )
+    if payload.get("token_type") != "access" or not payload.get("sid"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token is not associated with a valid session.",
+        )
+
     try:
         user_id = UUID(str(payload["user_id"]))
         tenant_id = UUID(str(payload["tenant_id"]))
+        session_id = UUID(str(payload["sid"]))
     except (KeyError, ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid staff token.")
+
+    user = (
+        db.query(User)
+        .filter(User.id == user_id, User.tenant_id == tenant_id)
+        .first()
+    )
+    if not user or user.status != "Active":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account is not active.")
+
+    active_session = (
+        db.query(RefreshSession.id, RefreshSession.expires_at)
+        .filter(
+            RefreshSession.family_id == session_id,
+            RefreshSession.user_id == user_id,
+            RefreshSession.tenant_id == tenant_id,
+            RefreshSession.revoked.is_(False),
+        )
+        .first()
+    )
+    if active_session is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked or expired. Please log in again.",
+        )
+    expires_at = active_session.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) >= expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked or expired. Please log in again.",
+        )
 
     tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not tenant or tenant.status not in ("Active", "Trial"):
@@ -191,7 +264,7 @@ def require_agency_actor(
         "tenant_id": tenant.id,
         "actor_id": user_id,
         "agency_member_id": member.id if member else None,
-        "email": member.email if member else agency.verified_email,
+        "email": member.email if member else user.email,
         "role": member.role if member else "agency_agent",
     }
 

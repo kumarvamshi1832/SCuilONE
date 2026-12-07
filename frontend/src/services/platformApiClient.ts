@@ -1,5 +1,5 @@
 import axios from "axios";
-import { clearCrmAuthStorage } from "../utils/authRouting";
+import { clearCrmAuthStorage, type AuthStorageScope } from "../utils/authRouting";
 
 export const PLATFORM_ACCESS_TOKEN_KEY = "platform_access_token";
 export const PLATFORM_REFRESH_TOKEN_KEY = "platform_refresh_token";
@@ -154,7 +154,8 @@ export function savePlatformSession(
   }
 }
 
-export function clearPlatformSession(): void {
+export function clearPlatformSession(options?: { scope?: AuthStorageScope }): void {
+  const scope = options?.scope ?? "all";
   const keys = [
     PLATFORM_ACCESS_TOKEN_KEY,
     PLATFORM_REFRESH_TOKEN_KEY,
@@ -166,8 +167,12 @@ export function clearPlatformSession(): void {
     PLATFORM_TENANT_KEY,
   ];
   keys.forEach((k) => {
-    sessionStorage.removeItem(k);
-    localStorage.removeItem(k);
+    if (scope === "all" || scope === "session") {
+      sessionStorage.removeItem(k);
+    }
+    if (scope === "all" || scope === "local") {
+      localStorage.removeItem(k);
+    }
   });
 }
 

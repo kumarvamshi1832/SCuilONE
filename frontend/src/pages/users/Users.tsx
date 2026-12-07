@@ -5,11 +5,15 @@ import EditUserModal from "../../components/users/EditUserModal";
 import AddUserModal from "../../components/users/AddUserModal";
 import ProfileAvatar from "../../components/common/ProfileAvatar";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import { Pagination } from "../../components/common/Pagination";
 import "./Users.css";
+
+const USERS_PER_PAGE = 10;
 
 export default function Users() {
   const [users, setUsers] = useState<User[]>([]);
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -90,6 +94,11 @@ export default function Users() {
     (u.email || "").toLowerCase().includes(search.toLowerCase())
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / USERS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageStart = (safePage - 1) * USERS_PER_PAGE;
+  const paginatedUsers = filteredUsers.slice(pageStart, pageStart + USERS_PER_PAGE);
+
   return (
     <div className="users-page">
       {notification && (
@@ -115,7 +124,10 @@ export default function Users() {
               type="text" 
               placeholder="Search Users" 
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
             />
           </div>
           <ImportExportActions
@@ -153,7 +165,7 @@ export default function Users() {
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map(user => (
+              {paginatedUsers.map(user => (
                 <tr key={user.id}>
                   <td>
                     <div className="user-cell">
@@ -208,6 +220,15 @@ export default function Users() {
               )}
             </tbody>
           </table>
+        )}
+        {!loading && !error && (
+          <Pagination
+            currentPage={safePage}
+            totalItems={filteredUsers.length}
+            pageSize={USERS_PER_PAGE}
+            onPageChange={setCurrentPage}
+            entityName="users"
+          />
         )}
       </div>
 

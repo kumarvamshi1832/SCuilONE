@@ -17,9 +17,13 @@ export const getCustomerPortalUsers = async (): Promise<
 };
 
 export const inviteCustomerContact = async (
-  contactId: string
+  contactId: string,
+  options: { createAccountIfMissing?: boolean } = {}
 ): Promise<PortalInviteResponse> => {
-  const payload: PortalInviteCreate = { contact_id: contactId };
+  const payload: PortalInviteCreate = {
+    contact_id: contactId,
+    ...(options.createAccountIfMissing ? { create_account_if_missing: true } : {}),
+  };
   const response = await apiClient.post<PortalInviteResponse>(
     `${BASE_URL}/invitations`,
     payload

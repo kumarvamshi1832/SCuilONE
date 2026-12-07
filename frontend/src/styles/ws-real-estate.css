@@ -1,0 +1,207 @@
+/*
+ * Real-estate workspace identity: deep navy, royal blue and muted teal on a warm grey page.
+ * Only re-points the --ui-* tokens (tokens.css) while a real-estate workspace is on screen, so
+ * every screen, dialog and menu of that workspace shares one palette and other industries keep
+ * theirs. Set on the root element (via :has) so dialogs rendered into <body> pick it up too.
+ *
+ * Every token overridden for light is overridden for dark as well: the light block is more
+ * specific than the base dark block in tokens.css. Both blocks are also set on <body>, because
+ * tokens.css declares its dark values on body.dark and those would shadow the root ones.
+ */
+
+:root:has(.dashboard-wrapper.ws-real-estate),
+body:has(.dashboard-wrapper.ws-real-estate) {
+  --ws-navy: #172554;
+  --ws-navy-2: #1e2f66;
+  --ws-teal: #0f8b83;
+  --ws-teal-soft: #e7f4f3;
+
+  --ui-bg: #f5f6f8;
+  --ui-surface: #ffffff;
+  --ui-surface-2: #f1f3f6;
+  --ui-surface-hover: #f8f9fb;
+  --ui-border: #e5e7eb;
+  --ui-border-strong: #d0d5dd;
+  --ui-text: #182230;
+  --ui-text-2: #475467;
+  /* 4.5:1 or more on the page and on --ui-surface-2 (table header rows). */
+  --ui-text-3: #5f6b7c;
+
+  --ui-primary: #3457d5;
+  --ui-primary-hover: #2a48b8;
+  --ui-primary-soft: #edf1fd;
+  --ui-primary-text: #2c4bc2;
+  --ui-primary-ring: rgba(52, 87, 213, 0.42);
+
+  --ui-sidebar-bg: #172554;
+  --ui-sidebar-border: #24346d;
+  --ui-sidebar-text: #dfe5f6;
+  --ui-sidebar-text-2: #a7b3d9;
+  --ui-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --ui-sidebar-active-bg: rgba(111, 140, 240, 0.2);
+  --ui-sidebar-accent: #93a9f6;
+
+  --ui-success: #11735b;
+  --ui-success-bg: #ebf6f2;
+  --ui-success-border: #bfe3d6;
+  --ui-success-fill: #16866a;
+  --ui-warning: #94661f;
+  --ui-warning-bg: #fbf5ea;
+  --ui-warning-border: #efd9b2;
+  --ui-warning-fill: #c58a32;
+  --ui-danger: #a83c41;
+  --ui-danger-bg: #fbeeee;
+  --ui-danger-border: #f0c8ca;
+  --ui-danger-fill: #c84b50;
+
+  --ui-chart-1: #3457d5;
+  --ui-chart-track: #eceff3;
+
+  --ui-shadow-raised: 0 1px 2px rgba(24, 34, 48, 0.05);
+}
+
+html[data-theme="dark"]:has(.dashboard-wrapper.ws-real-estate),
+body.dark:has(.dashboard-wrapper.ws-real-estate) {
+  --ws-navy: #16224f;
+  --ws-navy-2: #1f2d63;
+  --ws-teal: #3fb5ab;
+  --ws-teal-soft: rgba(63, 181, 171, 0.14);
+
+  /* Slate: a blue-grey page with cards one clear step lighter. --ui-text-3 is lifted so the
+     quietest label still reads on --ui-surface-2. */
+  --ui-bg: #0f172a;
+  --ui-surface: #1e293b;
+  --ui-surface-2: #263349;
+  --ui-surface-hover: #233046;
+  --ui-border: #334155;
+  --ui-border-strong: #475569;
+  --ui-text: #e8ecf4;
+  --ui-text-2: #b6bfcf;
+  --ui-text-3: #9aa6ba;
+
+  /* White button text needs 4.5:1 on the fill, so the dark primary is a step deeper and hover goes
+     deeper still, not lighter. */
+  --ui-primary: #4a6ce0;
+  --ui-primary-hover: #4263d6;
+  --ui-primary-soft: rgba(85, 119, 230, 0.16);
+  --ui-primary-text: #a8baf6;
+  --ui-primary-ring: rgba(168, 186, 246, 0.55);
+
+  --ui-sidebar-bg: #0f1a3d;
+  --ui-sidebar-border: #1d2a55;
+  --ui-sidebar-text: #dfe5f6;
+  --ui-sidebar-text-2: #9eabd3;
+  --ui-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --ui-sidebar-active-bg: rgba(111, 140, 240, 0.22);
+  --ui-sidebar-accent: #93a9f6;
+
+  --ui-success: #7ed3b8;
+  --ui-success-bg: rgba(22, 134, 106, 0.18);
+  --ui-success-border: rgba(77, 191, 156, 0.34);
+  --ui-success-fill: #3fb08d;
+  --ui-warning: #ecc485;
+  --ui-warning-bg: rgba(197, 138, 50, 0.16);
+  --ui-warning-border: rgba(226, 178, 102, 0.34);
+  --ui-warning-fill: #e0aa57;
+  --ui-danger: #f0a3a6;
+  --ui-danger-bg: rgba(200, 75, 80, 0.16);
+  --ui-danger-border: rgba(232, 134, 138, 0.36);
+  --ui-danger-fill: #e2777c;
+
+  --ui-chart-1: #7a95f0;
+  --ui-chart-track: #2d3b52;
+
+  --ui-shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* ─── Sidebar ─── */
+
+/* The brand block lines up with the 56px header beside it. */
+.dashboard-wrapper.ws-real-estate .sidebar-brand {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.dashboard-wrapper.ws-real-estate .brand-full-heading {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.dashboard-wrapper.ws-real-estate .sidebar-brand .text-blue {
+  color: #93a9f6;
+}
+
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-standalone-item,
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-group-header,
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-subitem {
+  border-radius: 6px;
+}
+
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-standalone-item.active,
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-subitem.active {
+  font-weight: 600;
+}
+
+/* Groups read as sections: a quiet guide line for the children and a flat active marker in the
+   workspace teal instead of the raised shadow. Style only; names, order and links untouched. */
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar.expanded .nav-group-children {
+  border-left-color: rgba(255, 255, 255, 0.1);
+}
+
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-subitem.active,
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-standalone-item.active {
+  border-left-color: transparent;
+  box-shadow: inset 2px 0 0 #7fd6cd;
+}
+
+.dashboard-wrapper.ws-real-estate .dashboard-sidebar .nav-group-header.has-active .nav-group-title {
+  color: #ffffff;
+}
+
+/* ─── Header: the workspace switcher and the current page read as one breadcrumb ─── */
+.dashboard-wrapper.ws-real-estate .header-page-title {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+/* ─── Content frame: wider gutters on large screens instead of a narrow centred column ─── */
+@media (min-width: 1440px) {
+  .dashboard-wrapper.ws-real-estate .dashboard-content {
+    padding: 28px 32px;
+  }
+}
+
+@media (min-width: 1800px) {
+  .dashboard-wrapper.ws-real-estate .dashboard-content {
+    padding: 32px 40px;
+  }
+}
+
+/* ─── Global search: workspace surface and focus colours, a little wider on desktops ─── */
+.dashboard-wrapper.ws-real-estate .global-search-wrapper .global-search-box {
+  border-color: var(--ui-border);
+  background-color: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-real-estate .global-search-wrapper .global-search-box:focus-within,
+.dashboard-wrapper.ws-real-estate .global-search-wrapper .global-search-box.focused {
+  border-color: var(--ui-primary);
+  background-color: var(--ui-surface);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+@media (min-width: 1280px) {
+  .dashboard-wrapper.ws-real-estate .header-left {
+    flex: 1 1 auto;
+  }
+
+  .dashboard-wrapper.ws-real-estate .global-search-wrapper {
+    max-width: 480px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

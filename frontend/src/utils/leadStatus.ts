@@ -14,6 +14,18 @@ export const LEAD_STATUS_CONVERTED = "Converted";
 /** User-facing label for the internal "Converted" lead status. */
 export const LEAD_STATUS_CONVERTED_LABEL = "Won";
 
+/** The lead statuses the Leads screen supports, in lifecycle order. */
+export const LEAD_STATUSES = ["New", "Contacted", "Qualified", "Converted", "Lost"];
+
+/**
+ * The supported status a stored value refers to, ignoring case and surrounding spaces (the same
+ * way the dashboard API counts statuses). Any other value is returned trimmed, as its own status.
+ */
+export function canonicalLeadStatus(status?: string | null): string {
+  const value = (status || "").trim();
+  return LEAD_STATUSES.find((s) => s.toLowerCase() === value.toLowerCase()) ?? value;
+}
+
 /** Returns the user-facing label for an internal lead status value. */
 export function getLeadStatusLabel(status?: string | null): string {
   if (!status) return "";

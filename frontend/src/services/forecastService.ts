@@ -14,11 +14,12 @@ import type {
  *   GET /stages                          permission pipeline.view (pipeline_id)
  *   PUT /stages/{stage_id}/probability   permission pipeline.update, body {probability: 0-100}
  *
- * If backend forecast router is disabled (returns 404), seamlessly computes the weighted forecast
- * from real deals returned by /api/v1/deals/.
+ * In the active backend (backend/app/main.py), `forecast_router` is currently disabled (# app.include_router(forecast_router)).
+ * Default `backendForecastAvailable` to `false` so the client avoids triggering a 404 on `/api/v1/forecast/summary`
+ * and seamlessly computes weighted forecasts from the active `/api/v1/deals/` API.
  */
 
-let backendForecastAvailable: boolean | null = null;
+let backendForecastAvailable: boolean | null = false;
 
 export const isForecastSupported = (): boolean => true;
 

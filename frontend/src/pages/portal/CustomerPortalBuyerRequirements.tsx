@@ -14,6 +14,7 @@ import {
 import {
   createPortalBuyerRequirement,
   getPortalBuyerRequirements,
+  getPortalExperienceProfile,
   getPortalRequirementMatches,
 } from "../../services/customerPortalBuyerRequirementService";
 import { getPortalOffers } from "../../services/customerPortalOfferService";
@@ -25,6 +26,7 @@ import { PROPERTY_TYPES, AREA_UNITS } from "../../types/property";
 import type {
   PortalBuyerRequirement,
   PortalBuyerRequirementCreate,
+  PortalExperienceProfile,
   PortalRequirementType,
 } from "../../types/customerPortalBuyerRequirement";
 import "./CustomerPortalTickets.css";
@@ -158,6 +160,7 @@ export default function CustomerPortalBuyerRequirements({ embedded = false, onCo
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [experience, setExperience] = useState<PortalExperienceProfile | null>(null);
 
   const showToast = (message: string, type: "success" | "error" = "success") => {
     setToast({ message, type });
@@ -222,6 +225,23 @@ export default function CustomerPortalBuyerRequirements({ embedded = false, onCo
   useEffect(() => {
     loadRequirements();
   }, [loadRequirements]);
+
+  useEffect(() => {
+    if (!isRealEstate) return;
+    let cancelled = false;
+    // If this lookup fails the button stays available: the server still decides whether a requirement is accepted.
+    getPortalExperienceProfile()
+      .then((result) => {
+        if (!cancelled) setExperience(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isRealEstate]);
+
+  const canCreate = experience?.can_submit_new_requirements !== false;
+  const sourceAgency = experience?.source_agency ?? null;
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -361,11 +381,33 @@ export default function CustomerPortalBuyerRequirements({ embedded = false, onCo
             </>
           )}
         </div>
-        <button className="btn-primary" onClick={openCreate}>
-          <PlusIcon size={16} />
-          <span>New Requirement</span>
-        </button>
+        {canCreate && (
+          <button className="btn-primary" onClick={openCreate}>
+            <PlusIcon size={16} />
+            <span>New Requirement</span>
+          </button>
+        )}
       </div>
+
+      {!canCreate && (
+        <div className="cp-req-scope-notice" role="note">
+          <AlertCircleIcon size={18} />
+          <span>
+            Your portal access covers your booked property, payments, handover and support. For a new property
+            requirement, please contact {sourceAgency?.display_name ?? "your real estate agency"}.
+            {sourceAgency?.email && (
+              <>
+                {" "}Email: <a href={`mailto:${sourceAgency.email}`}>{sourceAgency.email}</a>.
+              </>
+            )}
+            {sourceAgency?.phone && (
+              <>
+                {" "}Phone: <a href={`tel:${sourceAgency.phone}`}>{sourceAgency.phone}</a>.
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
       <div className="cp-req-toolbar">
         <span className="cp-req-summary">
@@ -422,11 +464,17 @@ export default function CustomerPortalBuyerRequirements({ embedded = false, onCo
           <div className="cp-empty-state">
             <BuildingIcon size={40} />
             <h3>No requirements yet</h3>
-            <p>Create your first requirement and we will start matching properties for you.</p>
-            <button className="btn-primary" style={{ marginTop: 16 }} onClick={openCreate}>
-              <PlusIcon size={16} />
-              <span>New Requirement</span>
-            </button>
+            <p>
+              {canCreate
+                ? "Create your first requirement and we will start matching properties for you."
+                : "There are no property requirements on your account."}
+            </p>
+            {canCreate && (
+              <button className="btn-primary" style={{ marginTop: 16 }} onClick={openCreate}>
+                <PlusIcon size={16} />
+                <span>New Requirement</span>
+              </button>
+            )}
           </div>
         </div>
       ) : visibleRequirements.length === 0 ? (

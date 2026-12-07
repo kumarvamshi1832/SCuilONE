@@ -1,5 +1,13 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { registerUser } from "../../services/authService";
 import type { RegisterRequest } from "../../types/auth";
 import { useTheme } from "../../context/ThemeContext";
@@ -22,8 +30,55 @@ const industries = [
   "B2B Sales",
 ];
 
-export default function Register() {
+export interface RegisterProps {
+  defaultIndustry?: string;
+  defaultBusinessType?: "real_estate_company" | "real_estate_agency";
+  mode?: "standard" | "agency";
+}
+
+function validatePasswordPolicy(
+  password: string,
+  identifiers: string[]
+): string | null {
+  if (password.length < 15) {
+    return "Password must be at least 15 characters long.";
+  }
+  if (password.length > 128) {
+    return "Password must not exceed 128 characters.";
+  }
+  if (!/[A-Z]/.test(password)) {
+    return "Password must include at least one uppercase letter.";
+  }
+  if (!/[a-z]/.test(password)) {
+    return "Password must include at least one lowercase letter.";
+  }
+  if (!/\d/.test(password)) {
+    return "Password must include at least one digit.";
+  }
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    return "Password must include at least one special character (e.g. !@#$%).";
+  }
+  if (/(.)\1\1\1/.test(password)) {
+    return "Password must not contain 4 or more identical characters in a row.";
+  }
+  const lower = password.toLowerCase();
+  for (const rawIdent of identifiers) {
+    for (const part of rawIdent.toLowerCase().split(/[@._\-\s]+/)) {
+      if (part.length >= 3 && lower.includes(part)) {
+        return "Password must not contain parts of your name, company name, or email.";
+      }
+    }
+  }
+  return null;
+}
+
+export default function Register({
+  defaultIndustry = "",
+  defaultBusinessType = "real_estate_company",
+  mode = "standard",
+}: RegisterProps) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { theme, toggleTheme } = useTheme();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -31,16 +86,52 @@ export default function Register() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  // Custom Industry dropdown state
+  const [industryOpen, setIndustryOpen] = useState(false);
+  const [industryClosing, setIndustryClosing] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const [dropdownMaxHeight, setDropdownMaxHeight] = useState<number>(230);
+
+  const cardRef = useRef<HTMLDivElement>(null);
+  const industryContainerRef = useRef<HTMLDivElement>(null);
+  const industryTriggerRef = useRef<HTMLButtonElement>(null);
+  const industryOptionRefs = useRef<Array<HTMLLIElement | null>>([]);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const queryAccountType = searchParams.get("account_type");
+  const queryIndustry = searchParams.get("industry");
+  const queryBusinessType = searchParams.get("business_type");
+  const wantsAgencyFlow =
+    queryAccountType === "agency" ||
+    queryBusinessType === "real_estate_agency" ||
+    defaultBusinessType === "real_estate_agency" ||
+    mode === "agency";
+  const resolvedBusinessType: "real_estate_company" | "real_estate_agency" =
+    wantsAgencyFlow ? "real_estate_agency" : "real_estate_company";
+  const resolvedIndustry =
+    (queryIndustry && industries.includes(queryIndustry) ? queryIndustry : "") ||
+    (defaultIndustry && industries.includes(defaultIndustry) ? defaultIndustry : "") ||
+    (wantsAgencyFlow ? "Real Estate" : "");
+
   const [formData, setFormData] = useState({
     company_name: "",
     company_email: "",
     phone: "",
-    industry: "",
+    industry: resolvedIndustry,
+    business_type: resolvedBusinessType,
+    rera_registration_number: "",
+    city: "",
+    state: "",
+    office_address: "",
     full_name: "",
     email: "",
     password: "",
     confirm_password: "",
   });
+
+  const isRealEstateIndustry = formData.industry === "Real Estate";
+  const isAgencyRegistration =
+    isRealEstateIndustry && formData.business_type === "real_estate_agency";
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -49,6 +140,143 @@ export default function Register() {
     setError("");
   };
 
+  const updateDropdownBounds = useCallback(() => {
+    const triggerEl = industryContainerRef.current;
+    if (!triggerEl) return;
+
+    const triggerRect = triggerEl.getBoundingClientRect();
+    const cardEl = cardRef.current;
+    const cardStyles = cardEl ? window.getComputedStyle(cardEl) : null;
+    const isCardScrollable =
+      cardStyles && (cardStyles.overflowY === "auto" || cardStyles.overflowY === "scroll");
+
+    const bottomLimit =
+      cardEl && isCardScrollable
+        ? Math.min(window.innerHeight, cardEl.getBoundingClientRect().bottom)
+        : window.innerHeight;
+
+    const availableBelow = bottomLimit - triggerRect.bottom - 14;
+    setDropdownMaxHeight(Math.min(230, Math.max(128, Math.floor(availableBelow))));
+  }, []);
+
+  const closeIndustryDropdown = useCallback((restoreFocus = false) => {
+    if (!industryOpen && !industryClosing) return;
+    setIndustryClosing(true);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setIndustryOpen(false);
+      setIndustryClosing(false);
+      closeTimerRef.current = null;
+    }, 130);
+    if (restoreFocus) {
+      industryTriggerRef.current?.focus();
+    }
+  }, [industryClosing, industryOpen]);
+
+  const openIndustryDropdown = useCallback(() => {
+    if (loading) return;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    updateDropdownBounds();
+    setIndustryClosing(false);
+    setIndustryOpen(true);
+    const currentIdx = industries.indexOf(formData.industry);
+    setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
+  }, [formData.industry, loading, updateDropdownBounds]);
+
+  const handleSelectIndustry = useCallback(
+    (selected: string) => {
+      setFormData((prev) => ({ ...prev, industry: selected }));
+      setError("");
+      closeIndustryDropdown(true);
+    },
+    [closeIndustryDropdown]
+  );
+
+  const handleIndustryKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (loading) return;
+
+    if (!industryOpen || industryClosing) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openIndustryDropdown();
+      }
+      return;
+    }
+
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeIndustryDropdown(true);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % industries.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + industries.length) % industries.length);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setHighlightedIndex(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setHighlightedIndex(industries.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetIndex = highlightedIndex >= 0 ? highlightedIndex : 0;
+      const option = industries[targetIndex];
+      if (option) {
+        handleSelectIndustry(option);
+      }
+    } else if (e.key === "Tab") {
+      closeIndustryDropdown(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!industryOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (
+        industryContainerRef.current &&
+        !industryContainerRef.current.contains(event.target as Node)
+      ) {
+        closeIndustryDropdown(false);
+      }
+    };
+
+    const handleResize = () => updateDropdownBounds();
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [closeIndustryDropdown, industryOpen, updateDropdownBounds]);
+
+  useEffect(() => {
+    if (industryOpen && highlightedIndex >= 0) {
+      industryOptionRefs.current[highlightedIndex]?.scrollIntoView({
+        block: "nearest",
+      });
+    }
+  }, [highlightedIndex, industryOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
@@ -56,25 +284,56 @@ export default function Register() {
 
     const email = formData.email.trim().toLowerCase();
     const companyEmail = formData.company_email.trim().toLowerCase();
+    const companyName = formData.company_name.trim();
+    const fullName = formData.full_name.trim();
+    const phone = formData.phone.trim();
 
-    if (formData.password !== formData.confirm_password) {
-      setError("Passwords do not match.");
-      return;
-    }
-    if (formData.password.length < 6) {
-      setError("Password must contain at least 6 characters.");
+    if (!companyName) {
+      setError(
+        isAgencyRegistration
+          ? "Please enter your agency name."
+          : "Please enter your company name."
+      );
       return;
     }
     if (!formData.industry) {
       setError("Please select an industry.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError("Please enter a valid email address.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail)) {
+      setError("Please enter a valid company/agency email address.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail)) {
-      setError("Please enter a valid company email address.");
+    if (!phone || phone.replace(/\D/g, "").length < 7) {
+      setError("Please enter a valid contact phone number.");
+      return;
+    }
+    if (!fullName) {
+      setError("Please enter the owner/contact person's full name.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Please enter a valid owner email address.");
+      return;
+    }
+    if (isAgencyRegistration) {
+      if (!formData.city.trim() || !formData.state.trim()) {
+        setError("Please enter both City and State for Real Estate Agency registration.");
+        return;
+      }
+    }
+    const passwordPolicyError = validatePasswordPolicy(formData.password, [
+      email,
+      companyEmail,
+      companyName,
+      fullName,
+    ]);
+    if (passwordPolicyError) {
+      setError(passwordPolicyError);
+      return;
+    }
+    if (formData.password !== formData.confirm_password) {
+      setError("Passwords do not match.");
       return;
     }
 
@@ -82,11 +341,26 @@ export default function Register() {
 
     try {
       const payload: RegisterRequest = {
-        company_name: formData.company_name.trim(),
+        company_name: companyName,
         company_email: companyEmail,
-        phone: formData.phone.trim(),
+        phone,
         industry: formData.industry,
-        full_name: formData.full_name.trim(),
+        ...(formData.industry === "Real Estate"
+          ? formData.business_type === "real_estate_agency"
+            ? {
+                business_type: "real_estate_agency" as const,
+                ...(formData.rera_registration_number.trim()
+                  ? { rera_registration_number: formData.rera_registration_number.trim() }
+                  : {}),
+                ...(formData.city.trim() ? { city: formData.city.trim() } : {}),
+                ...(formData.state.trim() ? { state: formData.state.trim() } : {}),
+                ...(formData.office_address.trim()
+                  ? { office_address: formData.office_address.trim() }
+                  : {}),
+              }
+            : { business_type: "real_estate_company" as const }
+          : {}),
+        full_name: fullName,
         email: email,
         password: formData.password,
         confirm_password: formData.confirm_password,
@@ -244,29 +518,39 @@ export default function Register() {
 
           {/* RIGHT TRANSPARENT GLASS REGISTRATION CARD */}
           <section className="right-interactive-card-area register-card-wrapper">
-            <div className="register-card-glassmorphism">
+            <div ref={cardRef} className="register-card-glassmorphism">
               {/* Card Header */}
               <div className="register-card-header">
-                <span className="card-welcome-tag">GET STARTED</span>
+                <span className="card-welcome-tag">
+                  {isAgencyRegistration ? "AGENCY WORKSPACE" : "GET STARTED"}
+                </span>
                 <h2 className="card-title-main">
-                  <span className="title-prefix">Create your </span>
-                  <span className="title-crm-accent">account</span>
+                  <span className="title-prefix">
+                    {isAgencyRegistration ? "Register your " : "Create your "}
+                  </span>
+                  <span className="title-crm-accent">
+                    {isAgencyRegistration ? "agency" : "account"}
+                  </span>
                 </h2>
                 <p className="card-subtitle-desc">
-                  Join your SCuilONE CRM workspace
+                  {isAgencyRegistration
+                    ? "Launch your Real Estate Agency workspace on SCuilONE CRM"
+                    : "Join your SCuilONE CRM workspace"}
                 </p>
               </div>
 
               {/* Registration Form */}
               <form onSubmit={handleSubmit} className="register-interactive-form" noValidate>
-                {/* COMPANY DETAILS SECTION */}
+                {/* COMPANY / AGENCY DETAILS SECTION */}
                 <div className="form-category-block">
-                  <span className="category-section-title">COMPANY DETAILS</span>
+                  <span className="category-section-title">
+                    {isAgencyRegistration ? "AGENCY DETAILS" : "COMPANY DETAILS"}
+                  </span>
                   <div className="form-fields-2col">
-                    {/* Company Name */}
+                    {/* Company / Agency Name */}
                     <div className="form-group-item">
                       <label htmlFor="company_name" className="input-field-label">
-                        Company Name
+                        {isAgencyRegistration ? "Agency Name" : "Company Name"}
                       </label>
                       <div className="input-box-container">
                         <span className="input-leading-icon" aria-hidden="true">
@@ -285,7 +569,11 @@ export default function Register() {
                           name="company_name"
                           type="text"
                           className="styled-input-control"
-                          placeholder="Enter company name"
+                          placeholder={
+                            isAgencyRegistration
+                              ? "Enter agency name"
+                              : "Enter company name"
+                          }
                           value={formData.company_name}
                           onChange={handleChange}
                           disabled={loading}
@@ -295,43 +583,255 @@ export default function Register() {
                     </div>
 
                     {/* Industry Dropdown */}
-                    <div className="form-group-item">
+                    <div
+                      className={`form-group-item ${industryOpen ? "has-open-dropdown" : ""
+                        }`}
+                    >
                       <label htmlFor="industry" className="input-field-label">
                         Industry
                       </label>
-                      <div className="input-box-container select-box-container">
+                      <div
+                        ref={industryContainerRef}
+                        className={`input-box-container select-box-container ${industryOpen && !industryClosing ? "is-open" : ""
+                          }`}
+                      >
                         <span className="input-leading-icon" aria-hidden="true">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
                             <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
                           </svg>
                         </span>
-                        <select
+                        <button
+                          ref={industryTriggerRef}
                           id="industry"
-                          name="industry"
-                          className="styled-select-control"
-                          value={formData.industry}
-                          onChange={handleChange}
+                          type="button"
+                          role="combobox"
+                          aria-haspopup="listbox"
+                          aria-expanded={industryOpen && !industryClosing}
+                          aria-controls="industry-listbox"
+                          aria-activedescendant={
+                            industryOpen && highlightedIndex >= 0
+                              ? `industry-option-${highlightedIndex}`
+                              : undefined
+                          }
+                          aria-required="true"
+                          className="styled-select-trigger"
+                          onClick={() => {
+                            if (industryOpen && !industryClosing) {
+                              closeIndustryDropdown(false);
+                            } else {
+                              openIndustryDropdown();
+                            }
+                          }}
+                          onKeyDown={handleIndustryKeyDown}
                           disabled={loading}
-                          required
                         >
-                          <option value="" disabled>Select Industry</option>
-                          {industries.map((ind) => (
-                            <option key={ind} value={ind}>{ind}</option>
-                          ))}
-                        </select>
-                        <span className="select-trailing-arrow" aria-hidden="true">
+                          <span
+                            className={`selected-value-display ${!formData.industry ? "is-placeholder" : ""
+                              }`}
+                          >
+                            {formData.industry || "Select Industry"}
+                          </span>
+                        </button>
+                        <span
+                          className={`select-trailing-arrow ${industryOpen && !industryClosing ? "is-open" : ""
+                            }`}
+                          aria-hidden="true"
+                        >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <polyline points="6 9 12 15 18 9" />
                           </svg>
                         </span>
+
+                        {industryOpen && (
+                          <ul
+                            id="industry-listbox"
+                            role="listbox"
+                            aria-label="Industry options"
+                            className={`custom-dropdown-menu ${industryClosing ? "is-closing" : ""
+                              }`}
+                            style={{ maxHeight: `${dropdownMaxHeight}px` }}
+                          >
+                            {industries.map((ind, idx) => {
+                              const isSelected = formData.industry === ind;
+                              const isHighlighted = highlightedIndex === idx;
+                              return (
+                                <li
+                                  key={ind}
+                                  id={`industry-option-${idx}`}
+                                  ref={(el) => {
+                                    industryOptionRefs.current[idx] = el;
+                                  }}
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  className={`custom-dropdown-item ${isSelected ? "is-selected" : ""
+                                    } ${isHighlighted ? "is-highlighted" : ""}`}
+                                  onMouseEnter={() => setHighlightedIndex(idx)}
+                                  onMouseDown={(e) => {
+                                    // Prevent blur before selection on touch/mouse devices
+                                    e.preventDefault();
+                                  }}
+                                  onClick={() => handleSelectIndustry(ind)}
+                                >
+                                  <span className="dropdown-item-label">{ind}</span>
+                                  {isSelected && (
+                                    <svg
+                                      className="dropdown-item-check"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2.5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <polyline points="20 6 9 17 4 12" />
+                                    </svg>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </div>
                     </div>
 
-                    {/* Company Email */}
+                    {isRealEstateIndustry && (
+                      <div
+                        className={`form-group-item ${!isAgencyRegistration ? "form-group-span-2" : ""}`}
+                      >
+                        <label htmlFor="business_type" className="input-field-label">
+                          Real Estate Business Type
+                        </label>
+                        <div className="input-box-container select-box-container">
+                          <select
+                            id="business_type"
+                            name="business_type"
+                            className="styled-select-control agency-native-select"
+                            value={formData.business_type}
+                            onChange={handleChange}
+                            disabled={loading}
+                          >
+                            <option value="real_estate_company">
+                              Real Estate Company / Developer
+                            </option>
+                            <option value="real_estate_agency">
+                              Real Estate Agency / Brokerage
+                            </option>
+                          </select>
+                          <span className="select-trailing-arrow" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {isAgencyRegistration && (
+                      <>
+                        <div className="form-group-item">
+                          <label htmlFor="rera_registration_number" className="input-field-label">
+                            RERA / License Number
+                          </label>
+                          <div className="input-box-container">
+                            <span className="input-leading-icon" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                              </svg>
+                            </span>
+                            <input
+                              id="rera_registration_number"
+                              name="rera_registration_number"
+                              type="text"
+                              className="styled-input-control"
+                              placeholder="e.g. RERA-MH-2026-001"
+                              value={formData.rera_registration_number}
+                              onChange={handleChange}
+                              disabled={loading}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="form-group-item">
+                          <label htmlFor="city" className="input-field-label">
+                            City *
+                          </label>
+                          <div className="input-box-container">
+                            <span className="input-leading-icon" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                                <circle cx="12" cy="10" r="3" />
+                              </svg>
+                            </span>
+                            <input
+                              id="city"
+                              name="city"
+                              type="text"
+                              className="styled-input-control"
+                              placeholder="Enter city"
+                              value={formData.city}
+                              onChange={handleChange}
+                              disabled={loading}
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div className="form-group-item">
+                          <label htmlFor="state" className="input-field-label">
+                            State *
+                          </label>
+                          <div className="input-box-container">
+                            <span className="input-leading-icon" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                              </svg>
+                            </span>
+                            <input
+                              id="state"
+                              name="state"
+                              type="text"
+                              className="styled-input-control"
+                              placeholder="Enter state"
+                              value={formData.state}
+                              onChange={handleChange}
+                              disabled={loading}
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div className="form-group-item form-group-span-2">
+                          <label htmlFor="office_address" className="input-field-label">
+                            Office Address
+                          </label>
+                          <div className="input-box-container">
+                            <span className="input-leading-icon" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                <polyline points="9 22 9 12 15 12 15 22" />
+                              </svg>
+                            </span>
+                            <input
+                              id="office_address"
+                              name="office_address"
+                              type="text"
+                              className="styled-input-control"
+                              placeholder="Enter registered office street / suite address"
+                              value={formData.office_address}
+                              onChange={handleChange}
+                              disabled={loading}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Company / Agency Email */}
                     <div className="form-group-item">
                       <label htmlFor="company_email" className="input-field-label">
-                        Company Email
+                        {isAgencyRegistration ? "Agency Email" : "Company Email"}
                       </label>
                       <div className="input-box-container">
                         <span className="input-leading-icon" aria-hidden="true">
@@ -345,7 +845,7 @@ export default function Register() {
                           name="company_email"
                           type="email"
                           className="styled-input-control"
-                          placeholder="Enter company email"
+                          placeholder={isAgencyRegistration ? "Enter agency email" : "Enter company email"}
                           value={formData.company_email}
                           onChange={handleChange}
                           disabled={loading}
@@ -529,6 +1029,22 @@ export default function Register() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Password Policy Live Helper */}
+                  <div className="password-policy-strip" aria-label="Password requirements">
+                    <span className={`policy-chip ${formData.password.length >= 15 ? "met" : ""}`}>
+                      15+ chars
+                    </span>
+                    <span className={`policy-chip ${/[A-Z]/.test(formData.password) && /[a-z]/.test(formData.password) ? "met" : ""}`}>
+                      Upper &amp; lower
+                    </span>
+                    <span className={`policy-chip ${/\d/.test(formData.password) ? "met" : ""}`}>
+                      Number
+                    </span>
+                    <span className={`policy-chip ${/[^A-Za-z0-9\s]/.test(formData.password) ? "met" : ""}`}>
+                      Symbol
+                    </span>
+                  </div>
                 </div>
 
                 {/* Persistent Error Alert */}
@@ -600,6 +1116,18 @@ export default function Register() {
                 >
                   Sign In
                 </button>
+                {isAgencyRegistration && (
+                  <>
+                    <span className="register-prompt-divider">•</span>
+                    <button
+                      type="button"
+                      className="register-action-btn"
+                      onClick={() => navigate("/agency/login")}
+                    >
+                      Agency Portal
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </section>

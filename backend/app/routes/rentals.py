@@ -363,7 +363,8 @@ def staff_list_rental_booking_requests(
         q = q.filter(RentalBookingRequest.channel == channel)
     if property_id:
         q = q.filter(RentalBookingRequest.property_id == property_id)
-    rows = q.order_by(RentalBookingRequest.created_at.desc()).all()
+    # Newest first; the id breaks ties so the order is stable between refreshes.
+    rows = q.order_by(RentalBookingRequest.created_at.desc(), RentalBookingRequest.id.desc()).all()
     changed = False
     for row in rows:
         if expire_single_rental_booking_request(db, row):

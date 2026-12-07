@@ -40,6 +40,40 @@ export interface CreateLeadRequest {
   override_reason?: string | null;
 }
 
+export interface LeadConvertRequest {
+  create_account: boolean;
+  account_name?: string | null;
+  create_deal: boolean;
+  deal_name?: string | null;
+  deal_amount?: number | null;
+  deal_stage?: string;
+  expected_close_date?: string | null;
+  notes?: string | null;
+}
+
+export interface LeadConvertResponse {
+  lead_id: string;
+  lead_status: string;
+  contact_id: string;
+  contact_created: boolean;
+  account_id?: string | null;
+  account_created: boolean;
+  deal_id?: string | null;
+  deal_created: boolean;
+}
+
+export interface LeadConversionAuditItem {
+  id: string;
+  user_id?: string | null;
+  action: string;
+  module: string;
+  record_id?: string | null;
+  description?: string | null;
+  before_data?: Record<string, unknown> | null;
+  after_data?: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface UpdateLeadRequest {
   full_name?: string;
   email?: string;
@@ -51,4 +85,38 @@ export interface UpdateLeadRequest {
   notes?: string | null;
   override_capacity?: boolean;
   override_reason?: string | null;
+}
+
+export interface LeadConvertRequest {
+  create_account: boolean;
+  account_name?: string | null;
+  create_deal: boolean;
+  deal_name?: string | null;
+  deal_amount?: number | null;
+  deal_stage?: string;
+  expected_close_date?: string | null;
+  notes?: string | null;
+}
+
+export interface LeadConvertResponse {
+  lead_id: string;
+  lead_status: string;
+  contact_id: string;
+  contact_created: boolean;
+  account_id?: string | null;
+  account_created: boolean;
+  deal_id?: string | null;
+  deal_created: boolean;
+}
+
+export interface LeadConversionAuditItem {
+  id: string;
+  user_id?: string | null;
+  action: string;
+  module: string;
+  record_id?: string | null;
+  description?: string | null;
+  before_data?: Record<string, unknown> | null;
+  after_data?: Record<string, unknown> | null;
+  created_at: string;
 }

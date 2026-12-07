@@ -84,13 +84,15 @@ export default function SoftwareDeliveryReports() {
       setProjects(projs);
       setSprints(sprts);
 
-      if (projs.length > 0 && projs[0] && !selectedProjectId) {
-        setSelectedProjectId(projs[0].id);
+      // Functional update keeps this loader stable, so choosing a project does not refetch the lists.
+      const firstProject = projs[0];
+      if (firstProject) {
+        setSelectedProjectId((current) => current || firstProject.id);
       }
     } catch (err: any) {
       setError(err?.message || "Failed to load projects list");
     }
-  }, [selectedProjectId]);
+  }, []);
 
   useEffect(() => {
     loadInitialData();
@@ -111,11 +113,13 @@ export default function SoftwareDeliveryReports() {
         to_date: toDate || undefined,
       };
 
-      const [projSum, tasks, teamSum, billSum] = await Promise.all([
+      const [projSum, tasks, teamSum, billSum, sprtSum] = await Promise.all([
         getProjectTimeSummary(selectedProjectId, params).catch(() => null),
         getProjectTasksReport(selectedProjectId).catch(() => null),
         getTeamTimeSummary({ ...params, project_id: selectedProjectId }).catch(() => null),
         getBillingTimeSummary({ ...params, project_id: selectedProjectId }).catch(() => null),
+        // Sprint summary (only when a sprint is selected) loads alongside the others
+        selectedSprintId ? getSprintTimeSummary(selectedSprintId).catch(() => null) : Promise.resolve(null),
       ]);
 
       setProjectSummary(projSum);
@@ -123,13 +127,7 @@ export default function SoftwareDeliveryReports() {
       setTeamSummary(teamSum);
       setBillingSummary(billSum);
 
-      // Sprint summary if sprint is selected
-      if (selectedSprintId) {
-        const sprtSum = await getSprintTimeSummary(selectedSprintId).catch(() => null);
-        setSprintSummary(sprtSum);
-      } else {
-        setSprintSummary(null);
-      }
+      setSprintSummary(sprtSum);
     } catch (err: any) {
       setError(err?.message || "Failed to load delivery report metrics");
     } finally {

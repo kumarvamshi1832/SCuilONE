@@ -12,11 +12,11 @@ import {
 import { getSoftwareProjects } from "../../services/softwareProjectService";
 import { getActivities, updateActivity } from "../../services/activityService";
 import { getTimeEntries } from "../../services/softwareTimeEntryService";
-import { getUsers } from "../../services/userService";
-import { getLeads } from "../../services/leadService";
-import { getContacts } from "../../services/contactService";
-import { getAccounts } from "../../services/accountService";
-import { getDeals } from "../../services/dealService";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
+import { getLookupLeads as getLeads } from "../../services/softwareLookupCache";
+import { getLookupContacts as getContacts } from "../../services/softwareLookupCache";
+import { getLookupAccounts as getAccounts } from "../../services/softwareLookupCache";
+import { getLookupDeals as getDeals } from "../../services/softwareLookupCache";
 import {
   getActivityPermissions,
   getActivityUserContext,
@@ -195,18 +195,28 @@ export default function SoftwareSprints() {
       setForbiddenDetail(null);
     }
     try {
-      const [sprintData, projData, actData, timeData, usersData, leadsData, contactsData, accountsData, dealsData] =
-        await Promise.all([
-          getSoftwareSprints(undefined, { signal, forceRetry }),
-          getSoftwareProjects(undefined, { signal, forceRetry }).catch(() => []),
-          getActivities().catch(() => []),
-          getTimeEntries().catch(() => []),
-          getUsers().catch(() => []),
-          getLeads().catch(() => []),
-          getContacts().catch(() => []),
-          getAccounts().catch(() => []),
-          getDeals().catch(() => []),
-        ]);
+      // Leads, contacts, accounts and deals are only shown inside the task details popup, so they
+      // load in the background and no longer hold back the board.
+      void Promise.all([
+        getLeads().catch(() => []),
+        getContacts().catch(() => []),
+        getAccounts().catch(() => []),
+        getDeals().catch(() => []),
+      ]).then(([leadsData, contactsData, accountsData, dealsData]) => {
+        if (signal?.aborted) return;
+        setLeads(Array.isArray(leadsData) ? leadsData : []);
+        setContacts(Array.isArray(contactsData) ? contactsData : []);
+        setAccounts(Array.isArray(accountsData) ? accountsData : []);
+        setDeals(Array.isArray(dealsData) ? dealsData : []);
+      });
+
+      const [sprintData, projData, actData, timeData, usersData] = await Promise.all([
+        getSoftwareSprints(undefined, { signal, forceRetry }),
+        getSoftwareProjects(undefined, { signal, forceRetry }).catch(() => []),
+        getActivities().catch(() => []),
+        getTimeEntries().catch(() => []),
+        getUsers().catch(() => []),
+      ]);
 
       setSprints(Array.isArray(sprintData) ? sprintData : []);
       setProjects(Array.isArray(projData) ? projData : []);
@@ -219,10 +229,6 @@ export default function SoftwareSprints() {
 
       setTimeEntries(Array.isArray(timeData) ? timeData : []);
       setUsers(Array.isArray(usersData) ? usersData : []);
-      setLeads(Array.isArray(leadsData) ? leadsData : []);
-      setContacts(Array.isArray(contactsData) ? contactsData : []);
-      setAccounts(Array.isArray(accountsData) ? accountsData : []);
-      setDeals(Array.isArray(dealsData) ? dealsData : []);
 
       setIsForbidden(false);
       setForbiddenDetail(null);

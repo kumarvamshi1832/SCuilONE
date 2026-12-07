@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { User, Role } from "../../types/user";
-import { getRoles, updateUserRole } from "../../services/userService";
+import { getRoleCatalog, updateUserRole, type RoleCatalogEntry } from "../../services/userService";
 
 interface EditUserModalProps {
   user: User;
@@ -11,12 +11,14 @@ interface EditUserModalProps {
 export default function EditUserModal({ user, onClose, onSuccess }: EditUserModalProps) {
   const [role, setRole] = useState<Role>(user.role as Role);
   const [status, setStatus] = useState<string>(user.status);
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [catalog, setCatalog] = useState<RoleCatalogEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getRoles().then(setAvailableRoles);
+    getRoleCatalog()
+      .then(setCatalog)
+      .catch(() => setError("Unable to load roles. Please close and try again."));
   }, []);
 
   const handleUpdate = async () => {
@@ -64,8 +66,18 @@ export default function EditUserModal({ user, onClose, onSuccess }: EditUserModa
           <div className="form-group">
             <label>Role & Permissions</label>
             <select value={role} onChange={(e) => setRole(e.target.value as any)}>
-              {availableRoles.map(r => (
-                <option key={r} value={r}>{r}</option>
+              {/* A user whose current role is outside the seven tenant roles keeps it until changed. */}
+              {!catalog.some(entry => entry.name === user.role) && (
+                <option value={user.role}>{user.role} (current)</option>
+              )}
+              {catalog.map(entry => (
+                <option
+                  key={entry.name}
+                  value={entry.name}
+                  disabled={!entry.assignable && entry.name !== user.role}
+                >
+                  {entry.assignable || entry.name === user.role ? entry.name : `${entry.name} (not permitted)`}
+                </option>
               ))}
             </select>
             <span className="info-text">

@@ -106,7 +106,7 @@ export default function PlatformBillingSubsPage() {
   const [invoices, setInvoices] = useState<PlatformInvoiceItem[]>([]);
 
   // Payments
-  const [paymentMode, setPaymentMode] = useState<"submitted" | "all">(
+  const [paymentMode, setPaymentMode] = useState<"submitted" | "pending" | "all">(
     "submitted"
   );
   const [payments, setPayments] = useState<PlatformPaymentItem[]>([]);
@@ -289,6 +289,8 @@ export default function PlatformBillingSubsPage() {
         const res =
           paymentMode === "submitted"
             ? await platformService.listSubmittedPayments()
+            : paymentMode === "pending"
+            ? await platformService.listPendingPaymentSubscriptions()
             : await platformService.listPayments();
         setPayments(res.items || []);
       } else if (tab === "refunds" && canViewBilling) {
@@ -1178,11 +1180,14 @@ export default function PlatformBillingSubsPage() {
               className="platform-select"
               value={paymentMode}
               onChange={(e) =>
-                setPaymentMode(e.target.value as "submitted" | "all")
+                setPaymentMode(e.target.value as "submitted" | "pending" | "all")
               }
             >
               <option value="submitted">
                 Submitted / Under Review Proofs Awaiting Verification
+              </option>
+              <option value="pending">
+                Awaiting Completion (Pending, Submitted, Under Review)
               </option>
               <option value="all">All Billing Payments</option>
             </select>

@@ -19,11 +19,19 @@ import type { Account } from "../../types/account";
 import { getAccounts } from "../../services/accountService";
 import { useTheme } from "../../context/ThemeContext";
 import { getLeadStatusLabel } from "../../utils/leadStatus";
+import BarListCard from "./BarListCard";
 import "./DashboardCharts.css";
 
 interface DashboardChartsProps {
   summary: DashboardSummary;
   accounts?: Account[];
+  /**
+   * "charts" (default) draws the donut and column charts.
+   * "bars" draws the same lead, deal and account breakdowns as compact bar lists and leaves out
+   * the task donut, for dashboards that already show the task counts elsewhere.
+   * The data, its loading and every click-through are identical in both.
+   */
+  variant?: "charts" | "bars";
 }
 
 const COLORS = [
@@ -44,11 +52,20 @@ const ACCOUNT_STATUS_COLORS: Record<string, string> = {
   Churned: "#EF4444", // Red
 };
 
+// Colour roles for the account split bar ("bars" variant); styled by the page.
+const ACCOUNT_STATUS_TONES: Record<string, string> = {
+  Active: "success",
+  Inactive: "neutral",
+  Prospect: "primary",
+  Churned: "danger",
+};
+
 const FALLBACK_STATUS_COLORS = ["#8B5CF6", "#F59E0B", "#EC4899", "#3B82F6"];
 
 export default function DashboardCharts({
   summary,
   accounts: initialAccounts,
+  variant = "charts",
 }: DashboardChartsProps) {
   const navigate = useNavigate();
   const { industry } = useParams();
@@ -298,6 +315,78 @@ export default function DashboardCharts({
       </div>
     );
   };
+
+  if (variant === "bars") {
+    return (
+      <div className="ui-barlist-grid">
+        <BarListCard
+          title="Lead status"
+          caption="Where every lead stands today"
+          meta={`${totalLeads} ${totalLeads === 1 ? "lead" : "leads"}`}
+          emptyText="No lead data available."
+          rows={activeLeadData.map((item) => ({
+            key: item.status,
+            label: getLeadStatusLabel(item.status),
+            value: item.count,
+            onSelect: () => openLeadsByStatus(item.status),
+            actionLabel: `View ${getLeadStatusLabel(item.status)} leads`,
+          }))}
+        />
+
+        <BarListCard
+          title="Deals by stage"
+          caption="Deals at each pipeline stage"
+          form="columns"
+          meta={`${totalDeals} ${totalDeals === 1 ? "deal" : "deals"}`}
+          emptyText="No deal data available."
+          rows={dealData.map((item, index) => ({
+            key: item.stage || `stage-${index}`,
+            label: item.stage,
+            value: item.count || 0,
+            onSelect: () => {
+              if (item.stage) openDealsByStage(item.stage);
+            },
+            actionLabel: `View deals at ${item.stage}`,
+          }))}
+        />
+
+        <BarListCard
+          title="Account status"
+          caption="Share of accounts by status"
+          form="split"
+          meta={
+            accountsLoading || accountsError
+              ? undefined
+              : `${totalAccounts} ${totalAccounts === 1 ? "account" : "accounts"}`
+          }
+          emptyText="No account data available."
+          rows={
+            totalAccounts === 0 || activeAccountStatusData.length === 0
+              ? []
+              : accountStatusData.map((item) => ({
+                  key: item.status,
+                  label: item.status,
+                  value: item.count,
+                  onSelect: () => openAccountsByStatus(item.status),
+                  actionLabel: `View ${item.status} accounts`,
+                  tone: ACCOUNT_STATUS_TONES[item.status] || "other",
+                }))
+          }
+        >
+          {accountsLoading ? (
+            <p className="ui-barlist-empty">Loading account data...</p>
+          ) : accountsError ? (
+            <div className="ui-barlist-error" role="alert">
+              <p>{accountsError}</p>
+              <button type="button" className="ui-btn" onClick={fetchAccountData}>
+                Retry
+              </button>
+            </div>
+          ) : undefined}
+        </BarListCard>
+      </div>
+    );
+  }
 
   return (
     <div className="dashboard-charts">

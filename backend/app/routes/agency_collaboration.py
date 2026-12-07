@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -13,9 +13,12 @@ from app.core.agency_auth import (
     hash_token,
     require_agency_actor,
     require_real_estate_company,
+    require_real_estate_tenant,
 )
 from app.core.dependencies import get_db, require_active_user
+from app.core.permissions import require_permission
 from app.core.platform_rbac import require_platform_permission
+from app.core.rate_limiter import limiter
 from app.core.security import verify_password
 from app.models.agency import (
     Agency,
@@ -162,7 +165,13 @@ def get_business_profile(
     }
 
 
-@router.patch("/api/v1/real-estate/business-profile")
+@router.patch(
+    "/api/v1/real-estate/business-profile",
+    dependencies=[
+        Depends(require_real_estate_tenant),
+        Depends(require_permission("business_profile.update")),
+    ],
+)
 def update_business_profile(
     payload: RealEstateBusinessProfileUpdate,
     current_user: dict = Depends(require_active_user),
@@ -221,7 +230,13 @@ def platform_convert_business_type(
 # ==============================================================================
 
 @router.post("/api/v1/agency-auth/login")
-def free_agency_login(payload: FreeAgencyLoginIn, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def free_agency_login(
+    request: Request,
+    response: Response,
+    payload: FreeAgencyLoginIn,
+    db: Session = Depends(get_db),
+):
     email = payload.email.strip().lower()
     member = (
         db.query(AgencyMember)
@@ -292,7 +307,11 @@ def company_lookup_existing_agency(
     }
 
 
-@router.post("/api/v1/company/agencies/invitations", status_code=201)
+@router.post(
+    "/api/v1/company/agencies/invitations",
+    status_code=201,
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_invite_agency(
     payload: AgencyInviteCreateIn,
     company_ctx: dict = Depends(require_real_estate_company),
@@ -394,7 +413,8 @@ def company_list_invitations(
 
 
 @router.get("/api/v1/agency-invitations/preview/{token}")
-def preview_invitation(token: str, db: Session = Depends(get_db)):
+@limiter.limit("30/minute")
+def preview_invitation(request: Request, response: Response, token: str, db: Session = Depends(get_db)):
     now = _utc_now()
     inv = db.query(AgencyInvitation).filter(AgencyInvitation.token_hash == hash_token(token)).first()
     if not inv:
@@ -427,7 +447,13 @@ def preview_invitation(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/api/v1/agency-invitations/onboard")
-def onboard_from_invitation(payload: InvitationOnboardingIn, db: Session = Depends(get_db)):
+@limiter.limit("10/minute")
+def onboard_from_invitation(
+    request: Request,
+    response: Response,
+    payload: InvitationOnboardingIn,
+    db: Session = Depends(get_db),
+):
     result = complete_invitation_onboarding(db, payload)
     tokens = None
     if result.get("member") and result.get("agency") and result["agency"].operating_mode == "free_external":
@@ -560,7 +586,11 @@ def agency_list_agreement_versions(
     return {"items": [_serialize_agreement_version(v) for v in versions]}
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/counterpropose", status_code=201)
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/counterpropose",
+    status_code=201,
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_counterpropose(
     connection_id: UUID,
     payload: AgreementCounterproposalIn,
@@ -586,7 +616,10 @@ def agency_counterpropose(
     return _serialize_agreement_version(ver)
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/sign")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/sign",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_sign_agreement(
     connection_id: UUID,
     payload: AgreementSignIn,
@@ -616,7 +649,10 @@ def agency_sign_agreement(
     return {"connection": _serialize_connection(conn, db), "agreement_version": _serialize_agreement_version(ver)}
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/activate")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/activate",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_activate_connection(
     connection_id: UUID,
     company_ctx: dict = Depends(require_real_estate_company),
@@ -627,7 +663,10 @@ def company_activate_connection(
     return _serialize_connection(conn, db)
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/suspend")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/suspend",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_suspend_connection(
     connection_id: UUID,
     payload: ConnectionStatusActionIn,
@@ -640,7 +679,10 @@ def company_suspend_connection(
     return _serialize_connection(conn, db)
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/resume")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/resume",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_resume_connection(
     connection_id: UUID,
     payload: ConnectionStatusActionIn,
@@ -653,7 +695,10 @@ def company_resume_connection(
     return _serialize_connection(conn, db)
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/terminate")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/terminate",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_terminate_connection(
     connection_id: UUID,
     payload: ConnectionStatusActionIn,
@@ -674,7 +719,10 @@ def company_terminate_connection(
     return _serialize_connection(conn, db)
 
 
-@router.post("/api/v1/company/agency-connections/{connection_id}/reject")
+@router.post(
+    "/api/v1/company/agency-connections/{connection_id}/reject",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_reject_connection(
     connection_id: UUID,
     payload: ConnectionStatusActionIn,
@@ -704,7 +752,10 @@ def agency_reject_connection(
 # PHASE 4: CENTRAL SHARED PROPERTY ACCESS & AGENCY NOTIFICATIONS
 # ==============================================================================
 
-@router.put("/api/v1/company/agency-connections/{connection_id}/property-access")
+@router.put(
+    "/api/v1/company/agency-connections/{connection_id}/property-access",
+    dependencies=[Depends(require_permission("agency_connection.manage"))],
+)
 def company_update_property_access(
     connection_id: UUID,
     payload: PropertyShareUpdateIn,
@@ -745,13 +796,19 @@ def agency_list_shared_properties(
 @router.get("/api/v1/agency/notifications")
 def agency_list_notifications(
     unread_only: bool = Query(default=False),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
     agency_ctx: dict = Depends(require_agency_actor),
     db: Session = Depends(get_db),
 ):
-    q = db.query(AgencyNotification).filter(AgencyNotification.agency_id == agency_ctx["agency_id"])
-    if unread_only:
-        q = q.filter(AgencyNotification.is_read.is_(False))
-    rows = q.order_by(AgencyNotification.created_at.desc()).limit(100).all()
+    base_q = db.query(AgencyNotification).filter(
+        AgencyNotification.agency_id == agency_ctx["agency_id"]
+    )
+    all_count = base_q.count()
+    unread_count = base_q.filter(AgencyNotification.is_read.is_(False)).count()
+    q = base_q.filter(AgencyNotification.is_read.is_(False)) if unread_only else base_q
+    total = unread_count if unread_only else all_count
+    rows = q.order_by(AgencyNotification.created_at.desc()).offset(skip).limit(limit).all()
     return {
         "items": [
             {
@@ -766,8 +823,36 @@ def agency_list_notifications(
                 "created_at": n.created_at.isoformat() if n.created_at else None,
             }
             for n in rows
-        ]
+        ],
+        "total": total,
+        "all_count": all_count,
+        "unread_count": unread_count,
+        "skip": skip,
+        "limit": limit,
     }
+
+
+@router.post("/api/v1/agency/notifications/read-all")
+def agency_mark_all_notifications_read(
+    agency_ctx: dict = Depends(require_agency_actor),
+    db: Session = Depends(get_db),
+):
+    updated_count = (
+        db.query(AgencyNotification)
+        .filter(
+            AgencyNotification.agency_id == agency_ctx["agency_id"],
+            AgencyNotification.is_read.is_(False),
+        )
+        .update(
+            {
+                AgencyNotification.is_read: True,
+                AgencyNotification.read_at: _utc_now(),
+            },
+            synchronize_session=False,
+        )
+    )
+    db.commit()
+    return {"message": "All notifications marked as read.", "marked_count": updated_count}
 
 
 @router.post("/api/v1/agency/notifications/{notification_id}/read")

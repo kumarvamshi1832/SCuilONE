@@ -78,7 +78,6 @@ export const getSupportTickets = async (
   const qs = query.toString();
   const url = qs ? `${BASE_URL}?${qs}` : BASE_URL;
 
-  // 1. Try native backend support-tickets router if not known to be 404
   if (backendTicketsAvailable !== false) {
     try {
       const response = await apiClient.get<SupportTicketListResponse>(url, { signal });
@@ -232,7 +231,6 @@ export const updateSupportTicket = async (
     }
   }
 
-  // Try updating through service request endpoint
   const srUpdatePayload: Record<string, any> = {};
   if (data.status) srUpdatePayload.status = data.status;
   if (data.resolution !== undefined) srUpdatePayload.resolution = data.resolution;

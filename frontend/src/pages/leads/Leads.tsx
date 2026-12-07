@@ -1,27 +1,27 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import type { Lead } from "../../types/lead";
+import type { Lead, LeadConvertResponse } from "../../types/lead";
 import { User } from "../../types/user";
 import { getLeads } from "../../services/leadService";
 import { getUsers } from "../../services/userService";
 import { getLeadLeaderboard } from "../../services/leadScoringService";
-import { getIndustryConfig } from "../../config/industryConfig";
+import { getIndustryConfig, normalizeIndustrySlug } from "../../config/industryConfig";
 import { hasFeaturePermission } from "../../utils/modulePermissions";
 import type { LeadScoreRow } from "../../types/leadScoring";
 import { getLeadPermissions } from "../../utils/leadPermissions";
 import LeadFormModal from "../../components/leads/LeadFormModal";
 import LeadViewModal from "../../components/leads/LeadViewModal";
 import LeadDeleteConfirm from "../../components/leads/LeadDeleteConfirm";
+import LeadConvertModal from "../../components/leads/LeadConvertModal";
+import LeadsDashboard from "../../components/leads/LeadsDashboard";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import { Pagination } from "../../components/common/Pagination";
 import { formatDateTime } from "../../utils/dateFormatter";
-import { getLeadStatusLabel } from "../../utils/leadStatus";
+import { LEAD_STATUSES, canonicalLeadStatus, getLeadStatusLabel } from "../../utils/leadStatus";
 import "../users/Users.css";
 import "./Leads.css";
 import "../insights/CrmInsights.css";
 import "../../components/common/CrmActionButtons.css";
-
-const LEAD_STATUSES = ["New", "Contacted", "Qualified", "Converted", "Lost"];
 
 function getStatusClass(status: string): string {
   switch (status) {
@@ -76,6 +76,9 @@ export default function Leads() {
   }
   const currentIndustry = industry || tenantIndustry;
   const isEdu = currentIndustry === "education-consulting";
+  const industrySlug = normalizeIndustrySlug(currentIndustry);
+  const isSoftware = industrySlug === "software-company";
+  const showDashboard = isSoftware || industrySlug === "real-estate";
 
   /* ─── Lead scoring (read-only integration; the Leads API itself returns no score) ─── */
   const scoringEnabled =
@@ -116,6 +119,7 @@ export default function Leads() {
   const [editLead, setEditLead] = useState<Lead | null>(null);
   const [viewLead, setViewLead] = useState<Lead | null>(null);
   const [deleteLead, setDeleteLead] = useState<Lead | null>(null);
+  const [convertLeadTarget, setConvertLeadTarget] = useState<Lead | null>(null);
   // Toast
   const [notification, setNotification] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
@@ -226,7 +230,7 @@ export default function Leads() {
       if (!matchesSearch) return false;
     }
     // Status filter
-    if (statusFilter && lead.status !== statusFilter) return false;
+    if (statusFilter && canonicalLeadStatus(lead.status) !== statusFilter) return false;
     // Source filter
     if (sourceFilter && lead.source !== sourceFilter) return false;
     // Assigned filter
@@ -274,6 +278,27 @@ export default function Leads() {
 
   const handleDeleteClick = (lead: Lead) => {
     setDeleteLead(lead);
+  };
+
+  const handleConvertClick = (lead: Lead) => {
+    setViewLead(null);
+    setConvertLeadTarget(lead);
+  };
+
+  const handleConvertedSuccess = (result: LeadConvertResponse) => {
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === result.lead_id
+          ? {
+              ...l,
+              status: result.lead_status || "Converted",
+              account_id: result.account_id ?? l.account_id,
+            }
+          : l
+      )
+    );
+    fetchData();
+    showToast("Lead converted successfully");
   };
 
   const handleFormSuccess = (savedLead: Lead) => {
@@ -324,7 +349,11 @@ export default function Leads() {
         <div>
           <h1>Leads</h1>
           <p className="text-muted">
-            {isEdu ? "Manage and track your education consulting leads." : "Manage and track your property leads."}
+            {isEdu
+              ? "Manage and track your education consulting leads."
+              : isSoftware
+                ? "Manage and track your software sales leads."
+                : "Manage and track your property leads."}
           </p>
         </div>
         <div className="header-actions">
@@ -357,6 +386,16 @@ export default function Leads() {
         </div>
       </div>
 
+      {/* Summary cards: counted from every lead, not the filtered page.
+          Hidden on a load error (the list below shows it with Retry). */}
+      {showDashboard && !error && (
+        <LeadsDashboard
+          leads={leads}
+          loading={loading && leads.length === 0}
+          leadNoun={isSoftware ? "sales" : "property"}
+        />
+      )}
+
       {/* Filter Bar */}
       <div className="leads-filter-bar">
         <div className="leads-search-box">
@@ -366,7 +405,7 @@ export default function Leads() {
           </svg>
           <input
             type="text"
-            placeholder="Search leads by name, email, phone, source├óΓé¼┬ª"
+            placeholder="Search leads by name, email, phone, source…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             id="leads-search-input"
@@ -436,7 +475,7 @@ export default function Leads() {
         {loading ? (
           <div className="leads-loading">
             <div className="leads-loading-spinner" />
-            Loading leads├óΓé¼┬ª
+            Loading leads…
           </div>
         ) : error ? (
           <div className="error-state" style={{ padding: "60px 20px", textAlign: "center" }}>
@@ -584,6 +623,25 @@ export default function Leads() {
                                 <circle cx="12" cy="12" r="3"></circle>
                               </svg>
                             </button>
+                            {permissions.canEdit && lead.status !== "Converted" && (
+                              <button
+                                type="button"
+                                className="crm-action-btn convert-btn"
+                                title="Convert Lead"
+                                aria-label="Convert Lead"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleConvertClick(lead);
+                                }}
+                              >
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="16" height="16">
+                                  <polyline points="17 1 21 5 17 9"></polyline>
+                                  <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                                  <polyline points="7 23 3 19 7 15"></polyline>
+                                  <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                                </svg>
+                              </button>
+                            )}
                             {permissions.canEdit && (
                               <button
                                 type="button"
@@ -657,8 +715,20 @@ export default function Leads() {
         <LeadViewModal
           lead={viewLead}
           users={users}
+          industrySlug={currentIndustry}
           onClose={() => setViewLead(null)}
           onEdit={() => handleEdit(viewLead)}
+          onConvert={() => handleConvertClick(viewLead)}
+        />
+      )}
+
+      {/* Convert Modal */}
+      {convertLeadTarget && (
+        <LeadConvertModal
+          lead={convertLeadTarget}
+          industrySlug={currentIndustry}
+          onClose={() => setConvertLeadTarget(null)}
+          onConverted={handleConvertedSuccess}
         />
       )}
 

@@ -10,8 +10,9 @@ import {
 } from "../../services/softwareContractService";
 import { clearSoftwareForbidden, extractBackendDetail } from "../../services/softwareRequestManager";
 import { getSoftwareEstimates } from "../../services/softwareEstimateService";
-import { getUsers } from "../../services/userService";
+import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
 import { getSoftwarePermissions } from "../../utils/softwarePermissions";
+import { retainerCycleUnit } from "../../utils/softwareRetainer";
 
 import type {
   SoftwareContract,
@@ -27,6 +28,7 @@ import type { User } from "../../types/user";
 
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import ContractLifecyclePanel from "../../components/software-delivery/ContractLifecyclePanel";
 import "./SoftwareModules.css";
 
 function formatCurrency(amount: number | string | undefined | null, currencyCode: string = "INR"): string {
@@ -139,8 +141,9 @@ export default function SoftwareContracts() {
     }
   }, []);
 
-  const loadData = useCallback(async (forceRetry = false) => {
-    setLoading(true);
+  // `silent` refreshes the lists in the background without replacing the table with a spinner
+  const loadData = useCallback(async (forceRetry = false, silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     if (forceRetry) {
       clearSoftwareForbidden("software_contracts");
@@ -199,7 +202,8 @@ export default function SoftwareContracts() {
     const handleSoftwareDataChanged = (e: any) => {
       const moduleKey = e?.detail?.moduleKey;
       if (!moduleKey || moduleKey === "software_estimates" || moduleKey === "software_contracts") {
-        void loadData(true);
+        // Changes are already applied on screen; pick up the server copy quietly
+        void loadData(true, true);
       }
     };
     window.addEventListener("scuilone:software_data_changed", handleSoftwareDataChanged);
@@ -228,6 +232,8 @@ export default function SoftwareContracts() {
   const effectiveBillingType = editingItem?.billing_type || selectedEstimate?.billing_type || "Fixed Price";
   const effectiveHourlyRate = editingItem?.hourly_rate ?? selectedEstimate?.hourly_rate ?? null;
   const effectiveCurrency = editingItem?.currency || selectedEstimate?.currency || "INR";
+  const effectiveRetainerAmount = editingItem?.retainer_amount ?? selectedEstimate?.retainer_amount ?? null;
+  const effectiveBillingCycle = editingItem?.billing_cycle ?? selectedEstimate?.billing_cycle ?? null;
 
   const selectedEstimateContract = useMemo(() => {
     if (!formData.software_estimate_id) return null;
@@ -828,6 +834,10 @@ export default function SoftwareContracts() {
                       <div style={{ fontSize: "0.75rem", color: "#0ea5e9" }}>
                         {formatCurrency(item.hourly_rate, item.currency)}/hr
                       </div>
+                    ) : item.billing_type === "Monthly Retainer" && item.retainer_amount != null ? (
+                      <div style={{ fontSize: "0.75rem", color: "#0ea5e9" }}>
+                        {formatCurrency(item.retainer_amount, item.currency)}/{retainerCycleUnit(item.billing_cycle)}
+                      </div>
                     ) : (
                       <div style={{ fontSize: "0.75rem", color: "#64748b" }}>
                         Fixed Price
@@ -976,6 +986,10 @@ export default function SoftwareContracts() {
                           {item.billing_type === "Time & Material" && item.hourly_rate != null ? (
                             <span style={{ color: "#0ea5e9" }}>
                               {formatCurrency(item.hourly_rate, item.currency)}/hr
+                            </span>
+                          ) : item.billing_type === "Monthly Retainer" && item.retainer_amount != null ? (
+                            <span style={{ color: "#0ea5e9" }}>
+                              {formatCurrency(item.retainer_amount, item.currency)}/{retainerCycleUnit(item.billing_cycle)}
                             </span>
                           ) : (
                             <span>Fixed Scope</span>
@@ -1180,7 +1194,7 @@ export default function SoftwareContracts() {
                       onChange={(e) => {
                         const val = e.target.value;
                         const match = estimates.find((est) => est.id === val);
-                        const isTM = match?.billing_type === "Time & Material";
+                        const usesMilestones = (match?.billing_type || "Fixed Price") === "Fixed Price";
                         setFormData((prev) => ({
                           ...prev,
                           software_estimate_id: val,
@@ -1192,7 +1206,7 @@ export default function SoftwareContracts() {
                           payment_terms:
                             prev.payment_terms || (match ? match.terms_and_conditions || "" : prev.payment_terms),
                           assigned_to: prev.assigned_to || match?.assigned_to || null,
-                          payment_milestones: isTM ? [] : prev.payment_milestones,
+                          payment_milestones: usesMilestones ? prev.payment_milestones : [],
                         }));
                       }}
                       disabled={!!editingItem}
@@ -1330,7 +1344,7 @@ export default function SoftwareContracts() {
                             color: "#10b981",
                           }}
                         >
-                          ✓ Ready for contract: Estimate is Accepted ({formatCurrency(selectedEstimate.total_amount, selectedEstimate.currency)}) • Inherited Billing: {selectedEstimate.billing_type || "Fixed Price"}{selectedEstimate.billing_type === "Time & Material" && selectedEstimate.hourly_rate != null ? ` (${formatCurrency(selectedEstimate.hourly_rate, selectedEstimate.currency)}/hr)` : ""}.
+                          ✓ Ready for contract: Estimate is Accepted ({formatCurrency(selectedEstimate.total_amount, selectedEstimate.currency)}) • Inherited Billing: {selectedEstimate.billing_type || "Fixed Price"}{selectedEstimate.billing_type === "Time & Material" && selectedEstimate.hourly_rate != null ? ` (${formatCurrency(selectedEstimate.hourly_rate, selectedEstimate.currency)}/hr)` : ""}{selectedEstimate.billing_type === "Monthly Retainer" && selectedEstimate.retainer_amount != null ? ` (${formatCurrency(selectedEstimate.retainer_amount, selectedEstimate.currency)}/${retainerCycleUnit(selectedEstimate.billing_cycle)})` : ""}.
                         </div>
                       )}
                   </div>
@@ -1362,7 +1376,9 @@ export default function SoftwareContracts() {
                     />
                   </div>
                   <div className="sw-form-group">
-                    <label>Hourly Rate (Inherited)</label>
+                    <label>
+                      {effectiveBillingType === "Monthly Retainer" ? "Retainer Fee (Inherited)" : "Hourly Rate (Inherited)"}
+                    </label>
                     <input
                       type="text"
                       className="sw-form-input"
@@ -1373,6 +1389,10 @@ export default function SoftwareContracts() {
                           ? effectiveHourlyRate != null
                             ? `${formatCurrency(effectiveHourlyRate, effectiveCurrency)}/hr`
                             : "⚠️ Missing Hourly Rate in Accepted Estimate"
+                          : effectiveBillingType === "Monthly Retainer"
+                          ? effectiveRetainerAmount != null
+                            ? `${formatCurrency(effectiveRetainerAmount, effectiveCurrency)}/${retainerCycleUnit(effectiveBillingCycle)}`
+                            : "⚠️ Missing Retainer Fee in Accepted Estimate"
                           : "Not Applicable (Fixed Price)"
                       }
                       style={{ cursor: "not-allowed", opacity: 0.85, fontWeight: 600 }}
@@ -1471,6 +1491,18 @@ export default function SoftwareContracts() {
                         Time & Material contracts are invoiced using approved billable project time entries. Payment milestones are not applicable.
                       </div>
                     </div>
+                  </div>
+                ) : effectiveBillingType === "Monthly Retainer" ? (
+                  <div
+                    className="sw-contract-info-panel"
+                    style={{ marginTop: "12px", marginBottom: "16px", borderLeft: "4px solid #0ea5e9" }}
+                  >
+                    <h5 className="sw-contract-info-panel-title" style={{ color: "#0ea5e9" }}>
+                      Monthly Retainer Contract Billing
+                    </h5>
+                    <p className="sw-contract-info-panel-body" style={{ color: "#94a3b8" }}>
+                      The retainer terms are copied from the accepted estimate. Payment milestones are not applicable.
+                    </p>
                   </div>
                 ) : !editingItem ? (
                   <div
@@ -1803,10 +1835,15 @@ export default function SoftwareContracts() {
                         ({formatCurrency(viewingItem.hourly_rate, viewingItem.currency)}/hr)
                       </span>
                     )}
+                    {viewingItem.billing_type === "Monthly Retainer" && viewingItem.retainer_amount != null && (
+                      <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+                        ({formatCurrency(viewingItem.retainer_amount, viewingItem.currency)}/{retainerCycleUnit(viewingItem.billing_cycle)})
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                {viewingItem.billing_type !== "Time & Material" && (
+                {(viewingItem.billing_type || "Fixed Price") === "Fixed Price" && (
                   <div className="sw-contract-overview-item">
                     <span className="sw-contract-overview-label">Milestone Mode</span>
                     <div className="sw-contract-overview-val">
@@ -1853,7 +1890,7 @@ export default function SoftwareContracts() {
                     Payment Milestones &amp; Invoicing Progression
                   </h4>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                    {viewingItem.billing_type !== "Time & Material" && (
+                    {(viewingItem.billing_type || "Fixed Price") === "Fixed Price" && (
                       <span className="sw-contract-section-badge">
                         {viewingItem.milestone_billing_mode || "Sequential"} Mode
                       </span>
@@ -1877,6 +1914,27 @@ export default function SoftwareContracts() {
                       <strong style={{ color: "#0ea5e9" }}>
                         {formatCurrency(viewingItem.hourly_rate || 0, viewingItem.currency)}/hr
                       </strong>. Payment milestones are not applicable.
+                    </p>
+                  </div>
+                ) : viewingItem.billing_type === "Monthly Retainer" ? (
+                  <div
+                    className="sw-contract-info-panel"
+                    style={{ borderLeft: "4px solid #0ea5e9", background: "rgba(14, 165, 233, 0.04)" }}
+                  >
+                    <h5 className="sw-contract-info-panel-title" style={{ color: "#0ea5e9" }}>
+                      Monthly Retainer Contract Billing
+                    </h5>
+                    <p className="sw-contract-info-panel-body" style={{ color: "#94a3b8" }}>
+                      Retainer fee:{" "}
+                      <strong style={{ color: "#0ea5e9" }}>
+                        {formatCurrency(viewingItem.retainer_amount || 0, viewingItem.currency)}/{retainerCycleUnit(viewingItem.billing_cycle)}
+                      </strong>
+                      . Included hours: {viewingItem.included_hours != null ? Number(viewingItem.included_hours) : "—"}.
+                      Extra hour rate:{" "}
+                      {viewingItem.overage_hourly_rate != null
+                        ? `${formatCurrency(viewingItem.overage_hourly_rate, viewingItem.currency)}/hr`
+                        : "—"}
+                      . Unused hours: {viewingItem.unused_hours_policy || "Expire"}. Payment milestones are not applicable.
                     </p>
                   </div>
                 ) : (
@@ -2135,6 +2193,23 @@ export default function SoftwareContracts() {
                   </p>
                 </div>
               )}
+
+              {/* 7. Lifecycle: versions, amendments, signature evidence, renewal, termination */}
+              <ContractLifecyclePanel
+                contract={viewingItem}
+                onChanged={async (message) => {
+                  const contractId = viewingItem.id;
+                  try {
+                    const refreshed = await getSoftwareContract(contractId);
+                    setContracts((prev) => prev.map((c) => (c.id === refreshed.id ? refreshed : c)));
+                    setViewingItem((current) => (current && current.id === refreshed.id ? refreshed : current));
+                  } catch {
+                    // The list reload below still brings the screen back in line with the server.
+                  }
+                  void loadData(true);
+                  if (message) setActionMessage({ text: message, type: "success" });
+                }}
+              />
             </div>
 
             {/* Modal Footer */}
