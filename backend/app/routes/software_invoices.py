@@ -20,6 +20,7 @@ from app.models.software_invoice import (
     SoftwareCreditNote, SoftwareInvoice, SoftwareInvoiceItem, SoftwareInvoicePayment, SoftwareRetainerPeriodLedger,
 )
 from app.models.software_project import SoftwareProject
+from app.models.software_crm_lifecycle import SoftwareProjectTask
 from app.models.software_time_entry import SoftwareTimeEntry
 from app.models.activity import Activity
 from app.services.audit_service import log_audit
@@ -450,11 +451,22 @@ def generate_invoice_from_time(
         SoftwareInvoiceItem.time_entry_id.is_not(None),
         SoftwareInvoiceItem.is_voided.is_(False),
     )
+    project_task_ids = (
+        db.query(SoftwareProjectTask.id)
+        .filter(
+            SoftwareProjectTask.tenant_id == tenant_id,
+            SoftwareProjectTask.project_id == project.id,
+        )
+        .subquery()
+    )
     te_query = (
         db.query(SoftwareTimeEntry)
         .filter(
             SoftwareTimeEntry.tenant_id == tenant_id,
-            SoftwareTimeEntry.activity_id.in_(db.query(task_ids.c.activity_id)),
+            or_(
+                SoftwareTimeEntry.activity_id.in_(db.query(task_ids.c.activity_id)),
+                SoftwareTimeEntry.project_task_id.in_(db.query(project_task_ids.c.id)),
+            ),
             SoftwareTimeEntry.is_billable.is_(True),
             SoftwareTimeEntry.billing_status == "Approved",
             SoftwareTimeEntry.invoice_id.is_(None),
@@ -480,11 +492,26 @@ def generate_invoice_from_time(
             raise HTTPException(status_code=400, detail="Time & Material contract is missing its hourly rate")
         if not entries:
             raise HTTPException(status_code=400, detail="No approved, uninvoiced billable time entries found in this period")
-        act_ids = list({e.activity_id for e in entries})
-        act_titles = {
-            a.id: a.title
-            for a in db.query(Activity).filter(Activity.tenant_id == tenant_id, Activity.id.in_(act_ids)).all()
-        }
+        act_ids = list({e.activity_id for e in entries if e.activity_id is not None})
+        act_titles = (
+            {
+                a.id: a.title
+                for a in db.query(Activity).filter(Activity.tenant_id == tenant_id, Activity.id.in_(act_ids)).all()
+            }
+            if act_ids
+            else {}
+        )
+        pt_ids = list({e.project_task_id for e in entries if e.project_task_id is not None})
+        pt_titles = (
+            {
+                pt.id: pt.title
+                for pt in db.query(SoftwareProjectTask)
+                .filter(SoftwareProjectTask.tenant_id == tenant_id, SoftwareProjectTask.id.in_(pt_ids))
+                .all()
+            }
+            if pt_ids
+            else {}
+        )
         unit_price = money(Decimal(str(contract.hourly_rate)))
         for entry in entries:
             qty = (Decimal(entry.duration_minutes) / Decimal(60)).quantize(FOUR_PLACES, rounding=ROUND_HALF_UP)

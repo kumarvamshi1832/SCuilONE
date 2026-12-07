@@ -36,6 +36,10 @@ class SoftwareTimeEntry(Base):
             "billing_status IN ('Unreviewed', 'Approved', 'Rejected', 'Invoiced')",
             name="ck_software_time_entries_billing_status",
         ),
+        CheckConstraint(
+            "activity_id IS NOT NULL OR project_task_id IS NOT NULL",
+            name="ck_software_time_entries_has_target",
+        ),
         Index(
             "ix_software_time_entries_tenant_invoice",
             "tenant_id",
@@ -45,6 +49,11 @@ class SoftwareTimeEntry(Base):
             "ix_software_time_entries_tenant_activity",
             "tenant_id",
             "activity_id",
+        ),
+        Index(
+            "ix_software_time_entries_tenant_project_task",
+            "tenant_id",
+            "project_task_id",
         ),
         Index(
             "ix_software_time_entries_tenant_user_date",
@@ -68,10 +77,16 @@ class SoftwareTimeEntry(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True
     )
-    activity_id: Mapped[uuid.UUID] = mapped_column(
+    activity_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("activities.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
+        index=True,
+    )
+    project_task_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("software_project_tasks.id", ondelete="CASCADE"),
+        nullable=True,
         index=True,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(

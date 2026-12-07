@@ -3,7 +3,8 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, or_
+from decimal import Decimal, ROUND_HALF_UP
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.database.connection import SessionLocal
 from app.models.activity import Activity
 from app.models.activity_link import ActivityLink
 from app.models.software_sprint import SoftwareSprint
+from app.models.software_crm_lifecycle import SoftwareProjectTask
 from app.models.software_time_entry import SoftwareTimeEntry
 from app.schemas.software_time_entry import (
     ManualTimeEntryCreate,
@@ -69,6 +71,47 @@ def get_time_entry_or_404(
     return entry
 
 
+def get_project_task_or_404(
+    db: Session, tenant_id: UUID, project_task_id: UUID
+) -> SoftwareProjectTask:
+    task = db.query(SoftwareProjectTask).filter(
+        SoftwareProjectTask.id == project_task_id,
+        SoftwareProjectTask.tenant_id == tenant_id,
+    ).first()
+    if not task:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Software project task not found",
+        )
+    return task
+
+
+def _sync_project_task_actual_hours(
+    db: Session, tenant_id: UUID, project_task_id: UUID | None
+) -> None:
+    if not project_task_id:
+        return
+    task = db.query(SoftwareProjectTask).filter(
+        SoftwareProjectTask.id == project_task_id,
+        SoftwareProjectTask.tenant_id == tenant_id,
+    ).first()
+    if not task:
+        return
+    total_mins = (
+        db.query(func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
+        .filter(
+            SoftwareTimeEntry.tenant_id == tenant_id,
+            SoftwareTimeEntry.project_task_id == project_task_id,
+            SoftwareTimeEntry.duration_minutes.is_not(None),
+        )
+        .scalar()
+        or 0
+    )
+    task.actual_hours = (Decimal(str(total_mins)) / Decimal("60")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
 @router.post(
     "/manual",
     response_model=SoftwareTimeEntryResponse,
@@ -82,11 +125,15 @@ def create_manual_time_entry(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     user_id = UUID(str(current_user["user_id"]))
-    get_activity_or_404(db, tenant_id, data.activity_id)
+    if data.activity_id is not None:
+        get_activity_or_404(db, tenant_id, data.activity_id)
+    if data.project_task_id is not None:
+        get_project_task_or_404(db, tenant_id, data.project_task_id)
 
     entry = SoftwareTimeEntry(
         tenant_id=tenant_id,
         activity_id=data.activity_id,
+        project_task_id=data.project_task_id,
         user_id=user_id,
         duration_minutes=data.duration_minutes,
         work_date=data.work_date or date.today(),
@@ -96,6 +143,8 @@ def create_manual_time_entry(
     )
     db.add(entry)
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -117,7 +166,10 @@ def start_timer(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     user_id = UUID(str(current_user["user_id"]))
-    get_activity_or_404(db, tenant_id, data.activity_id)
+    if data.activity_id is not None:
+        get_activity_or_404(db, tenant_id, data.activity_id)
+    if data.project_task_id is not None:
+        get_project_task_or_404(db, tenant_id, data.project_task_id)
 
     active_timer = db.query(SoftwareTimeEntry).filter(
         SoftwareTimeEntry.tenant_id == tenant_id,
@@ -135,6 +187,7 @@ def start_timer(
     entry = SoftwareTimeEntry(
         tenant_id=tenant_id,
         activity_id=data.activity_id,
+        project_task_id=data.project_task_id,
         user_id=user_id,
         duration_minutes=None,
         work_date=now.date(),
@@ -194,6 +247,8 @@ def stop_timer(
     entry.stopped_at = stopped_at
     entry.duration_minutes = max(1, math.ceil(elapsed_seconds / 60))
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -256,6 +311,7 @@ def approve_time_entry_for_billing(
 @router.get("/", response_model=list[SoftwareTimeEntryResponse])
 def list_time_entries(
     activity_id: UUID | None = None,
+    project_task_id: UUID | None = None,
     project_id: UUID | None = None,
     sprint_id: UUID | None = None,
     user_id: UUID | None = None,
@@ -272,6 +328,8 @@ def list_time_entries(
 
     if activity_id is not None:
         query = query.filter(SoftwareTimeEntry.activity_id == activity_id)
+    if project_task_id is not None:
+        query = query.filter(SoftwareTimeEntry.project_task_id == project_task_id)
     if user_id is not None:
         query = query.filter(SoftwareTimeEntry.user_id == user_id)
     if from_date is not None:
@@ -323,8 +381,18 @@ def list_time_entries(
                     ),
                 )
             )
+        pt_q = db.query(SoftwareProjectTask.id).filter(
+            SoftwareProjectTask.tenant_id == tenant_id
+        )
+        if project_id is not None:
+            pt_q = pt_q.filter(SoftwareProjectTask.project_id == project_id)
+        if sprint_id is not None:
+            pt_q = pt_q.filter(SoftwareProjectTask.sprint_id == sprint_id)
         query = query.filter(
-            SoftwareTimeEntry.activity_id.in_(task_query.distinct().subquery())
+            or_(
+                SoftwareTimeEntry.activity_id.in_(task_query.distinct().subquery()),
+                SoftwareTimeEntry.project_task_id.in_(pt_q.distinct().subquery()),
+            )
         )
 
     return query.order_by(SoftwareTimeEntry.work_date.desc(), SoftwareTimeEntry.created_at.desc()).all()
@@ -394,6 +462,8 @@ def update_time_entry(
         after_data=changes,
     )
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -420,12 +490,15 @@ def delete_time_entry(
             status_code=status.HTTP_409_CONFLICT,
             detail="Invoiced time entries cannot be deleted; void the linked invoice first",
         )
+    linked_pt_id = entry.project_task_id
     db.delete(entry)
     log_audit(
         db, tenant_id, user_id, "delete", "software_time_entry", entry_id,
         "Deleted software time entry",
     )
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, linked_pt_id)
         db.commit()
     except Exception:
         db.rollback()

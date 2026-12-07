@@ -691,6 +691,9 @@ def create_project_task(
         "priority": task.priority,
         "estimated_hours": float(task.estimated_hours),
         "is_customer_visible": task.is_customer_visible,
+        "external_system": task.external_system,
+        "external_id": task.external_id,
+        "external_url": task.external_url,
     }
 
 
@@ -742,6 +745,9 @@ def list_project_tasks(
             "actual_hours": round(mins_map.get(t.activity_id, 0) / 60.0, 2) if t.activity_id else 0.0,
             "is_billable": t.is_billable,
             "is_customer_visible": t.is_customer_visible,
+            "external_system": t.external_system,
+            "external_id": t.external_id,
+            "external_url": t.external_url,
         }
         for t in rows
     ]
