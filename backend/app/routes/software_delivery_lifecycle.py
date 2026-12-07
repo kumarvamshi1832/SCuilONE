@@ -726,6 +726,9 @@ def create_project_task(
         "priority": task.priority,
         "estimated_hours": float(task.estimated_hours),
         "is_customer_visible": task.is_customer_visible,
+        "external_system": task.external_system,
+        "external_id": task.external_id,
+        "external_url": task.external_url,
     }
 
 
@@ -750,13 +753,28 @@ def list_project_tasks(
         q = q.filter(SoftwareProjectTask.status == status)
     rows = q.order_by(SoftwareProjectTask.created_at.asc()).offset(offset).limit(limit).all()
 
-    # Batch-fetch actual hours from existing SoftwareTimeEntry via activity_id (avoiding N+1)
+    # Actual hours are calculated from SoftwareTimeEntry in batches (avoiding N+1). An entry linked to a
+    # project task counts there only; the activity link applies to the rest, so no entry is counted twice.
+    direct_mins: dict[UUID, int] = {}
+    if rows:
+        for task_id, total_m in (
+            db.query(SoftwareTimeEntry.project_task_id, func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
+            .filter(SoftwareTimeEntry.tenant_id == tenant_id, SoftwareTimeEntry.project_task_id.in_([r.id for r in rows]))
+            .group_by(SoftwareTimeEntry.project_task_id)
+            .all()
+        ):
+            direct_mins[task_id] = int(total_m or 0)
+
     act_ids = [r.activity_id for r in rows if r.activity_id]
     mins_map: dict[UUID, int] = {}
     if act_ids:
         for act_id, total_m in (
             db.query(SoftwareTimeEntry.activity_id, func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
-            .filter(SoftwareTimeEntry.tenant_id == tenant_id, SoftwareTimeEntry.activity_id.in_(act_ids))
+            .filter(
+                SoftwareTimeEntry.tenant_id == tenant_id,
+                SoftwareTimeEntry.activity_id.in_(act_ids),
+                SoftwareTimeEntry.project_task_id.is_(None),
+            )
             .group_by(SoftwareTimeEntry.activity_id)
             .all()
         ):
@@ -774,9 +792,12 @@ def list_project_tasks(
             "priority": t.priority,
             "due_date": t.due_date,
             "estimated_hours": float(t.estimated_hours),
-            "actual_hours": round(mins_map.get(t.activity_id, 0) / 60.0, 2) if t.activity_id else 0.0,
+            "actual_hours": round((direct_mins.get(t.id, 0) + mins_map.get(t.activity_id, 0)) / 60.0, 2),
             "is_billable": t.is_billable,
             "is_customer_visible": t.is_customer_visible,
+            "external_system": t.external_system,
+            "external_id": t.external_id,
+            "external_url": t.external_url,
         }
         for t in rows
     ]
