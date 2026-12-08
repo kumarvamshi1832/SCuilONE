@@ -28,7 +28,6 @@ Conventions
 | A13 | Project health | Project Delivery → *Milestones* | Server totals, overdue, due-in-14-days and health shown; the "individual records cannot be retrieved" notice is present | Read-only |
 | A14 | Milestone create/edit | *New Milestone*, then *Edit* status | Appears under *Temporary session data*; totals refresh; **after a page reload it is gone** (expected) | Write |
 | A15 | Task attachment | Tasks → *Details* → *Attachments* | Confirmation shows internal-only by default and the "no server time" caveat | Write |
-| A16 | Dashboards | Software Dashboards, each tab | Real counts; charts render; no console errors | Read-only |
 | A17 | Dashboard restriction | Sign in as Operations User | No Finance tab; management shows the "not kept in this view" notice; no money figures anywhere | Read-only |
 | A18 | AI diagnostics | Owner/Admin/Manager/Auditor: *Run check* | Reachability, model, latency | Read-only |
 | A19 | Existing modules | Open Projects, Estimates, Invoices, Sprints, Time Tracking, Delivery Reports, Support & SLA | Each opens and lists as before | Read-only |

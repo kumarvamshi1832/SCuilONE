@@ -248,7 +248,8 @@
   border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
   border: 1px solid #eaeaea;
-  overflow: hidden;
+  /* A table wider than the box must scroll, never be cut off. */
+  overflow-x: auto;
 }
 .dashboard-wrapper.dark .leads-table-container {
   background: #1f1f1f;
@@ -322,7 +323,8 @@
 }
 
 .text-dim {
-  color: #a0aec0;
+  /* Secondary, but still real data (email, phone, dates): keep it readable in both themes. */
+  color: var(--ui-text-2, #475569);
   font-size: 0.85rem;
 }
 
@@ -572,7 +574,7 @@
 
 .leads-results-count {
   font-size: 0.85rem;
-  color: #718096;
+  color: var(--ui-text-3, #64748b);
 }
 
 /* ─── Responsive ─── */
@@ -1203,4 +1205,18 @@
   .lead-convert-result-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Rows that open the lead workspace */
+.lead-row-clickable {
+  cursor: pointer;
+}
+
+.lead-name-link {
+  text-decoration: none;
+}
+
+.lead-name-link:hover,
+.lead-name-link:focus-visible {
+  text-decoration: underline;
 }

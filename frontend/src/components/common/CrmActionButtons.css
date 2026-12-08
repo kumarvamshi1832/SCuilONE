@@ -56,6 +56,59 @@
   color: #ef4444;
 }
 
+/*
+ * List tables with row actions (Leads, Contacts, Accounts, Deals): tighter gutters so every column
+ * fits on a laptop screen, and the Actions column pinned to the right edge so it stays in view while
+ * the other columns scroll underneath it.
+ */
+.leads-table:has(.crm-inline-actions) :is(th, td) {
+  padding-inline: 8px;
+}
+
+.leads-table:has(.crm-inline-actions) :is(th, td):first-child {
+  padding-inline-start: 14px;
+}
+
+/* Long headings such as "Agency & Booking" wrap instead of widening their column. */
+.leads-table:has(.crm-inline-actions) th {
+  white-space: normal;
+  letter-spacing: 0;
+}
+
+.leads-table:has(.crm-inline-actions) .crm-inline-actions {
+  gap: 4px;
+}
+
+.leads-table:has(.crm-inline-actions) th:last-child,
+.leads-table td.actions-cell:has(.crm-inline-actions) {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18);
+}
+
+/* Pinned cells need a solid fill, matching the table box, so scrolled columns do not show through. */
+.leads-table td.actions-cell:has(.crm-inline-actions) {
+  background-color: #fff;
+}
+
+.dashboard-wrapper.dark .leads-table td.actions-cell:has(.crm-inline-actions) {
+  background-color: #1f1f1f;
+}
+
+.dashboard-wrapper.ws-real-estate .leads-table td.actions-cell:has(.crm-inline-actions) {
+  background-color: var(--ui-surface);
+}
+
+/* On phones a pinned column would cover half the table; let it scroll with the rest. */
+@media (max-width: 640px) {
+  .leads-table:has(.crm-inline-actions) th:last-child,
+  .leads-table td.actions-cell:has(.crm-inline-actions) {
+    position: static;
+    box-shadow: none;
+  }
+}
+
 /* Dark theme */
 .dashboard-wrapper.dark .crm-action-btn {
   border-color: #334155;

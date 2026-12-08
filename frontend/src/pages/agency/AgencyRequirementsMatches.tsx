@@ -33,8 +33,11 @@ import type {
   AgencyRequirement,
   AgencyRequirementCreateRequest,
   AgencyRequirementUpdateRequest,
+  AgencyShortlistRecord,
   CrossCompanyPropertyMatch,
 } from "../../types/agencyWorkflow";
+import AgencySavedShortlists from "../../components/agency/AgencySavedShortlists";
+import { shortlistKey, shortlistedKeyMap } from "../../utils/agencyShortlists";
 import {
   COMMON_AMENITIES,
   PROPERTY_TYPES,
@@ -129,6 +132,8 @@ export default function AgencyRequirementsMatches() {
   const outletContext = useOutletContext<{ agencyMe?: AgencyActorMeResponse | null } | null>();
   const agencyMe = outletContext?.agencyMe;
   const agencyId = agencyMe?.agency_id || null;
+  // Only a paid agency has listings of its own; the wording follows.
+  const hasOwnListings = agencyMe?.operating_mode === "paid_tenant";
   const [searchParams, setSearchParams] = useSearchParams();
   const leadIdParam = searchParams.get("leadId") || "";
 
@@ -180,6 +185,10 @@ export default function AgencyRequirementsMatches() {
   const [matchesError, setMatchesError] = useState<string | null>(null);
   const [shortlistingId, setShortlistingId] = useState<string | null>(null);
   const [shortlistedIds, setShortlistedIds] = useState<Record<string, boolean>>({});
+  const [shortlists, setShortlists] = useState<AgencyShortlistRecord[] | null>(null);
+  const [shortlistsError, setShortlistsError] = useState<string | null>(null);
+  const [loadWarnings, setLoadWarnings] = useState<string[]>([]);
+  const savedSectionRef = useRef<HTMLDivElement | null>(null);
   const [matchViewFilter, setMatchViewFilter] = useState<"all" | "shortlisted">("all");
   const matchesSectionRef = useRef<HTMLDivElement | null>(null);
   // State updates land after the next render; these refs stop a second submit in the meantime.
@@ -198,26 +207,40 @@ export default function AgencyRequirementsMatches() {
   const [trackedVisits, setTrackedVisits] = useState<TrackedAgencySiteVisit[]>([]);
   const [notifications, setNotifications] = useState<AgencyNotificationItem[]>([]);
 
+  const loadShortlists = useCallback(async () => {
+    try {
+      const res = await listAgencyShortlists();
+      const items = res.items || [];
+      setShortlists(items);
+      setShortlistedIds(shortlistedKeyMap(items));
+      setShortlistsError(null);
+    } catch (err) {
+      // Keep what is already on screen and say the list is out of date.
+      setShortlistsError(extractApiError(err, "Saved shortlists could not be loaded."));
+    }
+  }, []);
+
   const loadData = useCallback(async (isRefresh = false) => {
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setError(null);
 
-      const [reqRes, leadsRes, notifRes, shortlistRes, ownVisitRes] = await Promise.all([
+      const warnings: string[] = [];
+      const [reqRes, leadsRes, notifRes, , ownVisitRes] = await Promise.all([
         listAgencyRequirements(),
         listAgencyLeads(),
-        agencyListNotifications(false).catch(() => ({ items: [] })),
-        listAgencyShortlists().catch(() => null),
-        listAgencyOwnSiteVisits().catch(() => null),
+        agencyListNotifications(false).catch((err) => {
+          warnings.push(extractApiError(err, "Visit notifications could not be loaded."));
+          return { items: [] };
+        }),
+        loadShortlists(),
+        listAgencyOwnSiteVisits().catch((err) => {
+          warnings.push(extractApiError(err, "Site visits on your own listings could not be loaded."));
+          return null;
+        }),
       ]);
-      if (shortlistRes) {
-        setShortlistedIds(
-          Object.fromEntries(
-            (shortlistRes.items || []).map((row) => [`${row.agency_requirement_id}:${row.property_id}`, true])
-          )
-        );
-      }
+      setLoadWarnings(warnings);
       setTrackedVisits(mergeOwnSiteVisits(readAgencyActivityStore(agencyId).visits, ownVisitRes?.items || []));
       setRequirements(reqRes.items || []);
       setLeads(leadsRes.items || []);
@@ -228,7 +251,7 @@ export default function AgencyRequirementsMatches() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [agencyId]);
+  }, [agencyId, loadShortlists]);
 
   useEffect(() => {
     void loadData(false);
@@ -502,8 +525,9 @@ export default function AgencyRequirementsMatches() {
       });
       setShortlistedIds((prev) => ({
         ...prev,
-        [`${selectedMatchRequirement.id}:${match.property_id}`]: true,
+        [shortlistKey(selectedMatchRequirement.id, match.property_id)]: true,
       }));
+      void loadShortlists();
       setFeedback({
         type: "success",
         text: `Shortlisted "${match.name || match.property_name || "Property"}" for ${resolveClientName(
@@ -656,9 +680,21 @@ export default function AgencyRequirementsMatches() {
     <div className="agency-workflow-page">
       <PageHeader
         title={<>Requirements &amp; Matches</>}
-        subtitle="Manage property requirements and discover matching properties from authorized connected partners."
+        subtitle={
+          hasOwnListings
+            ? "Manage property requirements and discover matching properties from your own listings and connected partners."
+            : "Manage property requirements and discover matching properties from authorized connected partners."
+        }
         actions={
           <>
+            <button
+              type="button"
+              className="agency-btn-secondary"
+              onClick={() => savedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              <CheckIcon size={15} />
+              <span>Saved shortlists{shortlists ? ` (${shortlists.length})` : ""}</span>
+            </button>
             <button
               type="button"
               className="agency-btn-secondary"
@@ -677,8 +713,16 @@ export default function AgencyRequirementsMatches() {
       />
 
       {/* Page-level alerts */}
-      {(feedback || error) && (
+      {(feedback || error || loadWarnings.length > 0) && (
         <div className="agency-req-alerts">
+          {loadWarnings.map((warning) => (
+            <div key={warning} className="agency-alert agency-alert-error" role="alert">
+              <div className="agency-alert-content">
+                <AlertCircleIcon size={17} />
+                <span>{warning}</span>
+              </div>
+            </div>
+          ))}
           {feedback && (
             <div className={`agency-alert ${feedback.type === "success" ? "agency-alert-success" : "agency-alert-error"}`}>
               <div className="agency-alert-content">
@@ -719,7 +763,10 @@ export default function AgencyRequirementsMatches() {
               </span>
             </h2>
             <p className="agency-card-desc">
-              What each client is looking for. Find matches scans properties your partner companies have shared with you.
+              What each client is looking for. Find matches scans{" "}
+              {hasOwnListings
+                ? "your own listings and the properties your partner companies have shared with you."
+                : "properties your partner companies have shared with you."}
             </p>
           </div>
         </div>
@@ -810,7 +857,10 @@ export default function AgencyRequirementsMatches() {
               <FileTextIcon size={28} />
             </div>
             <h3>No property requirements created yet.</h3>
-            <p>Create a buyer or tenant requirement to discover matching properties from your connected partners.</p>
+            <p>
+              Create a buyer or tenant requirement to discover matching properties from{" "}
+              {hasOwnListings ? "your own listings and your connected partners." : "your connected partners."}
+            </p>
             <button type="button" className="agency-btn-action" onClick={openAddModal}>
               <PlusIcon size={15} />
               <span>Add Property Requirement</span>
@@ -1055,7 +1105,9 @@ export default function AgencyRequirementsMatches() {
           )}
 
           {matchesLoading ? (
-            <div className="agency-loading-box">Searching your partners' listings...</div>
+            <div className="agency-loading-box">
+              {hasOwnListings ? "Searching your listings and your partners'..." : "Searching your partners' listings..."}
+            </div>
           ) : matches.length === 0 ? (
             <div className="agency-empty-state">
               <div className="agency-empty-icon">
@@ -1063,8 +1115,9 @@ export default function AgencyRequirementsMatches() {
               </div>
               <h3>Nothing matches {clientName}'s requirement yet</h3>
               <p>
-                None of your partners' listings fit the location, budget, property type or BHK. Widen the
-                requirement, or check back when partners share new listings.
+                None of {hasOwnListings ? "your own or your partners'" : "your partners'"} listings fit the location,
+                budget, property type or BHK. Widen the requirement, or check back when{" "}
+                {hasOwnListings ? "new listings are added." : "partners share new listings."}
               </p>
               <button type="button" className="agency-btn-secondary" onClick={() => openEditModal(req)}>
                 Edit requirement
@@ -1213,6 +1266,9 @@ export default function AgencyRequirementsMatches() {
                             {propertyName}
                             {match.unit_number ? `, unit ${match.unit_number}` : ""}
                           </h3>
+                          <span className={`agency-badge agency-mx-source ${isOwn ? "badge-success" : "badge-info"}`}>
+                            {isOwn ? "Your listing" : "Partner listing"}
+                          </span>
                           <p className="agency-mx-sub">
                             {match.property_type} for {String(match.listing_type || "sale").toLowerCase()}
                             {location ? ` at ${location}` : ""}. Listed by <strong>{partnerName}</strong>.
@@ -1363,6 +1419,18 @@ export default function AgencyRequirementsMatches() {
         </div>
         );
       })()}
+
+      <div ref={savedSectionRef}>
+        <AgencySavedShortlists
+          records={shortlists}
+          error={shortlistsError}
+          loading={loading || refreshing}
+          requirements={requirements}
+          leadsById={leadsById}
+          onOpenMatches={(requirement) => void handleFindMatches(requirement)}
+          onRetry={() => void loadShortlists()}
+        />
+      </div>
 
       {/* C. Add / Edit Property Requirement Modal */}
       {reqModalOpen && (

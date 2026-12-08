@@ -18,6 +18,8 @@ import type { SoftwareEstimate } from "../../types/softwareEstimate";
 import { getSoftwarePermissions } from "../../utils/softwarePermissions";
 import { getActivities } from "../../services/activityService";
 import { getTimeEntries } from "../../services/softwareTimeEntryService";
+import { useProjectTaskDirectory } from "../../hooks/useProjectTaskDirectory";
+import { describeEntryTarget, type EntryTargetLookups } from "../../utils/softwareTimeTrackingUtils";
 import type { Activity } from "../../types/activity";
 import type { SoftwareTimeEntry } from "../../types/softwareTimeEntry";
 
@@ -36,6 +38,7 @@ import type { SoftwareContract } from "../../types/softwareContract";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
+import RefundDialog, { hasRefundablePayment, refundableAmount } from "../../components/software-delivery/RefundDialog";
 import InvoiceGstSummary from "../../components/software-tax/InvoiceGstSummary";
 import { getGstBreakdown } from "../../utils/softwareGst";
 import "./SoftwareModules.css";
@@ -109,6 +112,9 @@ export default function SoftwareInvoices() {
   const [reversalReason, setReversalReason] = useState("");
   const [reversalSubmitting, setReversalSubmitting] = useState(false);
   const [reversalError, setReversalError] = useState<string | null>(null);
+
+  // Refund Modal
+  const [refunding, setRefunding] = useState<{ invoice: SoftwareInvoice; paymentId?: string } | null>(null);
 
   // Credit Note Modal
   const [creditNoteInvoice, setCreditNoteInvoice] = useState<SoftwareInvoice | null>(null);
@@ -256,9 +262,32 @@ export default function SoftwareInvoices() {
     });
   }, [projectTimeEntries, alreadyInvoicedTimeEntryIds]);
 
+  // The create-invoice API needs an Activity behind each time line, so work logged only on a
+  // project task is listed for information and cannot be selected.
+  const invoiceableTimeEntries = useMemo(
+    () => eligibleTimeEntries.filter((e) => Boolean(e.activity_id)),
+    [eligibleTimeEntries]
+  );
+  const projectTaskOnlyEntries = useMemo(
+    () => eligibleTimeEntries.filter((e) => !e.activity_id),
+    [eligibleTimeEntries]
+  );
+
   const eligibleTimeEntryMap = useMemo(() => {
-    return new Map(eligibleTimeEntries.map((e) => [e.id, e]));
-  }, [eligibleTimeEntries]);
+    return new Map(invoiceableTimeEntries.map((e) => [e.id, e]));
+  }, [invoiceableTimeEntries]);
+
+  // Names for project-task time in the selected project
+  const taskDirectory = useProjectTaskDirectory(
+    [],
+    eligibleTimeEntries.some((e) => e.project_task_id) ? [formData.project_id] : [],
+    []
+  );
+  const targetLookups = useMemo<EntryTargetLookups>(
+    () => ({ activityTitles: activityMap, activityProjects: new Map(), projectTasks: taskDirectory.taskMap }),
+    [activityMap, taskDirectory.taskMap]
+  );
+  const entryTaskTitle = (entry: SoftwareTimeEntry) => describeEntryTarget(entry, targetLookups).title;
 
   const fetchProjectTimeEntries = useCallback(async (projId: string) => {
     if (!projId) {
@@ -424,7 +453,7 @@ export default function SoftwareInvoices() {
         return { ...prev, items: updated };
       }
 
-      const taskTitle = activityMap.get(entry.activity_id) || entry.activity_title || "Development Task";
+      const taskTitle = entryTaskTitle(entry);
       const durationHours = parseFloat((Number(entry.duration_minutes || 0) / 60).toFixed(4));
       const rate = Number(formSelectedContract?.hourly_rate || 0);
 
@@ -795,6 +824,22 @@ export default function SoftwareInvoices() {
     }
   };
 
+  const handleRefundSaved = async (updated: SoftwareInvoice, amount: number) => {
+    setRefunding(null);
+    // The refund is already saved; if the re-read fails, show the response we were given.
+    const refreshed = await getSoftwareInvoice(updated.id).catch(() => updated);
+    setInvoices((prev) => prev.map((inv) => (inv.id === refreshed.id ? refreshed : inv)));
+    if (viewingItem?.id === refreshed.id) {
+      setViewingItem(refreshed);
+    }
+    getBillingSummary(projectFilter || undefined).then((res) => setBillingSummary(res)).catch(() => { });
+    window.dispatchEvent(new CustomEvent("crm-deal-refresh", { detail: { invoiceId: refreshed.id } }));
+    setActionMessage({
+      text: `Refund of ${formatCurrency(amount, refreshed.currency)} recorded.`,
+      type: "success",
+    });
+  };
+
   // Open Credit Note Modal
   const handleOpenCreditNoteModal = (invoice: SoftwareInvoice) => {
     setCreditNoteInvoice(invoice);
@@ -876,7 +921,7 @@ export default function SoftwareInvoices() {
             <span className="sw-count-badge">{invoices.length} Total</span>
           </h1>
           <p>
-            Client billing, payment milestone progress invoices, receipts, payment reversals,
+            Client billing, payment milestone progress invoices, receipts, payment reversals, refunds,
             credit notes, and revenue collection.
           </p>
         </div>
@@ -1182,6 +1227,8 @@ export default function SoftwareInvoices() {
                   (inv.status === "Sent" || inv.status === "Partially Paid") &&
                   Number(inv.balance_due) > 0 &&
                   perms.canCreateCreditNote;
+                const canRefund =
+                  perms.canReversePayment && perms.canViewInvoicePayments && hasRefundablePayment(inv);
                 const canVoid =
                   perms.canCancelInvoices &&
                   (inv.status === "Draft" ||
@@ -1389,6 +1436,22 @@ export default function SoftwareInvoices() {
                           </button>
                         )}
 
+                        {canRefund && (
+                          <button
+                            className="sw-btn-secondary"
+                            style={{
+                              padding: "4px 8px",
+                              fontSize: "0.72rem",
+                              borderColor: "#d97706",
+                              color: "#d97706",
+                            }}
+                            title="Record a refund"
+                            onClick={() => setRefunding({ invoice: inv })}
+                          >
+                            Refund
+                          </button>
+                        )}
+
                         {canVoid && (
                           <button
                             className="sw-btn-icon danger"
@@ -1441,6 +1504,8 @@ export default function SoftwareInvoices() {
                 (inv.status === "Sent" || inv.status === "Partially Paid") &&
                 Number(inv.balance_due) > 0 &&
                 perms.canCreateCreditNote;
+              const canRefund =
+                perms.canReversePayment && perms.canViewInvoicePayments && hasRefundablePayment(inv);
               const canVoid =
                 perms.canCancelInvoices &&
                 (inv.status === "Draft" ||
@@ -1603,6 +1668,16 @@ export default function SoftwareInvoices() {
                           onClick={() => handleOpenCreditNoteModal(inv)}
                         >
                           Credit
+                        </button>
+                      )}
+                      {canRefund && (
+                        <button
+                          className="sw-btn-secondary"
+                          style={{ padding: "3px 8px", fontSize: "0.72rem", borderColor: "#d97706", color: "#d97706" }}
+                          title="Record a refund"
+                          onClick={() => setRefunding({ invoice: inv })}
+                        >
+                          Refund
                         </button>
                       )}
                     </div>
@@ -1775,23 +1850,19 @@ export default function SoftwareInvoices() {
                   <div
                     style={{
                       margin: "14px 0",
-                      padding: "16px",
+                      padding: "12px 16px",
                       background: "rgba(245, 158, 11, 0.1)",
                       border: "1px solid rgba(245, 158, 11, 0.3)",
                       borderRadius: "8px",
+                      fontSize: "0.84rem",
+                      color: "#94a3b8",
                     }}
                   >
-                    <div style={{ fontWeight: 600, color: "#f59e0b", fontSize: "0.9rem", marginBottom: "4px" }}>
-                      📌 Fixed Price Contract Invoicing
-                    </div>
-                    <div style={{ fontSize: "0.84rem", color: "#94a3b8", lineHeight: 1.5 }}>
-                      Fixed Price contracts must be invoiced through payment milestones in the Software Contracts module.
-                      To invoice a milestone, please go to{" "}
-                      <a href="/software-contracts" style={{ color: "#38bdf8", textDecoration: "underline" }}>
-                        Software Contracts
-                      </a>
-                      , open contract details, and click <strong>"Invoice"</strong> on a Ready milestone. Manual line item generation is disabled for Fixed Price contracts.
-                    </div>
+                    📌 Fixed Price contracts are invoiced from payment milestones in{" "}
+                    <a href="/software-contracts" style={{ color: "#38bdf8", textDecoration: "underline" }}>
+                      Software Contracts
+                    </a>
+                    .
                   </div>
                 ) : formSelectedContract?.billing_type === "Time & Material" ? (
                   <div
@@ -1844,7 +1915,7 @@ export default function SoftwareInvoices() {
                         onClick={handleAddTMItem}
                         disabled={
                           timeEntriesLoading ||
-                          formData.items.length >= eligibleTimeEntries.length
+                          formData.items.length >= invoiceableTimeEntries.length
                         }
                       >
                         + Add Time Entry Line
@@ -1873,6 +1944,37 @@ export default function SoftwareInvoices() {
                       </div>
                     )}
 
+                    {!timeEntriesLoading && taskDirectory.errorsByProject[formData.project_id] && (
+                      <div className="sw-error-banner" style={{ margin: "10px 0" }}>
+                        Project task names could not be loaded: {taskDirectory.errorsByProject[formData.project_id]}
+                        <button
+                          type="button"
+                          className="sw-btn-secondary"
+                          style={{ marginLeft: "12px", padding: "2px 8px", fontSize: "0.75rem" }}
+                          onClick={() => taskDirectory.reload(formData.project_id)}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+
+                    {!timeEntriesLoading && !timeEntriesError && projectTaskOnlyEntries.length > 0 && (
+                      <div className="sw-invoice-task-only" role="note">
+                        <strong>
+                          {projectTaskOnlyEntries.length} approved project-task{" "}
+                          {projectTaskOnlyEntries.length === 1 ? "entry" : "entries"} cannot be added here.
+                        </strong>{" "}
+                        This form can only invoice time that is linked to an Activity task.
+                        <ul>
+                          {projectTaskOnlyEntries.map((e) => (
+                            <li key={e.id}>
+                              {e.work_date}: {entryTaskTitle(e)} ({(Number(e.duration_minutes || 0) / 60).toFixed(2)} hrs)
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
                     {!timeEntriesLoading && !timeEntriesError && eligibleTimeEntries.length === 0 && (
                       <div
                         style={{
@@ -1893,15 +1995,13 @@ export default function SoftwareInvoices() {
                     <div className="sw-invoice-items-list">
                       {formData.items.map((item, idx) => {
                         const selectedEntry = eligibleTimeEntryMap.get(item.time_entry_id || "");
-                        const taskTitle = selectedEntry
-                          ? activityMap.get(selectedEntry.activity_id) || selectedEntry.activity_title || "Development Task"
-                          : "";
+                        const taskTitle = selectedEntry ? entryTaskTitle(selectedEntry) : "";
                         const lineSub = Number(item.quantity || 0) * Number(item.unit_price || 0);
                         const lineTax = (lineSub * Number(item.tax_percent || 0)) / 100;
                         const lineTotal = lineSub + lineTax;
 
                         // Unselected entries for this line
-                        const availableEntries = eligibleTimeEntries.filter(
+                        const availableEntries = invoiceableTimeEntries.filter(
                           (entry) =>
                             entry.id === item.time_entry_id ||
                             !formData.items.some((it, oIdx) => oIdx !== idx && it.time_entry_id === entry.id)
@@ -1931,7 +2031,7 @@ export default function SoftwareInvoices() {
                                 >
                                   <option value="">-- Choose Approved Time Entry --</option>
                                   {availableEntries.map((e) => {
-                                    const title = activityMap.get(e.activity_id) || e.activity_title || "Task";
+                                    const title = entryTaskTitle(e);
                                     const hrs = (Number(e.duration_minutes || 0) / 60).toFixed(2);
                                     return (
                                       <option key={e.id} value={e.id}>
@@ -2425,8 +2525,15 @@ export default function SoftwareInvoices() {
                     <tbody>
                       {(viewingItem.payments || []).map((pm: SoftwareInvoicePayment) => {
                         const isReversed = pm.status === "Reversed";
+                        const refunded = Number(pm.refunded_amount || 0);
+                        const canRefund =
+                          refundableAmount(pm) > 0 &&
+                          viewingItem.status !== "Draft" &&
+                          viewingItem.status !== "Void" &&
+                          perms.canReversePayment;
                         const canReverse =
                           !isReversed &&
+                          refunded <= 0 &&
                           viewingItem.status !== "Draft" &&
                           viewingItem.status !== "Void" &&
                           perms.canReversePayment;
@@ -2458,7 +2565,7 @@ export default function SoftwareInvoices() {
                             </td>
                             <td>
                               <span className={`sw-badge ${isReversed ? "reversed" : "active"}`}>
-                                {pm.status || "Received"}
+                                {refunded <= 0 ? pm.status || "Received" : refundableAmount(pm) > 0 ? "Part refunded" : "Refunded"}
                               </span>
                             </td>
                             <td style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
@@ -2480,8 +2587,29 @@ export default function SoftwareInvoices() {
                               }}
                             >
                               {formatCurrency(pm.amount, viewingItem.currency)}
+                              {refunded > 0 && (
+                                <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#d97706" }}>
+                                  Refunded {formatCurrency(refunded, viewingItem.currency)}
+                                </div>
+                              )}
                             </td>
-                            <td style={{ textAlign: "right" }}>
+                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                              {canRefund && (
+                                <button
+                                  className="sw-btn-secondary"
+                                  style={{
+                                    padding: "3px 8px",
+                                    fontSize: "0.7rem",
+                                    borderColor: "#d97706",
+                                    color: "#d97706",
+                                    marginRight: "6px",
+                                  }}
+                                  title="Record a refund"
+                                  onClick={() => setRefunding({ invoice: viewingItem, paymentId: pm.id })}
+                                >
+                                  Refund
+                                </button>
+                              )}
                               {canReverse && (
                                 <button
                                   className="sw-btn-secondary"
@@ -2510,6 +2638,36 @@ export default function SoftwareInvoices() {
                       )}
                     </tbody>
                   </table>
+
+                  {(viewingItem.refunds || []).length > 0 && (
+                    <>
+                      <h4 style={{ margin: "24px 0 8px 0" }}>Refunds</h4>
+                      <table className="sw-data-table">
+                        <thead>
+                          <tr>
+                            <th>Date</th>
+                            <th>Method</th>
+                            <th>Reference</th>
+                            <th>Reason</th>
+                            <th style={{ textAlign: "right" }}>Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(viewingItem.refunds || []).map((refund) => (
+                            <tr key={refund.id}>
+                              <td>{refund.refund_date}</td>
+                              <td>{refund.refund_method}</td>
+                              <td>{refund.transaction_reference || "—"}</td>
+                              <td style={{ fontSize: "0.82rem", color: "#94a3b8" }}>{refund.reason}</td>
+                              <td style={{ textAlign: "right", fontWeight: 700, color: "#d97706" }}>
+                                {formatCurrency(refund.amount, viewingItem.currency)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
                 </>
               )}
 
@@ -2770,6 +2928,15 @@ export default function SoftwareInvoices() {
             </form>
           </div>
         </div>
+      )}
+
+      {refunding && (
+        <RefundDialog
+          invoice={refunding.invoice}
+          paymentId={refunding.paymentId}
+          onClose={() => setRefunding(null)}
+          onSaved={handleRefundSaved}
+        />
       )}
 
       {/* Payment Reversal Modal */}

@@ -1,23 +1,23 @@
 /*
- * Dialogs and forms of the real-estate workspace.
+ * Dialogs and forms of the real-estate and software company workspaces.
  *
  * The pages share one dialog structure (.modal-overlay > card > header / body / footer, fields in
  * .form-group) but each stylesheet colours it on its own. This file gives that structure one look,
  * the same one components/common/CrmFormModal.css uses for the Lead, Contact, Account and Deal forms.
  *
- * Scope: .dashboard-wrapper.ws-real-estate .dashboard-content, so other industries and the other
- * shells are untouched. Presentation only: no dialog is opened, closed, resized in behaviour or
+ * Scope: .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content, so
+ * other industries and the other shells are untouched. Presentation only: no dialog is opened, closed, resized in behaviour or
  * re-ordered here.
  */
 
 /* ─── Overlay and panel ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) {
   background: var(--ui-overlay);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) > :is(.modal-card, .modal-container, .modal-content, .modal-dialog, .ins-modal, .delete-modal-container) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) > :is(.modal-card, .modal-container, .modal-content, .modal-dialog, .ins-modal, .delete-modal-container) {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
@@ -26,13 +26,13 @@
 }
 
 /* ─── Header ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header, .delete-modal-header) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header, .delete-modal-header) {
   padding: 14px 20px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-surface);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header, .delete-modal-header) :is(h1, h2, h3, h4) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header, .delete-modal-header) :is(h1, h2, h3, h4) {
   margin: 0;
   color: var(--ui-text);
   font-size: var(--ui-fs-16);
@@ -41,12 +41,12 @@
   letter-spacing: 0;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header) :is(p, .modal-subtitle) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header) :is(p, .modal-subtitle) {
   color: var(--ui-text-3);
   font-size: var(--ui-fs-13);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close) {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -64,32 +64,32 @@
   transition: background-color var(--ui-dur) var(--ui-ease), color var(--ui-dur) var(--ui-ease);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close):hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close):hover {
   background: var(--ui-surface-2);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close):focus-visible {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-close-btn, .btn-close, .ins-modal-close):focus-visible {
   outline: 2px solid var(--ui-primary-ring);
   outline-offset: 1px;
 }
 
 /* ─── Body and footer ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
   padding: 20px;
   background: var(--ui-surface);
   color: var(--ui-text);
 }
 
 /* Headings inside a dialog body are section headings, one step below the dialog title. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) :is(h3, h4, h5) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) :is(h3, h4, h5) {
   color: var(--ui-text);
   font-size: var(--ui-fs-14);
   font-weight: 600;
   letter-spacing: 0;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) {
   gap: 8px;
   padding: 12px 20px;
   border-top: 1px solid var(--ui-border);
@@ -97,7 +97,7 @@
 }
 
 /* Footer buttons that the list-screen layer does not already cover. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) :is(.btn-primary, .btn-secondary, .btn-submit, .btn-cancel) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) :is(.btn-primary, .btn-secondary, .btn-submit, .btn-cancel) {
   height: auto;
   min-height: var(--ui-control-h);
   padding: 0 16px;
@@ -107,29 +107,29 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-submit {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-submit {
   border: 1px solid var(--ui-primary);
   background: var(--ui-primary);
   color: var(--ui-on-primary);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-submit:hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-submit:hover:not(:disabled) {
   border-color: var(--ui-primary-hover);
   background: var(--ui-primary-hover);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-cancel {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-cancel {
   border: 1px solid var(--ui-border-strong);
   background: var(--ui-surface);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-cancel:hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) .btn-cancel:hover:not(:disabled) {
   background: var(--ui-surface-2);
 }
 
 /* ─── Fields ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) > label {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) > label {
   color: var(--ui-text-2);
   font-size: var(--ui-fs-13);
   font-weight: 500;
@@ -137,7 +137,7 @@
   text-transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea) {
   box-sizing: border-box;
   border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-sm);
@@ -148,7 +148,7 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select) {
   height: var(--ui-control-h);
   min-height: var(--ui-control-h);
   padding-top: 0;
@@ -156,38 +156,38 @@
   line-height: normal;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) textarea {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) textarea {
   min-height: 80px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input, textarea)::placeholder {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input, textarea)::placeholder {
   color: var(--ui-text-3);
   opacity: 1;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):focus {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):focus {
   outline: none;
   border-color: var(--ui-primary);
   box-shadow: 0 0 0 2px var(--ui-primary-ring);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):disabled {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select, textarea):disabled {
   background-color: var(--ui-input-disabled-bg);
   color: var(--ui-text-2);
   cursor: not-allowed;
   opacity: 1;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) select option {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) select option {
   background-color: var(--ui-input-bg);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(input[type="checkbox"], input[type="radio"]) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--ui-primary);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .form-section-title {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .form-section-title {
   color: var(--ui-text);
   font-size: var(--ui-fs-13);
   font-weight: 600;
@@ -197,50 +197,50 @@
 
 @media (max-width: 640px) {
   /* Phone: the dialog takes the screen width, with the same 8px gutter as the shared form dialog. */
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) {
     padding: 8px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) > :is(.modal-card, .modal-container, .modal-content, .modal-dialog, .ins-modal, .delete-modal-container) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) > :is(.modal-card, .modal-container, .modal-content, .modal-dialog, .ins-modal, .delete-modal-container) {
     width: 100%;
     max-width: 100%;
     max-height: calc(100dvh - 16px);
     margin: 0;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) {
     flex-wrap: wrap;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) button {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) button {
     white-space: nowrap;
   }
 
   /* Phone: taller controls and full-width footer actions. */
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.form-group, .form-field, .pw-field, .bj-field) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"]), select) {
     height: 40px;
     min-height: 40px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-header, .ins-modal-header) {
     padding: 12px 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
     padding: 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) {
     padding: 12px 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) :is(.btn-primary, .btn-secondary, .btn-submit, .btn-cancel) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer) :is(.btn-primary, .btn-secondary, .btn-submit, .btn-cancel) {
     min-height: 40px;
   }
 }
 
 /* ─── Confirm dialogs ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) .btn-danger {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) .btn-danger {
   min-height: var(--ui-control-h);
   padding: 0 16px;
   border: 1px solid var(--ui-danger-fill);
@@ -252,54 +252,54 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) .btn-danger:hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-footer, .ins-modal-footer, .delete-modal-footer) .btn-danger:hover:not(:disabled) {
   filter: brightness(0.94);
 }
 
 /* Scrolling dialog bodies get a thin scrollbar that follows the theme. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.modal-body, .modal-body-scrollable, .ins-modal-body) {
   scrollbar-width: thin;
   scrollbar-color: var(--ui-border-strong) transparent;
 }
 
 /* ─── Read-only (view) dialogs ─── */
 /* A few footers carry inline colours and padding from before the tokens existed. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .modal-footer[style] {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .modal-footer[style] {
   padding: 12px 20px !important;
   border-top-color: var(--ui-border) !important;
 }
 
 /* Inset note, description and related-record boxes. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.lead-notes-text, .activity-view-description) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.lead-notes-text, .activity-view-description) {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface-2);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.lead-view-notes, .activity-form-section-divider) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) :is(.lead-view-notes, .activity-form-section-divider) {
   border-color: var(--ui-border);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .related-section-card {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .related-section-card {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .related-section-header {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .related-section-header {
   border-bottom-color: var(--ui-border);
   background: var(--ui-surface-2);
 }
 
 /* ─── Import dialog and export menu (components/common/import-export) ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-backdrop {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-backdrop {
   background: var(--ui-overlay);
   backdrop-filter: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-dialog {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-dialog {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);
   background: var(--ui-surface);
@@ -307,19 +307,19 @@
   box-shadow: var(--ui-shadow-overlay);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-header {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-header {
   padding: 14px 20px;
   border-bottom-color: var(--ui-border);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-header h2 {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-header h2 {
   color: var(--ui-text);
   font-size: var(--ui-fs-16);
   font-weight: 600;
   letter-spacing: 0;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-close-btn {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-close-btn {
   width: 32px;
   height: 32px;
   padding: 0;
@@ -327,28 +327,28 @@
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-close-btn:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-close-btn:hover {
   background: var(--ui-surface-2);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-close-btn:focus-visible {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-close-btn:focus-visible {
   outline: 2px solid var(--ui-primary-ring);
   outline-offset: 2px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-body {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-body {
   padding: 20px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-footer {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-footer {
   gap: 8px;
   padding: 12px 20px;
   border-top-color: var(--ui-border);
   background: var(--ui-surface);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-footer :is(.btn-primary, .btn-secondary) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-footer :is(.btn-primary, .btn-secondary) {
   height: auto;
   min-height: var(--ui-control-h);
   padding: 0 16px;
@@ -358,43 +358,43 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropzone {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropzone {
   border: 1px dashed var(--ui-border-strong);
   border-radius: var(--ui-radius);
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropzone:is(:hover, .drag-active) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropzone:is(:hover, .drag-active) {
   border-color: var(--ui-primary);
   background: var(--ui-primary-soft);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropzone-icon {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropzone-icon {
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropzone-title {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropzone-title {
   color: var(--ui-text);
   font-size: var(--ui-fs-14);
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.ie-dropzone-subtitle, .ie-progress-text, .ie-pill-label) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.ie-dropzone-subtitle, .ie-progress-text, .ie-pill-label) {
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-template-download-box {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-template-download-box {
   gap: 12px;
   border-color: var(--ui-info-border);
   border-radius: var(--ui-radius);
   background: var(--ui-info-bg);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-template-desc {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-template-desc {
   color: var(--ui-info);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-btn-template {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-btn-template {
   min-height: var(--ui-control-h-sm);
   border-color: var(--ui-border-strong);
   border-radius: var(--ui-radius-sm);
@@ -403,115 +403,115 @@
   white-space: nowrap;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-btn-template:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-btn-template:hover {
   background: var(--ui-surface-2);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill {
   border-color: var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill-label {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill-label {
   font-size: var(--ui-fs-11);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill-val {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill-val {
   color: var(--ui-text);
   font-size: var(--ui-fs-20);
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill.success { border-left-color: var(--ui-success-fill); }
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill.warning { border-left-color: var(--ui-warning-fill); }
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-pill.error { border-left-color: var(--ui-danger-fill); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill.success { border-left-color: var(--ui-success-fill); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill.warning { border-left-color: var(--ui-warning-fill); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-pill.error { border-left-color: var(--ui-danger-fill); }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-wrapper {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-wrapper {
   border-color: var(--ui-border);
   border-radius: var(--ui-radius);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-table th {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-table th {
   border-bottom-color: var(--ui-border);
   background: var(--ui-surface-2);
   color: var(--ui-text-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-table td {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-table td {
   border-bottom-color: var(--ui-border);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-table tr.row-invalid {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-table tr.row-invalid {
   background: var(--ui-danger-bg);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-badge.valid { background: var(--ui-success-bg); color: var(--ui-success); }
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-badge.warning { background: var(--ui-warning-bg); color: var(--ui-warning); }
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-preview-badge.invalid { background: var(--ui-danger-bg); color: var(--ui-danger); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-badge.valid { background: var(--ui-success-bg); color: var(--ui-success); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-badge.warning { background: var(--ui-warning-bg); color: var(--ui-warning); }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-preview-badge.invalid { background: var(--ui-danger-bg); color: var(--ui-danger); }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-row-error-hint {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-row-error-hint {
   color: var(--ui-danger);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-progress-bar-bg {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-progress-bar-bg {
   background: var(--ui-chart-track);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-progress-bar-fill {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-progress-bar-fill {
   background: var(--ui-primary);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-export-dropdown {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-export-dropdown {
   border-color: var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-overlay);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropdown-item {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropdown-item {
   min-height: var(--ui-control-h-sm);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-dropdown-item:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-dropdown-item:hover {
   background: var(--ui-surface-2);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ie-item-ext-badge {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-item-ext-badge {
   background: var(--ui-neutral-bg);
   color: var(--ui-neutral);
 }
 
 @media (max-width: 640px) {
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-backdrop {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-backdrop {
     padding: 8px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-dialog {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-dialog {
     max-height: calc(100dvh - 16px);
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-header {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-header {
     padding: 12px 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-body {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-body {
     padding: 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-footer {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-footer {
     padding: 12px 16px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-modal-footer :is(.btn-primary, .btn-secondary) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-modal-footer :is(.btn-primary, .btn-secondary) {
     min-height: 40px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .ie-template-download-box {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ie-template-download-box {
     flex-wrap: wrap;
   }
 }
@@ -521,7 +521,7 @@
  * dialogs. The attribute selector reaches them without touching the components, so they follow the
  * theme like every other alert.
  */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) div[style*="254, 226, 226"] {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) div[style*="254, 226, 226"] {
   border: 1px solid var(--ui-danger-border);
   border-radius: var(--ui-radius-sm) !important;
   background: var(--ui-danger-bg) !important;
@@ -529,13 +529,13 @@
 }
 
 /* "Add nominee" in the booking form reads as a secondary action, not a second primary colour. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .nm-add {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .nm-add {
   border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface);
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .nm-add:hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.modal-overlay, .ins-modal-overlay) .nm-add:hover:not(:disabled) {
   background: var(--ui-surface-2);
 }

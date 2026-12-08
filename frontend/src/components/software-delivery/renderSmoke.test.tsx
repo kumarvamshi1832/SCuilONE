@@ -5,7 +5,6 @@ import ContractLifecyclePanel from "./ContractLifecyclePanel";
 import MilestonesTab from "./MilestonesTab";
 import RequirementLifecyclePanel from "./RequirementLifecyclePanel";
 import TaskDetailDialog from "./TaskDetailDialog";
-import SoftwareDashboards from "../../pages/software/SoftwareDashboards";
 import CustomerPortalChangeRequests from "../../pages/portal/CustomerPortalChangeRequests";
 import CustomerPortalWarranties from "../../pages/portal/CustomerPortalWarranties";
 import CustomerPortalAiAssistant from "../../pages/portal/CustomerPortalAiAssistant";
@@ -130,25 +129,6 @@ function run(): void {
   assert.includes(html, "Add dependency");
   console.log("✓ Test 6: the task detail dialog renders as an accessible modal");
 
-  html = inRouter(<SoftwareDashboards />);
-  assert.includes(html, "Software Dashboards");
-  assert.includes(html, 'role="tablist"');
-  assert.includes(html, "Management");
-  assert.includes(html, "Customer AI assistant", "an owner has audit.view, so the diagnostics card shows");
-  signInAs("Sales User");
-  html = inRouter(<SoftwareDashboards />);
-  assert.excludes(html, "Customer AI assistant", "diagnostics need audit.view");
-  assert.includes(html, "Sales", "Sales User sees the Sales dashboard");
-  signInAs("Operations User");
-  html = inRouter(<SoftwareDashboards />);
-  assert.excludes(html, ">Finance<", "Operations User has no invoice access, so no Finance tab");
-  assert.excludes(html, "Total invoiced", "and no financial figure is rendered");
-  signInAs(null);
-  html = inRouter(<SoftwareDashboards />);
-  assert.includes(html, "No dashboards available for your role");
-  signInAs("Tenant Owner");
-  console.log("✓ Test 7: dashboards show only the tabs a role may open");
-
   html = inRouter(<CustomerPortalChangeRequests />);
   assert.includes(html, "Change Requests");
   html = inRouter(<CustomerPortalWarranties />);
@@ -159,7 +139,7 @@ function run(): void {
   assert.includes(html, "/portal/chat", "and the human chat is linked separately");
   html = inRouter(<CustomerPortalSoftwareRequirements />);
   assert.includes(html, "Project Requirements");
-  console.log("✓ Test 8: the customer portal pages render with their honest explanations");
+  console.log("✓ Test 7: the customer portal pages render with their honest explanations");
 
   html = renderToString(
     <PortalDialog title="Confirm" submitLabel="Go" onClose={noop} onSubmit={noop} error="Something failed">
@@ -169,7 +149,7 @@ function run(): void {
   assert.includes(html, 'role="dialog"');
   assert.includes(html, 'aria-label="Close dialog"');
   assert.includes(html, "Something failed");
-  console.log("✓ Test 9: the portal dialog is an accessible modal that shows errors");
+  console.log("✓ Test 8: the portal dialog is an accessible modal that shows errors");
 
   console.log("All render smoke tests passed.");
 }

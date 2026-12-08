@@ -54,6 +54,7 @@ const SupportDashboard = lazy(() => import("../pages/dashboard/SupportDashboard"
 const AuditorDashboard = lazy(() => import("../pages/dashboard/AuditorDashboard"));
 const Users = lazy(() => import("../pages/users/Users"));
 const Leads = lazy(() => import("../pages/leads/Leads"));
+const LeadWorkspace = lazy(() => import("../pages/leads/LeadWorkspace"));
 const Contacts = lazy(() => import("../pages/contacts/Contacts"));
 const Accounts = lazy(() => import("../pages/accounts/Accounts"));
 const Deals = lazy(() => import("../pages/deals/Deals"));
@@ -98,7 +99,6 @@ const SoftwareTimeTracking = lazy(() => import("../pages/software/SoftwareTimeTr
 const SoftwareDeliveryReports = lazy(() => import("../pages/software/SoftwareDeliveryReports"));
 const SoftwareProjectDelivery = lazy(() => import("../pages/software/SoftwareProjectDelivery"));
 const SoftwareSupportSla = lazy(() => import("../pages/software/SoftwareSupportSla"));
-const SoftwareDashboards = lazy(() => import("../pages/software/SoftwareDashboards"));
 const SoftwareInvoices = lazy(() => import("../pages/software/SoftwareInvoices"));
 const SalesTargetsPage = lazy(() => import("../pages/sales-targets/SalesTargetsPage"));
 const TeamSalesTargetsPage = lazy(() => import("../pages/sales-targets/TeamSalesTargetsPage"));
@@ -682,6 +682,15 @@ export default function AppRoutes() {
           />
 
           <Route
+            path="/:industry/leads/:leadId"
+            element={
+              <DashboardLayout>
+                <LeadWorkspace />
+              </DashboardLayout>
+            }
+          />
+
+          <Route
             path="/:industry/contacts"
             element={
               <DashboardLayout>
@@ -1085,16 +1094,6 @@ export default function AppRoutes() {
             }
           />
           <Route
-            path="/:industry/software-dashboards"
-            element={
-              <IndustryModuleGate module="software-dashboards">
-                <DashboardLayout>
-                  <SoftwareDashboards />
-                </DashboardLayout>
-              </IndustryModuleGate>
-            }
-          />
-          <Route
             path="/:industry/software-support-sla"
             element={
               <IndustryModuleGate module="software-support-sla">
@@ -1272,7 +1271,6 @@ export default function AppRoutes() {
           <Route path="/software-delivery-reports" element={<ModuleRedirect target="software-delivery-reports" />} />
           <Route path="/software-project-delivery" element={<ModuleRedirect target="software-project-delivery" />} />
           <Route path="/software-support-sla" element={<ModuleRedirect target="software-support-sla" />} />
-          <Route path="/software-dashboards" element={<ModuleRedirect target="software-dashboards" />} />
           <Route path="/software-invoices" element={<ModuleRedirect target="software-invoices" />} />
           <Route path="/sales-targets" element={<ModuleRedirect target="sales-targets" />} />
           <Route path="/webhooks" element={<ModuleRedirect target="webhooks" />} />

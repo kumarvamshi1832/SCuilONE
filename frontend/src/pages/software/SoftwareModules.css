@@ -2474,5 +2474,35 @@
   border-color: rgba(255, 255, 255, 0.06);
 }
 
+/* Note beside totals that are known to be partial, and approved time the invoice form cannot take */
+.sw-scope-note {
+  margin: 0 0 12px;
+  font-size: 0.78rem;
+  color: #64748b;
+}
 
+.sw-invoice-task-only {
+  margin: 10px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.1);
+  color: #92400e;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
 
+.sw-invoice-task-only ul {
+  max-height: 120px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
+.dark .sw-scope-note {
+  color: #94a3b8;
+}
+
+.dark .sw-invoice-task-only {
+  color: #fcd34d;
+}

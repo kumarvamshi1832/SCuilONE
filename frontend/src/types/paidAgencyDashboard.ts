@@ -78,11 +78,15 @@ export interface CrmActivity {
   updated_at: string;
 }
 
-/** The subset of PropertyResponse the dashboard counts on. */
+/** The subset of PropertyResponse the agency screens read. */
 export interface CrmOwnPropertyRow {
   id: string;
   status: string;
   listing_type: string;
+  /** Used to name saved shortlists. */
+  name?: string;
+  city?: string | null;
+  unit_number?: string | null;
 }
 
 export interface OwnPropertyInventory {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Lead, LeadConvertResponse } from "../../types/lead";
 import { User } from "../../types/user";
 import { getLeads } from "../../services/leadService";
@@ -79,6 +79,9 @@ export default function Leads() {
   const industrySlug = normalizeIndustrySlug(currentIndustry);
   const isSoftware = industrySlug === "software-company";
   const showDashboard = isSoftware || industrySlug === "real-estate";
+  // Real estate opens a full lead workspace; the other industries keep the details popup.
+  const hasWorkspace = industrySlug === "real-estate";
+  const navigate = useNavigate();
 
   /* ─── Lead scoring (read-only integration; the Leads API itself returns no score) ─── */
   const scoringEnabled =
@@ -266,8 +269,8 @@ export default function Leads() {
   };
 
   const handleView = (lead: Lead) => {
-    console.log("Opening lead:", lead.id, lead.full_name);
-    setViewLead(lead);
+    if (hasWorkspace) navigate(`/${currentIndustry}/leads/${lead.id}`);
+    else setViewLead(lead);
   };
 
   const handleEdit = (lead: Lead) => {
@@ -538,13 +541,34 @@ export default function Leads() {
                   {paginatedLeads.map((lead) => {
                     const leadId = String(lead.id || (lead as any).lead_id || (lead as any)._id || (lead as any).uuid || "");
                     return (
-                      <tr key={leadId || lead.full_name}>
+                      <tr
+                        key={leadId || lead.full_name}
+                        className={hasWorkspace ? "lead-row-clickable" : undefined}
+                        onClick={
+                          hasWorkspace
+                            ? () => {
+                                // Dragging to copy an email or phone number must not navigate away.
+                                if (!window.getSelection()?.toString()) handleView(lead);
+                              }
+                            : undefined
+                        }
+                      >
                         <td>
                           <div className="lead-name-cell">
                             <div className="lead-avatar">
                               {(lead.full_name || "?").charAt(0).toUpperCase()}
                             </div>
-                            <span className="lead-name-text">{lead.full_name}</span>
+                            {hasWorkspace ? (
+                              <Link
+                                to={`/${currentIndustry}/leads/${lead.id}`}
+                                className="lead-name-text lead-name-link"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {lead.full_name}
+                              </Link>
+                            ) : (
+                              <span className="lead-name-text">{lead.full_name}</span>
+                            )}
                           </div>
                         </td>
                         <td className="text-dim">{lead.email || "---"}</td>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getBuyerRequirements,
   getBuyerRequirement,
@@ -42,6 +43,7 @@ import RequirementRevisionHistory from "../../components/history/RequirementRevi
 import ManualMatchPropertiesModal from "../../components/buyer-requirements/ManualMatchPropertiesModal";
 import type { ManualMatchSaveSummary } from "../../components/buyer-requirements/ManualMatchPropertiesModal";
 import { resolveImageUrl, handleImageError } from "../../utils/imageUrl";
+import { parseNotes } from "../../utils/leadWorkspace";
 import "./BuyerRequirements.css";
 
 export default function BuyerRequirements() {
@@ -73,6 +75,15 @@ export default function BuyerRequirements() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+
+  // Deep links from the lead workspace: ?createForLead=<leadId> and ?view=<requirementId>.
+  const { industry = "real-estate" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const createForLead = searchParams.get("createForLead");
+  const viewId = searchParams.get("view");
+  /** The lead the create form was opened for: prefills it, and is where we return after saving. */
+  const [prefillLead, setPrefillLead] = useState<Lead | null>(null);
 
   // Matches State
   const [activeMatches, setActiveMatches] = useState<PropertyMatch[]>([]);
@@ -242,6 +253,34 @@ export default function BuyerRequirements() {
     users.forEach((u) => map.set(u.id, u.full_name || u.email));
     return map;
   }, [users]);
+
+  // Open the create form for a specific lead once the lead list (its dropdown) has loaded.
+  useEffect(() => {
+    if (!createForLead || !leads.length) return;
+    const lead = leads.find((l) => l.id === createForLead);
+    if (lead) {
+      setPrefillLead(lead);
+      setEditingRequirement(null);
+      setSelectedCustomerId(lead.id);
+      setFormError(null);
+      setIsFormOpen(true);
+    } else {
+      showToast("That lead could not be found.", "error");
+    }
+    setSearchParams({}, { replace: true });
+  }, [createForLead, leads, setSearchParams]);
+
+  useEffect(() => {
+    if (!isFormOpen) setPrefillLead(null);
+  }, [isFormOpen]);
+
+  useEffect(() => {
+    if (!viewId || loading) return;
+    const found = requirements.find((r) => r.id === viewId);
+    if (found) setViewingRequirement(found);
+    else showToast("That buyer requirement could not be found.", "error");
+    setSearchParams({}, { replace: true });
+  }, [viewId, loading, requirements, setSearchParams]);
 
   // Fetch Requirements
   const fetchRequirementsList = useCallback(async () => {
@@ -726,6 +765,9 @@ export default function BuyerRequirements() {
         const created = await createBuyerRequirement(payload);
         setRequirements((prev) => [created, ...prev]);
         showToast("Buyer requirement created successfully!");
+        if (prefillLead && prefillLead.id === created.lead_id) {
+          navigate(`/${industry}/leads/${created.lead_id}?requirement=${created.id}`);
+        }
       }
       setIsFormOpen(false);
       setEditingRequirement(null);
@@ -1618,7 +1660,7 @@ export default function BuyerRequirements() {
                     <label>Assigned Agent</label>
                     <select
                       name="assigned_to"
-                      defaultValue={editingRequirement?.assigned_to || ""}
+                      defaultValue={editingRequirement?.assigned_to || prefillLead?.assigned_to || ""}
                     >
                       <option value="">Unassigned</option>
                       {users.map((u) => (
@@ -1634,7 +1676,7 @@ export default function BuyerRequirements() {
                   <label>Notes / Buyer Preferences</label>
                   <textarea
                     name="notes"
-                    defaultValue={editingRequirement?.notes || ""}
+                    defaultValue={editingRequirement?.notes || (prefillLead ? parseNotes(prefillLead.notes).original : "")}
                     placeholder="Enter special requirements: vastu compliant, high floor, park view..."
                   />
                 </div>

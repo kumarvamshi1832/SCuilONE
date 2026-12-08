@@ -1,0 +1,1917 @@
+/*
+ * Software company workspace: colour re-pointing for the software delivery screens.
+ *
+ * The page stylesheets (pages/software/SoftwareModules.css, SoftwareLifecycle.css,
+ * SoftwareSprints.css, SoftwareTimeTracking.css) write every colour as a fixed value, once for
+ * light and again for dark, and use 48 font sizes. This file repeats their selectors with only
+ * the declarations that bring them onto the shared tokens (styles/tokens.css):
+ *   - colours, pointed at the --ui-* colour tokens, so both themes follow one palette;
+ *   - font sizes, snapped to the type scale (11, 12, 13, 14, 16, 20, 24); weights above 700 to 700;
+ *   - card radii to 8px and dialog radii to 12px; decorative shadows, hover lifts and blur removed.
+ * Component rules (control heights, tables, dialogs, cards) live in ws-software.css, which is
+ * imported after this file and wins where both set a property.
+ *
+ * Mapping: slate greys to the neutral tokens by role (text, surface, border); the old cyan and
+ * indigo accents to the primary tokens; blue to info; green, amber and red to the status tokens.
+ * The prefix is one class longer than the dark-theme prefix the page stylesheets use, so these
+ * rules win although the page stylesheets load later.
+ */
+
+/* ── from SoftwareModules.css ── */
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-module-page {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-module-title-box h1 {
+  font-size: var(--ui-fs-24);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-module-title-box p {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-count-badge {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-primary {
+  background: var(--ui-primary);
+  font-size: var(--ui-fs-14);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-primary:hover {
+  background: var(--ui-primary-hover);
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-secondary {
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-secondary:hover {
+  background: var(--ui-border);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-filter-bar {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-search-box svg {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-search-input {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-filter-select {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-table-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-data-table {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-data-table th {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  border-bottom-color: var(--ui-border);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-data-table td {
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-data-table tr:hover td {
+  background: var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.active,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.accepted,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.completed,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.approved,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.signed {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.planned,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.new,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.draft {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.discovery,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.proposal,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.sent {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.estimating,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.on-hold,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.under-review {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.critical,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.rejected,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.cancelled,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.terminated,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.expired {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.credited {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.overdue {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.reversed {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-icon {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-icon:hover {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-icon.danger:hover {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-overlay {
+  background: var(--ui-overlay);
+  backdrop-filter: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-card {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-header {
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-header h2 {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-footer {
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-form-group label {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-form-input,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-form-select {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-form-textarea {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-error-banner {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-danger);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-success-banner {
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+  color: var(--ui-success);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-error-boundary-card {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-items-title h3 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-items-count-badge {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-items-header {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-item-row {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-item-row:hover {
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-totals-bar {
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-total-label {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-total-value {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-total-value.grand {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-total-divider {
+  background: var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-items-title h3 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-items-header {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-item-row {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-item-row:hover {
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-item-total {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-totals-card {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-total-row {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-total-row .value {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-total-row.grand {
+  border-top-color: var(--ui-border);
+  font-size: var(--ui-fs-16);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-total-row.grand .value {
+  color: var(--ui-primary-text);
+  font-size: var(--ui-fs-20);
+}
+
+@media (max-width: 768px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-mobile-label {
+    font-size: var(--ui-fs-12);
+    color: var(--ui-text-3);
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-item-action {
+    border-top-color: var(--ui-border);
+  }
+
+}
+
+@media (max-width: 640px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-estimate-total-col.grand-total {
+    border-top-color: var(--sw-primary-border);
+  }
+
+}
+
+@media (max-width: 480px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-item-action {
+    border-top-color: var(--ui-border);
+  }
+
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-forbidden-card .sw-forbidden-icon-box {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  font-size: var(--ui-fs-24);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-forbidden-card h3 {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-forbidden-card p {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-forbidden-card .sw-forbidden-detail {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  font-size: var(--ui-fs-13);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-warning-banner {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-modal-num {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-modal-name {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-overview-grid {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-overview-label {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-overview-val {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-section-header h4 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-section-badge {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card:hover {
+  border-color: var(--sw-primary-border);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card.status-pending::before {
+  background: var(--sw-solid-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card.status-ready::before {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card.status-invoiced::before {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card.status-paid::before {
+  background: var(--sw-solid-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-seq-badge {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card-name {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-status-badge {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-status-badge.pending {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-status-badge.ready {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-status-badge.invoiced {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-status-badge.paid {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card-body {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-metric-label {
+  font-size: var(--ui-fs-11);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-metric-value {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-metric-value.highlight {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-card-footer {
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-invoice-ref {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-invoice-pill {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-milestone-invoice-pill:hover {
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-info-panel {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-info-panel-title {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-contract-info-panel-body {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-download-pdf {
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+  color: var(--ui-primary-text);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-btn-download-pdf:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-project-section {
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-section-title-row h3 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-progress-overview-box {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-progress-label {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-progress-big-pct {
+  font-size: var(--ui-fs-20);
+  font-weight: 700;
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-progress-track {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-progress-subtext {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-delivery-kpi-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-delivery-kpi-title {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-delivery-kpi-badge {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-delivery-kpi-stats {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-stat-line strong {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-time-card {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-time-card-title {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-time-card-value {
+  font-size: var(--ui-fs-16);
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-time-card-sub {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-time-empty-card {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-view-toggle {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border-strong);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-view-toggle-btn {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-view-toggle-btn:hover {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-view-toggle-btn:focus-visible {
+  outline-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-view-toggle-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-primary-text);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card:hover {
+  border-color: var(--ui-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card-header {
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card-title {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card-subtitle {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-label {
+  font-size: var(--ui-fs-11);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-val {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-val.highlight {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-val.success {
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-val.warning {
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-box {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-header {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-header strong {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-track {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-fill {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-progress-fill.completed {
+  background: var(--sw-solid-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-card-footer {
+  background: var(--ui-surface-2);
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-scope-note {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-invoice-task-only {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  font-size: var(--ui-fs-13);
+}
+
+/* ── from SoftwareLifecycle.css ── */
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-toolbar label {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tabs {
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tab {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tab:hover {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tab:focus-visible {
+  outline-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tab.active {
+  color: var(--ui-primary-text);
+  border-bottom-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-metric {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-metric-label {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-metric-value {
+  font-size: var(--ui-fs-24);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-metric-sub {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-panel {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-panel-head h3 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-panel-head p {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-progress {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-progress-row small {
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.swl-tone-good {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.swl-tone-info {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.swl-tone-warn {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.swl-tone-bad {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.swl-tone-neutral {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-notice {
+  border-radius: var(--ui-radius);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-notice.info {
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-notice.warn {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-empty {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-empty strong {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-16);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-kv dt {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-kv dd {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-checkbox {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-btn-small {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-muted {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-pdf-error {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-timeline {
+  border-left-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-timeline > li::before {
+  background: var(--ui-primary);
+  border-color: var(--ui-surface);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-timeline p {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-timeline details {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-timeline summary {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-compare {
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-compare h4 {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-compare label {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-list {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-bubble {
+  border-radius: var(--ui-radius);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-bubble.user {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-bubble.assistant {
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-bubble small {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-latest-card {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-latest-card > div {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-latest-card .swl-muted {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-diff-old {
+  background: var(--ui-danger-bg);
+  text-decoration-color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-diff-new {
+  background: var(--ui-success-bg);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-field-error {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-submitted {
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-submitted h4 {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-attachment-cards > li {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-source-tag {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-version-meta {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-version-hash {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-subhead {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+/* ── from SoftwareSprints.css ── */
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-page {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-title-box h1 {
+  font-size: var(--ui-fs-24);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-title-box p {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-count-badge {
+  font-size: var(--ui-fs-12);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-btn-primary {
+  background: var(--ui-primary);
+  font-size: var(--ui-fs-14);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-btn-primary:hover {
+  background: var(--ui-primary-hover);
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-btn-secondary {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-btn-secondary:hover {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border-strong);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-filter-bar {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tabs-group {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tab-btn {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tab-btn:hover {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tab-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-primary-text);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tab-pill {
+  font-size: var(--ui-fs-11);
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-search-box {
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border-strong);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-search-box svg {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-search-input {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-select {
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card.current-sprint {
+  border-left-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card.next-sprint {
+  border-left-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card-header {
+  background: var(--ui-surface);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card-header:hover {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-card-header.is-open {
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-chevron-btn {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-name {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-status-tag {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-status-tag.active {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-status-tag.planned {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-status-tag.completed {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-project-tag {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+  background: var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-date-range {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-metric-pill {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-2);
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-metric-pill strong {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-progress-bar-track {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-progress-bar-fill {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-progress-bar-fill.done {
+  background: var(--sw-solid-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-progress-text {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-icon-btn {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-icon-btn:hover {
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-icon-btn.danger:hover {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-goal-strip {
+  background: var(--ui-surface-2);
+  border-bottom-color: var(--ui-border);
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-goal-strip strong {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-table {
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-table th {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-12);
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-table td {
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-row:hover {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-user-avatar {
+  background: var(--ui-primary);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-user-name {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-title {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-title:hover {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-status-select {
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-status-select.pending {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-status-select.in-progress {
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-status-select.completed {
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-task-status-select.cancelled {
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-prio-pill {
+  font-size: var(--ui-fs-11);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-prio-pill.low {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-prio-pill.medium {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-prio-pill.high {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-hours-cell strong {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-hours-cell span {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-due-cell {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-due-cell.overdue {
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-move-select {
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-empty-tasks {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-empty-section {
+  background: var(--ui-surface);
+  border-color: var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-empty-section h3 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-empty-section p {
+  font-size: var(--ui-fs-13);
+}
+
+@media (max-width: 900px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sprint-header-right {
+    border-top-color: var(--ui-border);
+  }
+
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-view-toggle {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border-strong);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-view-toggle-btn {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-view-toggle-btn:hover {
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-view-toggle-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-primary-text);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card:hover {
+  border-color: var(--ui-border-strong);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card.active-sprint-border {
+  border-left-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card.planned-sprint-border {
+  border-left-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card.completed-sprint-border {
+  border-left-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card-header {
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card-num {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card-name {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-meta-row {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-progress-box {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-progress-header {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-progress-track {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-progress-fill {
+  background: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-progress-fill.completed {
+  background: var(--sw-solid-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-stats-grid {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-stat-cell {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-stat-label {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-11);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-stat-val {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-avatar-stack-item {
+  background: var(--ui-primary);
+  border-color: var(--ui-surface);
+  font-size: var(--ui-fs-11);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-avatar-stack-overflow {
+  background: var(--ui-text-3);
+  font-size: var(--ui-fs-11);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-card-footer {
+  background: var(--ui-surface-2);
+  border-top-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-btn-expand {
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-12);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-grid-btn-expand:hover {
+  background: var(--ui-primary-soft);
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-table-view-card {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-master-table {
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-master-table th {
+  background: var(--ui-surface-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+  border-bottom-color: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-master-table td {
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-master-table tr:hover {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-master-table tr.expanded-sprint-row {
+  background: var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-table-name {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+/* ── from SoftwareTimeTracking.css ── */
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-card {
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-card.is-active {
+  border-color: var(--sw-primary-border);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-status-title {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-dot {
+  background: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-dot.active {
+  background: var(--sw-solid-success);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-digital-timer {
+  font-size: var(--ui-fs-24);
+  font-weight: 700;
+  color: var(--ui-primary-text);
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-active-timer-details {
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-badge {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-badge.project {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-badge.billable {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-badge.non-billable {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-running-row {
+  background: var(--ui-primary-soft) !important;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-running-duration {
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-running-duration .dot {
+  background: var(--sw-solid-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-select {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-select:focus {
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-input {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-input:focus {
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-checkbox-label {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-btn-start {
+  background: var(--ui-primary);
+  font-size: var(--ui-fs-14);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-btn-start:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-btn-stop {
+  background: var(--sw-solid-danger);
+  font-size: var(--ui-fs-16);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-btn-stop:hover:not(:disabled) {
+  background: var(--sw-solid-danger);
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-menu-btn {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-menu-btn:hover,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-menu-btn.active {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--ui-primary);
+  transform: none;
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown {
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item {
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item:hover:not(:disabled) {
+  background: var(--ui-surface-2);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item.approve-item:hover:not(:disabled) {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item.stop-item {
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item.stop-item:hover:not(:disabled) {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-divider {
+  background: var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-section-header {
+  font-size: var(--ui-fs-11);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-status-row {
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-status-row:hover:not(.is-current) {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-status-row.is-current {
+  background: var(--ui-primary-soft);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-status-row.is-clickable:hover {
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-helper-note {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-helper-note.warning {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-helper-note.info {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dropdown-helper-note.success {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-pill {
+  border-radius: var(--ui-radius);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-pill.unreviewed {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-pill.approved {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-pill.rejected {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-indicator {
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-indicator.current-tag {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-indicator.action-hint {
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-detail-field label {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-detail-field p {
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-notes-box {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+  font-size: var(--ui-fs-14);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.invoiced,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-status-pill.invoiced {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  border-color: var(--sw-primary-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-kind {
+  border-color: var(--ui-border-strong);
+  font-size: var(--ui-fs-11);
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-warning {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  font-size: var(--ui-fs-14);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-summary {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-summary h2 {
+  font-size: var(--ui-fs-16);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-summary dt {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-summary dd {
+  font-size: var(--ui-fs-20);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-summary p {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-tt-skeleton span {
+  background: var(--ui-surface-2);
+}

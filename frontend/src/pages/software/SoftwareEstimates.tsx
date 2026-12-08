@@ -39,6 +39,8 @@ import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
 import { useEstimateGst } from "../../components/software-tax/useEstimateGst";
+import { Pagination } from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
 import "./SoftwareModules.css";
 
 const INR = new Intl.NumberFormat("en-IN", {
@@ -305,6 +307,8 @@ export default function SoftwareEstimates() {
       return true;
     });
   }, [estimates, statusFilter, searchTerm, reqMap]);
+
+  const paging = usePagedList(filteredList, `${searchTerm}|${statusFilter}`);
 
   // Dynamic Line Item Handlers
   const handleAddItem = () => {
@@ -774,7 +778,7 @@ export default function SoftwareEstimates() {
               </tr>
             </thead>
             <tbody>
-              {filteredList.map((est) => {
+              {paging.pageItems.map((est) => {
                 const canRevise = ["Sent", "Rejected", "Expired", "Withdrawn"].includes(est.status);
                 return (
                   <tr key={est.id}>
@@ -865,7 +869,7 @@ export default function SoftwareEstimates() {
           </table>
         ) : (
           <div className="sw-grid-cards" style={{ padding: "16px" }}>
-            {filteredList.map((est) => {
+            {paging.pageItems.map((est) => {
               const canRevise = ["Sent", "Rejected", "Expired", "Withdrawn"].includes(est.status);
               const relatedReq = reqMap.get(est.software_requirement_id) || "Custom Software";
 
@@ -1009,6 +1013,15 @@ export default function SoftwareEstimates() {
               );
             })}
           </div>
+        )}
+        {!loading && (
+          <Pagination
+            currentPage={paging.currentPage}
+            totalItems={filteredList.length}
+            pageSize={paging.pageSize}
+            onPageChange={paging.setPage}
+            entityName="estimates"
+          />
         )}
       </div>
 

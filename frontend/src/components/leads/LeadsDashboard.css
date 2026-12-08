@@ -118,3 +118,8 @@ body.dark .dashboard-wrapper.ws-software-company .leads-page .leads-table th {
 body.dark .dashboard-wrapper.ws-software-company .leads-page .leads-table td {
   border-bottom-color: var(--ui-border);
 }
+
+/* The pinned Actions cells follow the table box colour set above. */
+body.dark .dashboard-wrapper.ws-software-company .leads-page .leads-table td.actions-cell:has(.crm-inline-actions) {
+  background-color: var(--ui-surface);
+}

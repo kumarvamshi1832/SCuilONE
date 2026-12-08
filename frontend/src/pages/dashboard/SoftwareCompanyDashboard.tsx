@@ -1,6 +1,6 @@
-import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { lazy, Suspense, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import { ChartColumn, Lock, ReceiptText, RefreshCw, Timer, TriangleAlert } from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
 
 /* ─── Real Dynamic API Services ─── */
@@ -17,6 +17,12 @@ import {
   clearSoftwareForbidden,
   extractBackendDetail,
 } from "../../services/softwareRequestManager";
+import {
+  readDashboardList,
+  startDashboardList,
+  type DashboardListName,
+  type SoftwareDashboardLists,
+} from "../../services/softwareDashboardCache";
 
 /* ─── Domain Types ─── */
 import type { SoftwareProject } from "../../types/softwareProject";
@@ -29,6 +35,9 @@ import type { Deal } from "../../types/deal";
 import type { Activity } from "../../types/activity";
 
 import "./SoftwareCompanyDashboard.css";
+
+// Loaded after the page itself: the figures do not wait for the chart library
+const StatusDonut = lazy(() => import("../../components/software-dashboard/StatusDonut"));
 
 /* ─── Safe Array Extraction Helper ─── */
 function safeExtractList<T = any>(val: any): T[] {
@@ -47,6 +56,15 @@ function safeExtractList<T = any>(val: any): T[] {
   if (Array.isArray(val.deals)) return val.deals;
   if (Array.isArray(val.activities)) return val.activities;
   return [];
+}
+
+type SectionError = { status?: number; message: string };
+type SectionProblem = { forbidden: boolean; label: string };
+interface SectionSetters<T> {
+  list: (list: T) => void;
+  loading: (loading: boolean) => void;
+  forbidden: (message: string | null) => void;
+  error: (error: SectionError | null) => void;
 }
 
 /* ─── Format Helpers ─── */
@@ -113,20 +131,33 @@ export default function SoftwareCompanyDashboard() {
   });
 
   /* ─── Domain Record States ─── */
-  const [projects, setProjects] = useState<SoftwareProject[]>([]);
-  const [requirements, setRequirements] = useState<SoftwareRequirement[]>([]);
-  const [estimates, setEstimates] = useState<SoftwareEstimate[]>([]);
-  const [contracts, setContracts] = useState<SoftwareContract[]>([]);
-  const [sprints, setSprints] = useState<SoftwareSprint[]>([]);
+  // Lists kept from the last visit are shown at once and refreshed in the background
+  const [kept] = useState(() => ({
+    projects: readDashboardList("projects"),
+    requirements: readDashboardList("requirements"),
+    estimates: readDashboardList("estimates"),
+    contracts: readDashboardList("contracts"),
+    sprints: readDashboardList("sprints"),
+    accounts: readDashboardList("accounts"),
+    deals: readDashboardList("deals"),
+    activities: readDashboardList("activities"),
+  }));
+
+  const [projects, setProjects] = useState<SoftwareProject[]>(kept.projects ?? []);
+  const [requirements, setRequirements] = useState<SoftwareRequirement[]>(kept.requirements ?? []);
+  const [estimates, setEstimates] = useState<SoftwareEstimate[]>(kept.estimates ?? []);
+  const [contracts, setContracts] = useState<SoftwareContract[]>(kept.contracts ?? []);
+  const [sprints, setSprints] = useState<SoftwareSprint[]>(kept.sprints ?? []);
 
   // Granular Loading States
-  const [projectsLoading, setProjectsLoading] = useState(true);
-  const [requirementsLoading, setRequirementsLoading] = useState(true);
-  const [estimatesLoading, setEstimatesLoading] = useState(true);
-  const [contractsLoading, setContractsLoading] = useState(true);
-  const [sprintsLoading, setSprintsLoading] = useState(true);
-  const [sharedLoading, setSharedLoading] = useState(true);
-
+  const [projectsLoading, setProjectsLoading] = useState(!kept.projects);
+  const [requirementsLoading, setRequirementsLoading] = useState(!kept.requirements);
+  const [estimatesLoading, setEstimatesLoading] = useState(!kept.estimates);
+  const [contractsLoading, setContractsLoading] = useState(!kept.contracts);
+  const [sprintsLoading, setSprintsLoading] = useState(!kept.sprints);
+  const [accountsLoading, setAccountsLoading] = useState(!kept.accounts);
+  const [dealsLoading, setDealsLoading] = useState(!kept.deals);
+  const [activitiesLoading, setActivitiesLoading] = useState(!kept.activities);
 
   // 403 Forbidden Access Restricted States
   const [projectsForbidden, setProjectsForbidden] = useState<string | null>(null);
@@ -136,26 +167,159 @@ export default function SoftwareCompanyDashboard() {
   const [sprintsForbidden, setSprintsForbidden] = useState<string | null>(null);
 
   // Error States (status code + message)
-  const [projectsError, setProjectsError] = useState<{ status?: number; message: string } | null>(null);
-  const [requirementsError, setRequirementsError] = useState<{ status?: number; message: string } | null>(null);
-  const [estimatesError, setEstimatesError] = useState<{ status?: number; message: string } | null>(null);
-  const [contractsError, setContractsError] = useState<{ status?: number; message: string } | null>(null);
-  const [sprintsError, setSprintsError] = useState<{ status?: number; message: string } | null>(null);
+  const [projectsError, setProjectsError] = useState<SectionError | null>(null);
+  const [requirementsError, setRequirementsError] = useState<SectionError | null>(null);
+  const [estimatesError, setEstimatesError] = useState<SectionError | null>(null);
+  const [contractsError, setContractsError] = useState<SectionError | null>(null);
+  const [sprintsError, setSprintsError] = useState<SectionError | null>(null);
 
   // Shared CRM entities
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [activities, setActivities] = useState<Activity[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>(kept.accounts ?? []);
+  const [deals, setDeals] = useState<Deal[]>(kept.deals ?? []);
+  const [activities, setActivities] = useState<Activity[]>(kept.activities ?? []);
 
   const [apiError, setApiError] = useState<string | null>(null);
 
   /* ─── Real Dynamic API Data Loader ─── */
   const lastLoadStartedAt = useRef(0);
+  const latestLoad = useRef(0);
+  const latestRequest = useRef<Partial<Record<DashboardListName, number>>>({});
+
+  /**
+   * Loads one software list and shows it as soon as it arrives, without waiting for the others.
+   * A newer request for the same list wins. Returns what the notice banner should mention.
+   */
+  const loadSoftwareList = useCallback(
+    async <K extends DashboardListName>(
+      name: K,
+      label: string,
+      request: () => Promise<unknown>,
+      show: SectionSetters<SoftwareDashboardLists[K]>
+    ): Promise<SectionProblem | null> => {
+      const turn = (latestRequest.current[name] ?? 0) + 1;
+      latestRequest.current[name] = turn;
+      const keep = startDashboardList(name);
+
+      try {
+        const list = safeExtractList(await request()) as SoftwareDashboardLists[K];
+        if (latestRequest.current[name] !== turn) return null;
+        keep.save(list);
+        show.list(list);
+        show.forbidden(null);
+        show.error(null);
+        show.loading(false);
+        return null;
+      } catch (err: any) {
+        if (latestRequest.current[name] !== turn) return null;
+        const status: number | undefined = err?.response?.status;
+        const detail = extractBackendDetail(err) || `Failed to load software ${name}`;
+        show.loading(false);
+        if (status === 403 || err?.isCachedForbidden) {
+          keep.forget();
+          show.list([] as unknown as SoftwareDashboardLists[K]);
+          show.forbidden(detail);
+          show.error({ status: 403, message: detail });
+          return { forbidden: true, label };
+        }
+        show.forbidden(null);
+        show.error({ status: status || 500, message: detail });
+        return { forbidden: false, label: status === 404 ? `${label} (404)` : label };
+      }
+    },
+    []
+  );
+
+  /** Same for the shared CRM lists, which show no per-card error state. */
+  const loadSharedList = useCallback(
+    async <K extends DashboardListName>(
+      name: K,
+      request: () => Promise<unknown>,
+      setList: (list: SoftwareDashboardLists[K]) => void,
+      setLoading: (loading: boolean) => void
+    ) => {
+      const turn = (latestRequest.current[name] ?? 0) + 1;
+      latestRequest.current[name] = turn;
+      const keep = startDashboardList(name);
+
+      try {
+        const list = safeExtractList(await request()) as SoftwareDashboardLists[K];
+        if (latestRequest.current[name] !== turn) return;
+        keep.save(list);
+        setList(list);
+      } catch (err: any) {
+        if (latestRequest.current[name] !== turn) return;
+        // Figures already on screen stay after a passing failure, but not after access is refused
+        if (err?.response?.status === 403) {
+          keep.forget();
+          setList([] as unknown as SoftwareDashboardLists[K]);
+        }
+      }
+      setLoading(false);
+    },
+    []
+  );
+
+  const loadProjects = useCallback(
+    (forceRetry: boolean) =>
+      loadSoftwareList("projects", "Projects", () => getSoftwareProjects(undefined, { forceRetry }), {
+        list: setProjects,
+        loading: setProjectsLoading,
+        forbidden: setProjectsForbidden,
+        error: setProjectsError,
+      }),
+    [loadSoftwareList]
+  );
+
+  const loadRequirements = useCallback(
+    (forceRetry: boolean) =>
+      loadSoftwareList("requirements", "Requirements", () => getSoftwareRequirements(undefined, { forceRetry }), {
+        list: setRequirements,
+        loading: setRequirementsLoading,
+        forbidden: setRequirementsForbidden,
+        error: setRequirementsError,
+      }),
+    [loadSoftwareList]
+  );
+
+  const loadEstimates = useCallback(
+    (forceRetry: boolean) =>
+      loadSoftwareList("estimates", "Estimates", () => getSoftwareEstimates(undefined, { forceRetry }), {
+        list: setEstimates,
+        loading: setEstimatesLoading,
+        forbidden: setEstimatesForbidden,
+        error: setEstimatesError,
+      }),
+    [loadSoftwareList]
+  );
+
+  const loadContracts = useCallback(
+    (forceRetry: boolean) =>
+      loadSoftwareList("contracts", "Contracts", () => getSoftwareContracts(undefined, { forceRetry }), {
+        list: setContracts,
+        loading: setContractsLoading,
+        forbidden: setContractsForbidden,
+        error: setContractsError,
+      }),
+    [loadSoftwareList]
+  );
+
+  const loadSprints = useCallback(
+    (forceRetry: boolean) =>
+      loadSoftwareList("sprints", "Sprints", () => getSoftwareSprints(undefined, { forceRetry }), {
+        list: setSprints,
+        loading: setSprintsLoading,
+        forbidden: setSprintsForbidden,
+        error: setSprintsError,
+      }),
+    [loadSoftwareList]
+  );
 
   const loadAllData = useCallback(async (forceRetry = true, silent = false) => {
     lastLoadStartedAt.current = Date.now();
+    latestLoad.current += 1;
+    const thisLoad = latestLoad.current;
 
-    // A silent refresh (window focus) keeps the figures on screen while new data loads
+    // A silent refresh keeps the figures on screen while new data loads
     if (!silent) {
       setApiError(null);
       setProjectsLoading(true);
@@ -163,220 +327,59 @@ export default function SoftwareCompanyDashboard() {
       setEstimatesLoading(true);
       setContractsLoading(true);
       setSprintsLoading(true);
-      setSharedLoading(true);
+      setAccountsLoading(true);
+      setDealsLoading(true);
+      setActivitiesLoading(true);
     }
 
     if (forceRetry) {
       clearSoftwareForbidden();
-      setProjectsForbidden(null);
-      setRequirementsForbidden(null);
-      setEstimatesForbidden(null);
-      setContractsForbidden(null);
-      setSprintsForbidden(null);
-      setProjectsError(null);
-      setRequirementsError(null);
-      setEstimatesError(null);
-      setContractsError(null);
-      setSprintsError(null);
     }
 
-    try {
-      // The large shared CRM lists start at the same moment but are awaited separately, so the
-      // software figures appear as soon as their own (smaller) requests finish.
-      const sharedRequests = Promise.allSettled([
-        getAccounts().catch(() => []),
-        getDeals().catch(() => []),
-        getActivities().catch(() => []),
-      ]);
+    // The software lists are requested first so the large CRM lists do not queue ahead of them
+    const software = Promise.all([
+      loadProjects(forceRetry),
+      loadRequirements(forceRetry),
+      loadEstimates(forceRetry),
+      loadContracts(forceRetry),
+      loadSprints(forceRetry),
+    ]);
+    void loadSharedList("accounts", getAccounts, setAccounts, setAccountsLoading);
+    void loadSharedList("deals", getDeals, setDeals, setDealsLoading);
+    void loadSharedList("activities", getActivities, setActivities, setActivitiesLoading);
 
-      const [
-        profRes,
-        projRes,
-        reqRes,
-        estRes,
-        contRes,
-        sprRes,
-      ] = await Promise.allSettled([
-        getMyProfile().catch(() => null),
-        getSoftwareProjects(undefined, { forceRetry }),
-        getSoftwareRequirements(undefined, { forceRetry }),
-        getSoftwareEstimates(undefined, { forceRetry }),
-        getSoftwareContracts(undefined, { forceRetry }),
-        getSoftwareSprints(undefined, { forceRetry }),
-      ]);
+    // Profile Greeting
+    void getMyProfile()
+      .then((profile: any) => {
+        const name = profile?.full_name || profile?.first_name || profile?.name;
+        if (name && name !== "User") setProfileName(name);
+      })
+      .catch(() => {
+        // The greeting keeps the name already stored for this session
+      });
 
-      // Profile Greeting
-      if (profRes.status === "fulfilled" && profRes.value) {
-        const p = profRes.value as any;
-        const name = p.full_name || p.first_name || p.name;
-        if (name && name !== "User") {
-          setProfileName(name);
-        }
-      }
+    const problems = (await software).filter((p): p is SectionProblem => p !== null);
+    if (latestLoad.current !== thisLoad) return;
 
-      const forbiddenModules: string[] = [];
-      const errorModules: string[] = [];
-
-      // 1. Software Projects
-      setProjectsLoading(false);
-      if (projRes.status === "fulfilled") {
-        const list = safeExtractList<SoftwareProject>(projRes.value);
-        setProjects(list);
-        setProjectsForbidden(null);
-        setProjectsError(null);
-      } else {
-        const err = projRes.reason;
-        const status = err?.response?.status;
-        const detail = extractBackendDetail(err) || "Failed to load software projects";
-        if (status === 403 || err?.isCachedForbidden) {
-          setProjectsForbidden(detail);
-          setProjectsError({ status: 403, message: detail });
-          forbiddenModules.push("Projects");
-        } else if (status === 404) {
-          setProjectsError({ status: 404, message: detail });
-          errorModules.push("Projects (404)");
-        } else {
-          setProjectsError({ status: status || 500, message: detail });
-          errorModules.push("Projects");
-        }
-      }
-
-      // 2. Software Requirements
-      setRequirementsLoading(false);
-      if (reqRes.status === "fulfilled") {
-        const list = safeExtractList<SoftwareRequirement>(reqRes.value);
-        setRequirements(list);
-        setRequirementsForbidden(null);
-        setRequirementsError(null);
-      } else {
-        const err = reqRes.reason;
-        const status = err?.response?.status;
-        const detail = extractBackendDetail(err) || "Failed to load software requirements";
-        if (status === 403 || err?.isCachedForbidden) {
-          setRequirementsForbidden(detail);
-          setRequirementsError({ status: 403, message: detail });
-          forbiddenModules.push("Requirements");
-        } else if (status === 404) {
-          setRequirementsError({ status: 404, message: detail });
-          errorModules.push("Requirements (404)");
-        } else {
-          setRequirementsError({ status: status || 500, message: detail });
-          errorModules.push("Requirements");
-        }
-      }
-
-      // 3. Software Estimates
-      setEstimatesLoading(false);
-      if (estRes.status === "fulfilled") {
-        const list = safeExtractList<SoftwareEstimate>(estRes.value);
-        setEstimates(list);
-        setEstimatesForbidden(null);
-        setEstimatesError(null);
-      } else {
-        const err = estRes.reason;
-        const status = err?.response?.status;
-        const detail = extractBackendDetail(err) || "Failed to load software estimates";
-        if (status === 403 || err?.isCachedForbidden) {
-          setEstimatesForbidden(detail);
-          setEstimatesError({ status: 403, message: detail });
-          forbiddenModules.push("Estimates");
-        } else if (status === 404) {
-          setEstimatesError({ status: 404, message: detail });
-          errorModules.push("Estimates (404)");
-        } else {
-          setEstimatesError({ status: status || 500, message: detail });
-          errorModules.push("Estimates");
-        }
-      }
-
-      // 4. Software Contracts
-      setContractsLoading(false);
-      if (contRes.status === "fulfilled") {
-        const list = safeExtractList<SoftwareContract>(contRes.value);
-        setContracts(list);
-        setContractsForbidden(null);
-        setContractsError(null);
-      } else {
-        const err = contRes.reason;
-        const status = err?.response?.status;
-        const detail = extractBackendDetail(err) || "Failed to load software contracts";
-        if (status === 403 || err?.isCachedForbidden) {
-          setContractsForbidden(detail);
-          setContractsError({ status: 403, message: detail });
-          forbiddenModules.push("Contracts");
-        } else if (status === 404) {
-          setContractsError({ status: 404, message: detail });
-          errorModules.push("Contracts (404)");
-        } else {
-          setContractsError({ status: status || 500, message: detail });
-          errorModules.push("Contracts");
-        }
-      }
-
-      // 5. Software Sprints
-      setSprintsLoading(false);
-      if (sprRes.status === "fulfilled") {
-        const list = safeExtractList<SoftwareSprint>(sprRes.value);
-        setSprints(list);
-        setSprintsForbidden(null);
-        setSprintsError(null);
-      } else {
-        const err = sprRes.reason;
-        const status = err?.response?.status;
-        const detail = extractBackendDetail(err) || "Failed to load software sprints";
-        if (status === 403 || err?.isCachedForbidden) {
-          setSprintsForbidden(detail);
-          setSprintsError({ status: 403, message: detail });
-          forbiddenModules.push("Sprints");
-        } else if (status === 404) {
-          setSprintsError({ status: 404, message: detail });
-          errorModules.push("Sprints (404)");
-        } else {
-          setSprintsError({ status: status || 500, message: detail });
-          errorModules.push("Sprints");
-        }
-      }
-
-      // 6. Shared CRM entities
-      const [accRes, dealRes, actRes] = await sharedRequests;
-      setSharedLoading(false);
-      if (accRes.status === "fulfilled") {
-        setAccounts(safeExtractList<Account>(accRes.value));
-      }
-      if (dealRes.status === "fulfilled") {
-        setDeals(safeExtractList<Deal>(dealRes.value));
-      }
-      if (actRes.status === "fulfilled") {
-        setActivities(safeExtractList<Activity>(actRes.value));
-      }
-
-      if (forbiddenModules.length > 0) {
-        setApiError(
-          `Notice: Software module access is restricted for your tenant or role (${forbiddenModules.join(", ")}). Other CRM features remain fully functional.`
-        );
-      } else if (errorModules.length > 0) {
-        setApiError(
-          `Notice: Could not load data for ${errorModules.join(", ")}. Click 'Retry All' to fetch fresh records.`
-        );
-      } else {
-        setApiError(null);
-      }
-    } catch (err: any) {
-      setApiError(err?.message || "Failed to load dashboard data");
-    } finally {
-
-      setProjectsLoading(false);
-      setRequirementsLoading(false);
-      setEstimatesLoading(false);
-      setContractsLoading(false);
-      setSprintsLoading(false);
-      setSharedLoading(false);
+    const forbiddenModules = problems.filter((p) => p.forbidden).map((p) => p.label);
+    const errorModules = problems.filter((p) => !p.forbidden).map((p) => p.label);
+    if (forbiddenModules.length > 0) {
+      setApiError(
+        `Notice: Software module access is restricted for your tenant or role (${forbiddenModules.join(", ")}). Other CRM features remain fully functional.`
+      );
+    } else if (errorModules.length > 0) {
+      setApiError(
+        `Notice: Could not load data for ${errorModules.join(", ")}. Click 'Retry All' to fetch fresh records.`
+      );
+    } else {
+      setApiError(null);
     }
-  }, []);
+  }, [loadProjects, loadRequirements, loadEstimates, loadContracts, loadSprints, loadSharedList]);
 
   /* ─── Mount & Navigation Effect ─── */
   useEffect(() => {
-    void loadAllData(true);
+    // Lists with nothing kept start in the loading state; the rest stay visible while refreshing
+    void loadAllData(true, true);
   }, [loadAllData, location.key]);
 
   /* ─── Listen for Real-Time Mutations in Other Modules ─── */
@@ -404,125 +407,35 @@ export default function SoftwareCompanyDashboard() {
   }, [loadAllData]);
 
   /* ─── Individual Section Retries ─── */
-  const retryProjects = useCallback(async () => {
+  const retryProjects = useCallback(() => {
     setProjectsLoading(true);
-    setProjectsError(null);
     clearSoftwareForbidden("software_projects");
-    try {
-      const data = await getSoftwareProjects(undefined, { forceRetry: true });
-      const list = safeExtractList<SoftwareProject>(data);
-      setProjects(list);
-      setProjectsForbidden(null);
-      setProjectsError(null);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = extractBackendDetail(err) || "Failed to load software projects";
-      if (status === 403 || err?.isCachedForbidden) {
-        setProjectsForbidden(detail);
-        setProjectsError({ status: 403, message: detail });
-      } else {
-        setProjectsError({ status: status || 500, message: detail });
-      }
-    } finally {
-      setProjectsLoading(false);
-    }
-  }, []);
+    void loadProjects(true);
+  }, [loadProjects]);
 
-  const retryRequirements = useCallback(async () => {
+  const retryRequirements = useCallback(() => {
     setRequirementsLoading(true);
-    setRequirementsError(null);
     clearSoftwareForbidden("software_requirements");
-    try {
-      const data = await getSoftwareRequirements(undefined, { forceRetry: true });
-      const list = safeExtractList<SoftwareRequirement>(data);
-      setRequirements(list);
-      setRequirementsForbidden(null);
-      setRequirementsError(null);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = extractBackendDetail(err) || "Failed to load software requirements";
-      if (status === 403 || err?.isCachedForbidden) {
-        setRequirementsForbidden(detail);
-        setRequirementsError({ status: 403, message: detail });
-      } else {
-        setRequirementsError({ status: status || 500, message: detail });
-      }
-    } finally {
-      setRequirementsLoading(false);
-    }
-  }, []);
+    void loadRequirements(true);
+  }, [loadRequirements]);
 
-  const retryEstimates = useCallback(async () => {
+  const retryEstimates = useCallback(() => {
     setEstimatesLoading(true);
-    setEstimatesError(null);
     clearSoftwareForbidden("software_estimates");
-    try {
-      const data = await getSoftwareEstimates(undefined, { forceRetry: true });
-      const list = safeExtractList<SoftwareEstimate>(data);
-      setEstimates(list);
-      setEstimatesForbidden(null);
-      setEstimatesError(null);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = extractBackendDetail(err) || "Failed to load software estimates";
-      if (status === 403 || err?.isCachedForbidden) {
-        setEstimatesForbidden(detail);
-        setEstimatesError({ status: 403, message: detail });
-      } else {
-        setEstimatesError({ status: status || 500, message: detail });
-      }
-    } finally {
-      setEstimatesLoading(false);
-    }
-  }, []);
+    void loadEstimates(true);
+  }, [loadEstimates]);
 
-  const retryContracts = useCallback(async () => {
+  const retryContracts = useCallback(() => {
     setContractsLoading(true);
-    setContractsError(null);
     clearSoftwareForbidden("software_contracts");
-    try {
-      const data = await getSoftwareContracts(undefined, { forceRetry: true });
-      const list = safeExtractList<SoftwareContract>(data);
-      setContracts(list);
-      setContractsForbidden(null);
-      setContractsError(null);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = extractBackendDetail(err) || "Failed to load software contracts";
-      if (status === 403 || err?.isCachedForbidden) {
-        setContractsForbidden(detail);
-        setContractsError({ status: 403, message: detail });
-      } else {
-        setContractsError({ status: status || 500, message: detail });
-      }
-    } finally {
-      setContractsLoading(false);
-    }
-  }, []);
+    void loadContracts(true);
+  }, [loadContracts]);
 
-  const retrySprints = useCallback(async () => {
+  const retrySprints = useCallback(() => {
     setSprintsLoading(true);
-    setSprintsError(null);
     clearSoftwareForbidden("software_sprints");
-    try {
-      const data = await getSoftwareSprints(undefined, { forceRetry: true });
-      const list = safeExtractList<SoftwareSprint>(data);
-      setSprints(list);
-      setSprintsForbidden(null);
-      setSprintsError(null);
-    } catch (err: any) {
-      const status = err?.response?.status;
-      const detail = extractBackendDetail(err) || "Failed to load software sprints";
-      if (status === 403 || err?.isCachedForbidden) {
-        setSprintsForbidden(detail);
-        setSprintsError({ status: 403, message: detail });
-      } else {
-        setSprintsError({ status: status || 500, message: detail });
-      }
-    } finally {
-      setSprintsLoading(false);
-    }
-  }, []);
+    void loadSprints(true);
+  }, [loadSprints]);
 
   /* ─── Metric Calculations Derived Strictly from Actual Saved Records ─── */
   const totalProjectsCount = projects.length;
@@ -585,9 +498,9 @@ export default function SoftwareCompanyDashboard() {
 
     const total = projects.length;
     const colorMap: Record<string, string> = {
-      Active: "#00b4d8",
-      Planned: "#f43f5e",
-      "On Hold": "#eab308",
+      Active: "#6366f1",
+      Planned: "#94a3b8",
+      "On Hold": "#f59e0b",
       Completed: "#10b981",
       Cancelled: "#ef4444",
     };
@@ -629,14 +542,14 @@ export default function SoftwareCompanyDashboard() {
 
     const total = requirements.length;
     const colorMap: Record<string, string> = {
-      New: "#3b82f6",
-      Discovery: "#06b6d4",
-      Estimating: "#eab308",
+      New: "#94a3b8",
+      Discovery: "#38bdf8",
+      Estimating: "#3b82f6",
       Proposal: "#6366f1",
       Approved: "#10b981",
       "On Hold": "#f59e0b",
       Rejected: "#ef4444",
-      Converted: "#14b8a6",
+      Converted: "#0d9488",
       Closed: "#64748b",
     };
 
@@ -680,11 +593,11 @@ export default function SoftwareCompanyDashboard() {
 
     const total = estimates.length;
     const colorMap: Record<string, string> = {
-      Draft: "#3b82f6",
-      Sent: "#10b981",
-      Accepted: "#f59e0b",
-      Rejected: "#a855f7",
-      Expired: "#ef4444",
+      Draft: "#94a3b8",
+      Sent: "#3b82f6",
+      Accepted: "#10b981",
+      Rejected: "#ef4444",
+      Expired: "#f59e0b",
       Withdrawn: "#64748b",
     };
 
@@ -772,13 +685,8 @@ export default function SoftwareCompanyDashboard() {
 
   const projectDotColors = ["#00b4d8", "#f43f5e", "#eab308", "#10b981", "#ef4444"];
 
-  // Empty placeholder ring data for zero datasets (theme-aware)
+  // Ring colour for zero datasets (theme-aware)
   const emptyPlaceholderColor = isDark ? "rgba(255, 255, 255, 0.08)" : "#e2e8f0";
-  const emptyPlaceholderRing = useMemo(
-    () => [{ name: "No Data", count: 1, color: emptyPlaceholderColor }],
-    [emptyPlaceholderColor]
-  );
-
   /* ─── Robust KPI Value Renderer ─── */
   const renderKpiValue = (
     loadingState: boolean,
@@ -792,14 +700,14 @@ export default function SoftwareCompanyDashboard() {
     if (forbiddenState) {
       return (
         <span className="sw-kpi-restricted" title={forbiddenState}>
-          🔒 Restricted
+          <Lock size={14} aria-hidden="true" /> Restricted
         </span>
       );
     }
     if (errorState) {
       return (
         <span className="sw-kpi-error" title={errorState.message}>
-          ⚠️ {errorState.status ? `Error (${errorState.status})` : "Error"}
+          <TriangleAlert size={14} aria-hidden="true" /> {errorState.status ? `Error (${errorState.status})` : "Error"}
         </span>
       );
     }
@@ -827,28 +735,28 @@ export default function SoftwareCompanyDashboard() {
             onClick={() => void loadAllData(true)}
             title="Refresh all software data from server"
           >
-            🔄 Refresh
+            <RefreshCw size={15} aria-hidden="true" /> Refresh
           </button>
           <Link
             to={`${basePath}/software-time-tracking`}
             className="sw-date-filter-btn"
             style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
           >
-            ⏱ Time Tracking
+            <Timer size={15} aria-hidden="true" /> Time Tracking
           </Link>
           <Link
             to={`${basePath}/software-invoices`}
             className="sw-date-filter-btn"
             style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
           >
-            💳 Invoices & Billing
+            <ReceiptText size={15} aria-hidden="true" /> Invoices & Billing
           </Link>
           <Link
             to={`${basePath}/software-delivery-reports`}
             className="sw-date-filter-btn"
             style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
           >
-            📊 Delivery Reports
+            <ChartColumn size={15} aria-hidden="true" /> Delivery Reports
           </Link>
           <button type="button" className="sw-date-filter-btn" title="Current session date">
             <svg
@@ -895,6 +803,7 @@ export default function SoftwareCompanyDashboard() {
       )}
 
       {/* ─── Row 1: Software Delivery KPI Cards ─── */}
+      <h2 className="sw-section-heading">Delivery</h2>
       <div className="sw-kpi-grid">
         {/* Total Projects */}
         <div className="sw-kpi-card">
@@ -921,7 +830,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Total Projects</div>
           <Link to={`${basePath}/software-projects`} className="sw-kpi-link">
-            View Projects &gt;
+            View Projects &rarr;
           </Link>
         </div>
 
@@ -949,7 +858,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Active Projects</div>
           <Link to={`${basePath}/software-projects`} className="sw-kpi-link">
-            View Projects &gt;
+            View Projects &rarr;
           </Link>
         </div>
 
@@ -985,7 +894,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Requirements</div>
           <Link to={`${basePath}/software-requirements`} className="sw-kpi-link">
-            View Requirements &gt;
+            View Requirements &rarr;
           </Link>
         </div>
 
@@ -1021,7 +930,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Estimates</div>
           <Link to={`${basePath}/software-estimates`} className="sw-kpi-link">
-            View Estimates &gt;
+            View Estimates &rarr;
           </Link>
         </div>
 
@@ -1061,7 +970,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Contracts</div>
           <Link to={`${basePath}/software-contracts`} className="sw-kpi-link">
-            View Contracts &gt;
+            View Contracts &rarr;
           </Link>
         </div>
 
@@ -1100,12 +1009,13 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-label">Sprints</div>
           <Link to={`${basePath}/software-sprints`} className="sw-kpi-link">
-            View Sprints &gt;
+            View Sprints &rarr;
           </Link>
         </div>
       </div>
 
       {/* ─── Row 2: Sales & CRM KPI Cards ─── */}
+      <h2 className="sw-section-heading">Sales and follow-ups</h2>
       <div className="sw-kpi-grid">
         {/* Active Clients */}
         <div className="sw-kpi-card">
@@ -1128,12 +1038,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value">
-              {sharedLoading ? "..." : activeClientsCount}
+              {accountsLoading ? "..." : activeClientsCount}
             </div>
           </div>
           <div className="sw-kpi-label">Active Clients</div>
           <Link to={`${basePath}/accounts`} className="sw-kpi-link">
-            View Clients &gt;
+            View Clients &rarr;
           </Link>
         </div>
 
@@ -1155,12 +1065,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value">
-              {sharedLoading ? "..." : openDealsCount}
+              {dealsLoading ? "..." : openDealsCount}
             </div>
           </div>
           <div className="sw-kpi-label">Open Opportunities</div>
           <Link to={`${basePath}/deals`} className="sw-kpi-link">
-            Pipeline &gt;
+            Pipeline &rarr;
           </Link>
         </div>
 
@@ -1183,12 +1093,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value" style={{ fontSize: "1.35rem" }}>
-              {sharedLoading ? "..." : wonRevenueTotal}
+              {dealsLoading ? "..." : wonRevenueTotal}
             </div>
           </div>
           <div className="sw-kpi-label">Won Deal Revenue</div>
           <Link to={`${basePath}/deals`} className="sw-kpi-link">
-            View Deals &gt;
+            View Deals &rarr;
           </Link>
         </div>
 
@@ -1211,12 +1121,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value">
-              {sharedLoading ? "..." : pendingActivitiesCount}
+              {activitiesLoading ? "..." : pendingActivitiesCount}
             </div>
           </div>
           <div className="sw-kpi-label">Pending Activities</div>
           <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            View Schedule &gt;
+            View Schedule &rarr;
           </Link>
         </div>
 
@@ -1239,12 +1149,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value">
-              {sharedLoading ? "..." : completedActivitiesCount}
+              {activitiesLoading ? "..." : completedActivitiesCount}
             </div>
           </div>
           <div className="sw-kpi-label">Completed Tasks</div>
           <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            Review Work &gt;
+            Review Work &rarr;
           </Link>
         </div>
 
@@ -1268,12 +1178,12 @@ export default function SoftwareCompanyDashboard() {
           </div>
           <div className="sw-kpi-value-row">
             <div className="sw-kpi-value">
-              {sharedLoading ? "..." : overdueActivitiesCount}
+              {activitiesLoading ? "..." : overdueActivitiesCount}
             </div>
           </div>
           <div className="sw-kpi-label">Overdue Tasks</div>
           <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            Resolve Overdue &gt;
+            Resolve Overdue &rarr;
           </Link>
         </div>
       </div>
@@ -1296,7 +1206,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           {projectsForbidden ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">🔒</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><Lock size={22} /></span>
               <h3 className="sw-restricted-title">Projects Access Restricted</h3>
               <p className="sw-restricted-detail">{projectsForbidden}</p>
               <button
@@ -1309,7 +1219,7 @@ export default function SoftwareCompanyDashboard() {
             </div>
           ) : projectsError ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">⚠️</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><TriangleAlert size={22} /></span>
               <h3 className="sw-restricted-title">
                 {projectsError.status === 404
                   ? "Projects Endpoint Unavailable (404)"
@@ -1327,66 +1237,14 @@ export default function SoftwareCompanyDashboard() {
           ) : (
             <div className="sw-donut-container">
               <div className="sw-donut-wrapper">
-                <ResponsiveContainer width="100%" height={170}>
-                  <PieChart>
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (active && payload && payload.length) {
-                          const entry = payload[0]?.payload;
-                          if (!entry || !entry.name) return null;
-                          return (
-                            <div className="sw-chart-custom-tooltip">
-                              <div className="sw-tooltip-header">
-                                <span className="sw-tooltip-dot" style={{ backgroundColor: entry.color }} />
-                                <span className="sw-tooltip-title">{entry.name}</span>
-                              </div>
-                              <div className="sw-tooltip-count">
-                                {entry.count} Projects
-                              </div>
-                              <div className="sw-tooltip-hint">Click to view {entry.name} Projects &rarr;</div>
-                            </div>
-                          );
-                        }
-                        return null;
-                      }}
-                    />
-                    <Pie
-                      data={
-                        totalProjectsCount > 0
-                          ? projectStatusData.filter((d) => d.count > 0)
-                          : emptyPlaceholderRing
-                      }
-                      dataKey="count"
-                      nameKey="name"
-                      innerRadius={55}
-                      outerRadius={75}
-                      paddingAngle={totalProjectsCount > 0 ? 3 : 0}
-                      stroke="none"
-                      cursor={totalProjectsCount > 0 ? "pointer" : "default"}
-                      onClick={(data) => {
-                        if (totalProjectsCount > 0 && data && data.name) {
-                          handleNavigateProjects(data.name);
-                        }
-                      }}
-                    >
-                      {totalProjectsCount > 0 ? (
-                        projectStatusData
-                          .filter((d) => d.count > 0)
-                          .map((entry) => (
-                            <Cell
-                              key={entry.name}
-                              fill={entry.color}
-                              cursor="pointer"
-                              style={{ cursor: "pointer", outline: "none", transition: "opacity 0.15s ease" }}
-                              onClick={() => handleNavigateProjects(entry.name)}
-                            />
-                          ))
-                      ) : (
-                        <Cell fill={emptyPlaceholderColor} />
-                      )}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div style={{ height: 170 }} />}>
+                  <StatusDonut
+                    data={projectStatusData}
+                    noun="Projects"
+                    emptyColor={emptyPlaceholderColor}
+                    onSelect={handleNavigateProjects}
+                  />
+                </Suspense>
                 <div
                   className="sw-donut-center-label is-interactive"
                   role="button"
@@ -1454,7 +1312,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           {requirementsForbidden ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">🔒</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><Lock size={22} /></span>
               <h3 className="sw-restricted-title">Requirements Access Restricted</h3>
               <p className="sw-restricted-detail">{requirementsForbidden}</p>
               <button
@@ -1467,7 +1325,7 @@ export default function SoftwareCompanyDashboard() {
             </div>
           ) : requirementsError ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">⚠️</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><TriangleAlert size={22} /></span>
               <h3 className="sw-restricted-title">
                 {requirementsError.status === 404
                   ? "Requirements Endpoint Unavailable (404)"
@@ -1485,66 +1343,14 @@ export default function SoftwareCompanyDashboard() {
           ) : (
             <div className="sw-donut-container">
               <div className="sw-donut-wrapper">
-                <ResponsiveContainer width="100%" height={170}>
-                  <PieChart>
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (active && payload && payload.length) {
-                          const entry = payload[0]?.payload;
-                          if (!entry || !entry.name) return null;
-                          return (
-                            <div className="sw-chart-custom-tooltip">
-                              <div className="sw-tooltip-header">
-                                <span className="sw-tooltip-dot" style={{ backgroundColor: entry.color }} />
-                                <span className="sw-tooltip-title">{entry.name}</span>
-                              </div>
-                              <div className="sw-tooltip-count">
-                                {entry.count} Requirements
-                              </div>
-                              <div className="sw-tooltip-hint">Click to view {entry.name} Requirements &rarr;</div>
-                            </div>
-                          );
-                        }
-                        return null;
-                      }}
-                    />
-                    <Pie
-                      data={
-                        requirementsCount > 0
-                          ? requirementsStatusData.filter((d) => d.count > 0)
-                          : emptyPlaceholderRing
-                      }
-                      dataKey="count"
-                      nameKey="name"
-                      innerRadius={55}
-                      outerRadius={75}
-                      paddingAngle={requirementsCount > 0 ? 3 : 0}
-                      stroke="none"
-                      cursor={requirementsCount > 0 ? "pointer" : "default"}
-                      onClick={(data) => {
-                        if (requirementsCount > 0 && data && data.name) {
-                          handleNavigateRequirements(data.name);
-                        }
-                      }}
-                    >
-                      {requirementsCount > 0 ? (
-                        requirementsStatusData
-                          .filter((d) => d.count > 0)
-                          .map((entry) => (
-                            <Cell
-                              key={entry.name}
-                              fill={entry.color}
-                              cursor="pointer"
-                              style={{ cursor: "pointer", outline: "none", transition: "opacity 0.15s ease" }}
-                              onClick={() => handleNavigateRequirements(entry.name)}
-                            />
-                          ))
-                      ) : (
-                        <Cell fill={emptyPlaceholderColor} />
-                      )}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div style={{ height: 170 }} />}>
+                  <StatusDonut
+                    data={requirementsStatusData}
+                    noun="Requirements"
+                    emptyColor={emptyPlaceholderColor}
+                    onSelect={handleNavigateRequirements}
+                  />
+                </Suspense>
                 <div
                   className="sw-donut-center-label is-interactive"
                   role="button"
@@ -1612,7 +1418,7 @@ export default function SoftwareCompanyDashboard() {
           </div>
           {estimatesForbidden ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">🔒</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><Lock size={22} /></span>
               <h3 className="sw-restricted-title">Estimates Access Restricted</h3>
               <p className="sw-restricted-detail">{estimatesForbidden}</p>
               <button
@@ -1625,7 +1431,7 @@ export default function SoftwareCompanyDashboard() {
             </div>
           ) : estimatesError ? (
             <div className="sw-restricted-state">
-              <span className="sw-restricted-icon">⚠️</span>
+              <span className="sw-restricted-icon" aria-hidden="true"><TriangleAlert size={22} /></span>
               <h3 className="sw-restricted-title">
                 {estimatesError.status === 404
                   ? "Estimates Endpoint Unavailable (404)"
@@ -1643,66 +1449,14 @@ export default function SoftwareCompanyDashboard() {
           ) : (
             <div className="sw-donut-container">
               <div className="sw-donut-wrapper">
-                <ResponsiveContainer width="100%" height={170}>
-                  <PieChart>
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (active && payload && payload.length) {
-                          const entry = payload[0]?.payload;
-                          if (!entry || !entry.name) return null;
-                          return (
-                            <div className="sw-chart-custom-tooltip">
-                              <div className="sw-tooltip-header">
-                                <span className="sw-tooltip-dot" style={{ backgroundColor: entry.color }} />
-                                <span className="sw-tooltip-title">{entry.name}</span>
-                              </div>
-                              <div className="sw-tooltip-count">
-                                {entry.count} Estimates
-                              </div>
-                              <div className="sw-tooltip-hint">Click to view {entry.name} Estimates &rarr;</div>
-                            </div>
-                          );
-                        }
-                        return null;
-                      }}
-                    />
-                    <Pie
-                      data={
-                        estimatesCount > 0
-                          ? estimatesStatusData.filter((d) => d.count > 0)
-                          : emptyPlaceholderRing
-                      }
-                      dataKey="count"
-                      nameKey="name"
-                      innerRadius={55}
-                      outerRadius={75}
-                      paddingAngle={estimatesCount > 0 ? 3 : 0}
-                      stroke="none"
-                      cursor={estimatesCount > 0 ? "pointer" : "default"}
-                      onClick={(data) => {
-                        if (estimatesCount > 0 && data && data.name) {
-                          handleNavigateEstimates(data.name);
-                        }
-                      }}
-                    >
-                      {estimatesCount > 0 ? (
-                        estimatesStatusData
-                          .filter((d) => d.count > 0)
-                          .map((entry) => (
-                            <Cell
-                              key={entry.name}
-                              fill={entry.color}
-                              cursor="pointer"
-                              style={{ cursor: "pointer", outline: "none", transition: "opacity 0.15s ease" }}
-                              onClick={() => handleNavigateEstimates(entry.name)}
-                            />
-                          ))
-                      ) : (
-                        <Cell fill={emptyPlaceholderColor} />
-                      )}
-                    </Pie>
-                  </PieChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div style={{ height: 170 }} />}>
+                  <StatusDonut
+                    data={estimatesStatusData}
+                    noun="Estimates"
+                    emptyColor={emptyPlaceholderColor}
+                    onSelect={handleNavigateEstimates}
+                  />
+                </Suspense>
                 <div
                   className="sw-donut-center-label is-interactive"
                   role="button"
@@ -1780,7 +1534,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={4}>
                       <div className="sw-table-restricted-notice">
-                        <span>🔒 {projectsForbidden}</span>
+                        <span><Lock size={14} aria-hidden="true" /> {projectsForbidden}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"
@@ -1795,7 +1549,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={4}>
                       <div className="sw-table-restricted-notice">
-                        <span style={{ color: "#ef4444" }}>⚠️ {projectsError.message}</span>
+                        <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {projectsError.message}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"
@@ -1879,7 +1633,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={3}>
                       <div className="sw-table-restricted-notice">
-                        <span>🔒 {requirementsForbidden}</span>
+                        <span><Lock size={14} aria-hidden="true" /> {requirementsForbidden}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"
@@ -1894,7 +1648,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={3}>
                       <div className="sw-table-restricted-notice">
-                        <span style={{ color: "#ef4444" }}>⚠️ {requirementsError.message}</span>
+                        <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {requirementsError.message}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"
@@ -1978,7 +1732,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={4}>
                       <div className="sw-table-restricted-notice">
-                        <span>🔒 {estimatesForbidden}</span>
+                        <span><Lock size={14} aria-hidden="true" /> {estimatesForbidden}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"
@@ -1993,7 +1747,7 @@ export default function SoftwareCompanyDashboard() {
                   <tr>
                     <td colSpan={4}>
                       <div className="sw-table-restricted-notice">
-                        <span style={{ color: "#ef4444" }}>⚠️ {estimatesError.message}</span>
+                        <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {estimatesError.message}</span>
                         <button
                           type="button"
                           className="sw-btn-retry-inline"

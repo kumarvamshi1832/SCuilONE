@@ -5,18 +5,32 @@ import {
   startTimer,
   stopTimer,
   approveTimeEntryBilling,
+  rejectTimeEntryBilling,
 } from "../../services/softwareTimeEntryService";
 import { getActivities } from "../../services/activityService";
 import { getSoftwareProjects } from "../../services/softwareProjectService";
 import { getSoftwareSprints } from "../../services/softwareSprintService";
 import { getLookupUsers as getUsers } from "../../services/softwareLookupCache";
-import { getSoftwarePermissions } from "../../utils/softwarePermissions";
+import { extractBackendDetail } from "../../services/softwareRequestManager";
+import { hasFeaturePermission } from "../../utils/modulePermissions";
+import { hasExtraPermission } from "../../utils/extraModulePermissions";
+import { useProjectTaskDirectory } from "../../hooks/useProjectTaskDirectory";
 import {
+  BILLING_STATUSES,
+  billingBadgeClass,
+  describeEntryTarget,
+  encodeTimeTarget,
   isEntryBillable,
   normalizeBillingStatus,
   isEntryActiveTimer,
   isEntryCompleted,
   getTimeEntryActionEligibility,
+  parseTimeTarget,
+  selectOwnRunningTimer,
+  summarizeTimeEntries,
+  toLocalDateInput,
+  validateManualDuration,
+  type EntryTargetLookups,
 } from "../../utils/softwareTimeTrackingUtils";
 
 import type {
@@ -24,6 +38,7 @@ import type {
   ManualTimeEntryCreate,
   TimerStartRequest,
 } from "../../types/softwareTimeEntry";
+import type { DirectoryProjectTask } from "../../utils/softwareProjectTasks";
 import type { Activity } from "../../types/activity";
 import type { SoftwareProject } from "../../types/softwareProject";
 import type { SoftwareSprint } from "../../types/softwareSprint";
@@ -131,8 +146,55 @@ function LiveTimerText({ startedAt }: { startedAt: string | null | undefined }) 
   return <>{formatDurationSeconds(seconds)}</>;
 }
 
+/** Task choices for the timer bar and the manual form: project tasks first, then Activity tasks. */
+function TaskOptions({
+  projectTasks,
+  activityTasks,
+  activityLabel,
+}: {
+  projectTasks: DirectoryProjectTask[];
+  activityTasks: Activity[];
+  activityLabel: (activity: Activity) => string;
+}) {
+  return (
+    <>
+      {projectTasks.length > 0 && (
+        <optgroup label="Project tasks">
+          {projectTasks.map((task) => (
+            <option key={task.id} value={encodeTimeTarget("project_task", task.id)}>
+              {task.title}
+              {task.status === "Completed" || task.status === "Cancelled" ? ` (${task.status})` : ""}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {activityTasks.length > 0 && (
+        <optgroup label="Activity tasks">
+          {activityTasks.map((activity) => (
+            <option key={activity.id} value={encodeTimeTarget("activity", activity.id)}>
+              {activityLabel(activity)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </>
+  );
+}
+
+const emptyManualForm = (projectId = "", target = "") => ({
+  project_id: projectId,
+  target,
+  hours: 1,
+  minutes: 0,
+  work_date: toLocalDateInput(),
+  notes: "",
+  is_billable: true,
+});
+
 export default function SoftwareTimeTracking() {
-  const perms = useMemo(() => getSoftwarePermissions(), []);
+  // Display gating only; the server re-checks every request.
+  const canLogTime = useMemo(() => hasExtraPermission("activity.update"), []);
+  const canReviewBilling = useMemo(() => hasFeaturePermission("software_contract.update"), []);
 
   // Retrieve current logged in user ID to accurately map team vs personal active timers
   const currentUserId = useMemo(() => {
@@ -175,11 +237,22 @@ export default function SoftwareTimeTracking() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  // Live Timer state
+  const [projectTaskFilter, setProjectTaskFilter] = useState("");
+  const [userFilter, setUserFilter] = useState("");
+  // Entry ids the server returns for the selected project / task.
+  const [scope, setScope] = useState<{ key: string; ids: Set<string> } | null>(null);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const [entriesVersion, setEntriesVersion] = useState(0);
+
+  // Problems with supporting lists or a background refresh; the page stays usable.
+  const [referenceErrors, setReferenceErrors] = useState<string[]>([]);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   // Quick Live Timer Bar inputs
   const [timerSelectedProjectId, setTimerSelectedProjectId] = useState<string>("");
-  const [timerTaskId, setTimerTaskId] = useState("");
+  const [timerTarget, setTimerTarget] = useState("");
+  // Read by the loader, which must not preselect a task once a project has been chosen.
+  const timerProjectChosen = useRef(false);
   const [timerNotes, setTimerNotes] = useState("");
   const [timerIsBillable, setTimerIsBillable] = useState(true);
   const [timerStarting, setTimerStarting] = useState(false);
@@ -189,21 +262,7 @@ export default function SoftwareTimeTracking() {
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [manualError, setManualError] = useState<string | null>(null);
-  const [manualForm, setManualForm] = useState<{
-    activity_id: string;
-    hours: number;
-    minutes: number;
-    work_date: string;
-    notes: string;
-    is_billable: boolean;
-  }>({
-    activity_id: "",
-    hours: 1,
-    minutes: 0,
-    work_date: new Date().toISOString().slice(0, 10),
-    notes: "",
-    is_billable: true,
-  });
+  const [manualForm, setManualForm] = useState(() => emptyManualForm());
 
   // Action status banner
   const [actionMessage, setActionMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
@@ -220,66 +279,113 @@ export default function SoftwareTimeTracking() {
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const actionsRef = useRef<HTMLDivElement | null>(null);
 
-  // Billing Approval Confirmation Modal State
-  const [approvingEntry, setApprovingEntry] = useState<SoftwareTimeEntry | null>(null);
-  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
-  const [approvalError, setApprovalError] = useState<string | null>(null);
+  // Billing Approve / Reject Confirmation Modal State
+  const [review, setReview] = useState<{ entry: SoftwareTimeEntry; action: "approve" | "reject" } | null>(null);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   // View Time Entry Modal State
   const [viewingEntry, setViewingEntry] = useState<SoftwareTimeEntry | null>(null);
 
-  // Load all references and entries from authoritative backend APIs
-  const loadData = useCallback(async (isSilent = false) => {
-    if (!isSilent) setLoading(true);
-    setError(null);
+  // Time entries are re-read after every change; only the newest response is applied.
+  const entriesRequest = useRef(0);
+  const loadEntries = useCallback(async (isSilent = false) => {
+    const request = ++entriesRequest.current;
+    if (!isSilent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
-      const [entriesData, actsData, projsData, usersData, sprintsData] = await Promise.all([
-        getTimeEntries(),
-        getActivities().catch(() => []),
-        getSoftwareProjects().catch(() => []),
-        getUsers().catch(() => []),
-        getSoftwareSprints().catch(() => []),
-      ]);
-
-      const validEntries = Array.isArray(entriesData) ? entriesData : [];
-      setEntries(validEntries);
-      setActivities(Array.isArray(actsData) ? actsData : []);
-      setProjects(Array.isArray(projsData) ? projsData : []);
-      setUsers(Array.isArray(usersData) ? usersData : []);
-      setSprints(Array.isArray(sprintsData) ? sprintsData : []);
-
-      // If timer task is unselected, pre-select first task if available
-      // (functional update: keeps the user's choice and keeps this loader stable, so picking a
-      // task does not reload every list)
-      if (actsData.length > 0) {
-        const firstTask = actsData.find((a) => (a.activity_type || "").toLowerCase() === "task") || actsData[0];
-        if (firstTask) setTimerTaskId((current) => current || firstTask.id);
-      }
+      // A refresh after a change must not reuse a request that started before it.
+      const data = await getTimeEntries(undefined, { forceRetry: isSilent });
+      if (request !== entriesRequest.current) return;
+      setEntries(Array.isArray(data) ? data : []);
+      setEntriesVersion((version) => version + 1);
+      setError(null);
+      setRefreshError(null);
     } catch (err: any) {
-      if (!isSilent) {
-        setError(err?.message || "Failed to load time entries from server");
-      }
+      if (request !== entriesRequest.current) return;
+      const detail = err?.message || "Failed to load time entries from server";
+      if (isSilent) setRefreshError(`Time entries could not be refreshed: ${detail}`);
+      else setError(detail);
     } finally {
-      if (!isSilent) setLoading(false);
+      if (request === entriesRequest.current) setLoading(false);
     }
   }, []);
 
+  // Supporting lists. A failure is reported, never passed off as an empty list.
+  const loadReferences = useCallback(async () => {
+    const failures: string[] = [];
+    const read = async <T,>(label: string, request: () => Promise<T[]>, apply: (rows: T[]) => void) => {
+      try {
+        const rows = await request();
+        apply(Array.isArray(rows) ? rows : []);
+      } catch (err) {
+        failures.push(`${label}: ${extractBackendDetail(err)}`);
+      }
+    };
+
+    await Promise.all([
+      read("Activity tasks", getActivities, (rows) => {
+        setActivities(rows);
+        // Pre-select the first task, keeping any choice the user has already made.
+        const firstTask = rows.find((a) => (a.activity_type || "").toLowerCase() === "task");
+        if (firstTask && !timerProjectChosen.current) {
+          setTimerTarget((current) => current || encodeTimeTarget("activity", firstTask.id));
+        }
+      }),
+      read("Projects", () => getSoftwareProjects(), setProjects),
+      read("Team members", getUsers, setUsers),
+      read("Sprints", () => getSoftwareSprints(), setSprints),
+    ]);
+    setReferenceErrors(failures);
+  }, []);
+
   useEffect(() => {
-    void loadData(false);
-  }, [loadData]);
+    void loadEntries(false);
+    void loadReferences();
+  }, [loadEntries, loadReferences]);
 
   useEffect(() => {
     const handleSoftwareDataChanged = (e: any) => {
       const moduleKey = e?.detail?.moduleKey;
       if (!moduleKey || moduleKey === "software_time_entries") {
-        void loadData(true);
+        void loadEntries(true);
       }
     };
     window.addEventListener("scuilone:software_data_changed", handleSoftwareDataChanged);
     return () => {
       window.removeEventListener("scuilone:software_data_changed", handleSoftwareDataChanged);
     };
-  }, [loadData]);
+  }, [loadEntries]);
+
+  // Project and task filters are answered by the server, which knows both kinds of link.
+  const scopeKey = projectFilter ? `${projectFilter}|${projectTaskFilter}` : "";
+  useEffect(() => {
+    if (!projectFilter) {
+      setScope(null);
+      setScopeError(null);
+      return;
+    }
+    let cancelled = false;
+    getTimeEntries(
+      { project_id: projectFilter, project_task_id: projectTaskFilter || undefined },
+      { forceRetry: true }
+    )
+      .then((rows) => {
+        if (cancelled) return;
+        setScope({ key: scopeKey, ids: new Set(rows.map((row) => row.id)) });
+        setScopeError(null);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setScope(null);
+        setScopeError(err?.message || "Failed to filter time entries");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectFilter, projectTaskFilter, scopeKey, entriesVersion]);
 
   // Lookup maps
   const activityMap = useMemo(() => new Map(activities.map((a) => [a.id, a.title])), [activities]);
@@ -311,19 +417,29 @@ export default function SoftwareTimeTracking() {
     return map;
   }, [activities, sprintProjectMap]);
 
-  // Active running timer entry (Authoritative state from backend database records)
-  // An active timer is any record where source === 'timer' and stopped_at is null
-  const runningEntry = useMemo(() => {
-    return (
-      entries.find(
-        (e) =>
-          isEntryActiveTimer(e) &&
-          (!currentUserId || String(e.user_id).toLowerCase() === String(currentUserId).toLowerCase())
-      ) ||
-      entries.find((e) => isEntryActiveTimer(e)) ||
-      null
-    );
-  }, [entries, currentUserId]);
+  // Project tasks: for the pickers, and to name the entries logged against them.
+  const projectIds = useMemo(() => projects.map((p) => p.id), [projects]);
+  const entryTaskIds = useMemo(
+    () => entries.flatMap((e) => (e.project_task_id ? [e.project_task_id] : [])),
+    [entries]
+  );
+  const taskDirectory = useProjectTaskDirectory(
+    projectIds,
+    [timerSelectedProjectId, manualForm.project_id, projectFilter],
+    entryTaskIds
+  );
+
+  const targetLookups = useMemo<EntryTargetLookups>(
+    () => ({
+      activityTitles: activityMap,
+      activityProjects: activityProjectMap,
+      projectTasks: taskDirectory.taskMap,
+    }),
+    [activityMap, activityProjectMap, taskDirectory.taskMap]
+  );
+
+  // The signed-in user's own running timer, from the server's records
+  const runningEntry = useMemo(() => selectOwnRunningTimer(entries, currentUserId), [entries, currentUserId]);
 
   // The ticking clock lives in <LiveTimerText>, so each second redraws only that text and not
   // the whole page with all its rows.
@@ -377,7 +493,7 @@ export default function SoftwareTimeTracking() {
     if (btn) {
       const rect = btn.getBoundingClientRect();
       const menuWidth = 225;
-      const menuHeight = 260;
+      const menuHeight = 360;
       const spaceBelow = window.innerHeight - rect.bottom;
       const spaceAbove = rect.top;
       const openUp = spaceBelow < menuHeight + 12 && spaceAbove > menuHeight;
@@ -391,7 +507,8 @@ export default function SoftwareTimeTracking() {
       }
 
       setDropdownPos({
-        top: openUp ? undefined : Math.round(rect.bottom + 6),
+        // Keep the whole menu on screen even when it fits neither below nor above
+        top: openUp ? undefined : Math.round(Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 8))),
         bottom: openUp ? Math.round(window.innerHeight - rect.top + 6) : undefined,
         left: Math.round(left),
         openUp,
@@ -401,22 +518,37 @@ export default function SoftwareTimeTracking() {
     setActiveActionEntry(entry);
   };
 
-  // Filtered tasks for timer start bar based on optional project selector
-  const availableTimerTasks = useMemo(() => {
-    return activities.filter((act) => {
-      if ((act.activity_type || "").toLowerCase() !== "task" && act.activity_type) {
-        // Prefer tasks, but allow other activity types if user logs time on them
-      }
-      if (timerSelectedProjectId) {
-        const pId = activityProjectMap.get(act.id);
-        return pId === timerSelectedProjectId;
-      }
-      return true;
-    });
-  }, [activities, timerSelectedProjectId, activityProjectMap]);
+  // The server only accepts time on Activities of type "Task".
+  const activityTasksFor = useCallback(
+    (projectId: string) =>
+      activities.filter(
+        (a) =>
+          (a.activity_type || "").toLowerCase() === "task" &&
+          (!projectId || activityProjectMap.get(a.id) === projectId)
+      ),
+    [activities, activityProjectMap]
+  );
+
+  const activityOptionLabel = useCallback(
+    (activity: Activity) => {
+      const pId = activityProjectMap.get(activity.id);
+      const pName = pId ? projectMap.get(pId) : null;
+      return pName ? `[${pName}] ${activity.title}` : activity.title;
+    },
+    [activityProjectMap, projectMap]
+  );
+
+  // A project task carries its own billable default; the user can still change it.
+  const billableDefaultFor = (value: string, current: boolean) => {
+    const target = parseTimeTarget(value);
+    const task = target?.project_task_id ? taskDirectory.taskMap.get(target.project_task_id) : undefined;
+    return task ? task.is_billable : current;
+  };
 
   // Filtered table entries
   const filteredEntries = useMemo(() => {
+    // While the server is still answering a new project / task filter, show nothing rather than everything.
+    if (projectFilter && scope?.key !== scopeKey) return [];
     return entries.filter((item) => {
       const status = normalizeBillingStatus(item.billing_status);
       const billable = isEntryBillable(item);
@@ -428,21 +560,18 @@ export default function SoftwareTimeTracking() {
       }
       if (fromDate && item.work_date < fromDate) return false;
       if (toDate && item.work_date > toDate) return false;
-
-      if (projectFilter) {
-        const pId = activityProjectMap.get(item.activity_id);
-        if (pId !== projectFilter) return false;
-      }
+      if (userFilter && item.user_id !== userFilter) return false;
+      if (projectFilter && !scope?.ids.has(item.id)) return false;
 
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
-        const actTitle = (activityMap.get(item.activity_id) || item.activity_title || "").toLowerCase();
+        const target = describeEntryTarget(item, targetLookups);
+        const taskTitle = target.title.toLowerCase();
         const userName = (userMap.get(item.user_id) || item.user_name || "").toLowerCase();
-        const pId = activityProjectMap.get(item.activity_id);
-        const projName = pId ? (projectMap.get(pId) || "").toLowerCase() : "";
+        const projName = target.projectId ? (projectMap.get(target.projectId) || "").toLowerCase() : "";
         const notes = (item.notes || "").toLowerCase();
 
-        if (!actTitle.includes(q) && !userName.includes(q) && !projName.includes(q) && !notes.includes(q)) {
+        if (!taskTitle.includes(q) && !userName.includes(q) && !projName.includes(q) && !notes.includes(q)) {
           return false;
         }
       }
@@ -454,13 +583,36 @@ export default function SoftwareTimeTracking() {
     billableFilter,
     fromDate,
     toDate,
+    userFilter,
     projectFilter,
+    scope,
+    scopeKey,
     searchTerm,
-    activityProjectMap,
-    activityMap,
+    targetLookups,
     userMap,
     projectMap,
   ]);
+
+  const scopeLoading = Boolean(projectFilter) && scope?.key !== scopeKey && !scopeError;
+  const projectSummary = useMemo(
+    () => (projectFilter ? summarizeTimeEntries(filteredEntries) : null),
+    [projectFilter, filteredEntries]
+  );
+
+  // People who actually have entries, for the user filter
+  const entryUsers = useMemo(() => {
+    const ids = Array.from(new Set(entries.map((e) => e.user_id)));
+    return ids
+      .map((id) => ({
+        id,
+        name: userMap.get(id) || (id === currentUserId ? "Me" : `User ${id.slice(0, 8)}`),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [entries, userMap, currentUserId]);
+
+  const filtersActive = Boolean(
+    searchTerm || projectFilter || userFilter || billingStatusFilter || billableFilter || fromDate || toDate
+  );
 
   // KPI Calculations derived from authoritative backend entries
   const stats = useMemo(() => {
@@ -496,21 +648,26 @@ export default function SoftwareTimeTracking() {
     };
   }, [entries]);
 
+  // State updates land after the next render; this ref stops a second start in the meantime.
+  const startInFlight = useRef(false);
+
   // Handle Start Live Timer
   const handleStartTimer = async () => {
-    if (timerStarting || runningEntry) return;
+    if (startInFlight.current || runningEntry || !canLogTime) return;
 
-    if (!timerTaskId) {
-      setActionMessage({ text: "Please select an engineering task to start the live timer.", type: "error" });
+    const target = parseTimeTarget(timerTarget);
+    if (!target) {
+      setActionMessage({ text: "Please select a task to start the live timer.", type: "error" });
       return;
     }
 
+    startInFlight.current = true;
     setTimerStarting(true);
     setActionMessage(null);
 
     try {
       const payload: TimerStartRequest = {
-        activity_id: timerTaskId,
+        ...target,
         notes: timerNotes.trim() || undefined,
         is_billable: timerIsBillable,
       };
@@ -521,17 +678,20 @@ export default function SoftwareTimeTracking() {
       setEntries((prev) => [newEntry, ...prev.filter((e) => e.id !== newEntry.id)]);
       setTimerNotes("");
 
-      const taskName = activityMap.get(newEntry.activity_id) || "Task";
+      const taskName = describeEntryTarget(newEntry, targetLookups).title;
       setActionMessage({
         text: `Live timer started for "${taskName}". Counting in real time.`,
         type: "success",
       });
     } catch (err: any) {
       setActionMessage({
-        text: err?.response?.data?.detail || err?.message || "Failed to start live timer",
+        text: err?.message || "Failed to start live timer",
         type: "error",
       });
+      // A 409 means a timer is already running elsewhere: fetch it so it can be stopped.
+      void loadEntries(true);
     } finally {
+      startInFlight.current = false;
       setTimerStarting(false);
     }
   };
@@ -539,7 +699,7 @@ export default function SoftwareTimeTracking() {
   // Handle Stop Live Timer
   const handleStopTimer = async (targetEntryId?: string | React.MouseEvent) => {
     const idToStop = (typeof targetEntryId === "string" ? targetEntryId : undefined) || runningEntry?.id;
-    if (!idToStop || timerStopping) return;
+    if (!idToStop || timerStopping || !canLogTime) return;
 
     setTimerStopping(true);
     setActionMessage(null);
@@ -557,60 +717,83 @@ export default function SoftwareTimeTracking() {
       );
 
       setActionMessage({
-        text: `Live timer stopped. Logged ${loggedFormatted} (${stopped.duration_minutes || 1} min billed).`,
+        text: `Live timer stopped. Logged ${loggedFormatted} (${stopped.duration_minutes || 1} min recorded).`,
         type: "success",
       });
-
-      // Background synchronization
-      void loadData(true);
     } catch (err: any) {
       setActionMessage({
-        text: err?.response?.data?.detail || err?.message || "Failed to stop live timer",
+        text: err?.message || "Failed to stop live timer",
         type: "error",
       });
+      void loadEntries(true);
     } finally {
       setTimerStopping(false);
     }
   };
 
-  // Open Approve Billing Confirmation Dialog
-  const handleOpenApproveConfirmation = (entry: SoftwareTimeEntry) => {
-    setApprovalError(null);
-    setApprovingEntry(entry);
+  const closeActionMenu = () => {
     setOpenActionId(null);
     setActiveActionEntry(null);
     setDropdownPos(null);
   };
 
-  // Submit Confirmed Approve Billing
-  const handleConfirmApproveBilling = async () => {
-    if (!approvingEntry || isSubmittingApproval) return;
+  // Open Approve / Reject Confirmation Dialog
+  const openReview = (entry: SoftwareTimeEntry, action: "approve" | "reject") => {
+    setReviewError(null);
+    setReview({ entry, action });
+    closeActionMenu();
+  };
 
-    setIsSubmittingApproval(true);
-    setApprovalError(null);
+  const closeReview = () => {
+    if (isSubmittingReview) return;
+    setReview(null);
+    setReviewError(null);
+  };
 
+  // Submit the confirmed billing decision
+  const handleConfirmReview = async () => {
+    if (!review || isSubmittingReview) return;
+
+    setIsSubmittingReview(true);
+    setReviewError(null);
+
+    const approving = review.action === "approve";
     try {
-      const updated = await approveTimeEntryBilling(approvingEntry.id);
+      const request = approving ? approveTimeEntryBilling : rejectTimeEntryBilling;
+      const updated = await request(review.entry.id);
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      if (activeActionEntry && activeActionEntry.id === updated.id) {
-        setActiveActionEntry(updated);
-      }
       setActionMessage({
-        text: "Time entry approved for client contract invoicing.",
+        text: approving
+          ? "Time entry approved for client contract invoicing."
+          : "Billing rejected. This time entry will not be invoiced.",
         type: "success",
       });
-      setApprovingEntry(null);
-      void loadData(true);
+      setReview(null);
     } catch (err: any) {
-      const errorDetail = err?.response?.data?.detail || err?.message || "Failed to approve billing";
-      setApprovalError(errorDetail);
+      const errorDetail = err?.message || `Failed to ${review.action} billing`;
+      setReviewError(errorDetail);
       setActionMessage({
         text: errorDetail,
         type: "error",
       });
+      void loadEntries(true);
     } finally {
-      setIsSubmittingApproval(false);
+      setIsSubmittingReview(false);
     }
+  };
+
+  const openManualModal = () => {
+    setManualError(null);
+    // Start from what the timer bar has selected, without discarding a half-filled form.
+    if (!manualForm.target) {
+      setManualForm((prev) => ({
+        ...prev,
+        project_id: timerSelectedProjectId,
+        target: timerTarget,
+        is_billable: billableDefaultFor(timerTarget, prev.is_billable),
+      }));
+    }
+    setIsManualModalOpen(true);
   };
 
   // Handle Manual Log Submission
@@ -618,21 +801,24 @@ export default function SoftwareTimeTracking() {
     e.preventDefault();
     setManualError(null);
 
-    const totalMinutes = Number(manualForm.hours) * 60 + Number(manualForm.minutes);
-    if (totalMinutes <= 0) {
-      setManualError("Total duration must be greater than 0 minutes.");
+    if (manualSubmitting || !canLogTime) return;
+
+    const durationError = validateManualDuration(Number(manualForm.hours), Number(manualForm.minutes));
+    if (durationError) {
+      setManualError(durationError);
       return;
     }
-    if (!manualForm.activity_id) {
-      setManualError("Please select a task / activity.");
+    const target = parseTimeTarget(manualForm.target);
+    if (!target) {
+      setManualError("Please select a task.");
       return;
     }
 
     setManualSubmitting(true);
     try {
       const payload: ManualTimeEntryCreate = {
-        activity_id: manualForm.activity_id,
-        duration_minutes: totalMinutes,
+        ...target,
+        duration_minutes: Number(manualForm.hours) * 60 + Number(manualForm.minutes),
         work_date: manualForm.work_date,
         notes: manualForm.notes.trim() || undefined,
         is_billable: manualForm.is_billable,
@@ -646,28 +832,46 @@ export default function SoftwareTimeTracking() {
         type: "success",
       });
 
-      // Reset form defaults
-      setManualForm({
-        activity_id: activities[0]?.id || "",
-        hours: 1,
-        minutes: 0,
-        work_date: new Date().toISOString().slice(0, 10),
-        notes: "",
-        is_billable: true,
-      });
+      // Keep the same project and task for the next log; clear the rest
+      setManualForm(emptyManualForm(manualForm.project_id, manualForm.target));
     } catch (err: any) {
-      setManualError(err?.response?.data?.detail || err?.message || "Failed to record manual time entry");
+      setManualError(err?.message || "Failed to record manual time entry");
     } finally {
       setManualSubmitting(false);
     }
   };
 
   // Running entry details
-  const runningTaskTitle = runningEntry
-    ? activityMap.get(runningEntry.activity_id) || runningEntry.activity_title || "Engineering Task"
-    : null;
-  const runningProjectId = runningEntry ? activityProjectMap.get(runningEntry.activity_id) : null;
-  const runningProjectName = runningProjectId ? projectMap.get(runningProjectId) : null;
+  const runningTarget = runningEntry ? describeEntryTarget(runningEntry, targetLookups) : null;
+  const runningProjectName = runningTarget?.projectId ? projectMap.get(runningTarget.projectId) : null;
+
+  // Pickers: project tasks of the chosen project, plus the matching Activity tasks
+  const timerProjectTasks = taskDirectory.tasksByProject[timerSelectedProjectId] ?? [];
+  const timerTasksLoading =
+    Boolean(timerSelectedProjectId) &&
+    !taskDirectory.tasksByProject[timerSelectedProjectId] &&
+    !taskDirectory.errorsByProject[timerSelectedProjectId];
+  const manualProjectTasks = taskDirectory.tasksByProject[manualForm.project_id] ?? [];
+  const manualTasksLoading =
+    Boolean(manualForm.project_id) &&
+    !taskDirectory.tasksByProject[manualForm.project_id] &&
+    !taskDirectory.errorsByProject[manualForm.project_id];
+  const filterProjectTasks = taskDirectory.tasksByProject[projectFilter] ?? [];
+  const taskErrorProjects = Object.keys(taskDirectory.errorsByProject);
+
+  const loadProblems = [
+    ...referenceErrors,
+    ...(refreshError ? [refreshError] : []),
+    ...taskErrorProjects.map(
+      (id) => `Tasks of ${projectMap.get(id) || "a project"}: ${taskDirectory.errorsByProject[id]}`
+    ),
+  ];
+
+  const retryLoading = () => {
+    void loadReferences();
+    void loadEntries(true);
+    taskErrorProjects.forEach(taskDirectory.reload);
+  };
 
   return (
     <div className="sw-module-page">
@@ -682,23 +886,15 @@ export default function SoftwareTimeTracking() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <SoftwareViewToggle viewMode={viewMode} onViewModeChange={handleViewModeChange} />
-          <button
-            className="sw-btn-primary"
-            onClick={() => {
-              setManualError(null);
-              const firstTask = activities.find((a) => (a.activity_type || "").toLowerCase() === "task") || activities[0];
-              if (firstTask && !manualForm.activity_id) {
-                setManualForm((prev) => ({ ...prev, activity_id: firstTask.id }));
-              }
-              setIsManualModalOpen(true);
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Log Manual Time
-          </button>
+          {canLogTime && (
+            <button className="sw-btn-primary" onClick={openManualModal}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              Log Manual Time
+            </button>
+          )}
         </div>
       </div>
 
@@ -744,6 +940,22 @@ export default function SoftwareTimeTracking() {
             style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontWeight: "bold" }}
           >
             ✕
+          </button>
+        </div>
+      )}
+
+      {loadProblems.length > 0 && (
+        <div className="sw-tt-warning" role="alert">
+          <div>
+            <strong>Some data could not be loaded.</strong>
+            <ul>
+              {loadProblems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+          </div>
+          <button type="button" className="sw-btn-secondary" onClick={retryLoading}>
+            Retry
           </button>
         </div>
       )}
@@ -804,11 +1016,12 @@ export default function SoftwareTimeTracking() {
           <div>
             <h3 className="sw-timer-status-title">
               <span className={`sw-timer-dot ${runningEntry ? "active" : ""}`} />
-              {runningEntry ? "Live Timer Active" : "Start Live Work Timer"}
+              {runningEntry ? "Live Timer Active" : canLogTime ? "Start Live Work Timer" : "Live Work Timer"}
             </h3>
             {runningEntry ? (
               <div className="sw-active-timer-details">
-                <span style={{ fontWeight: 600, color: "inherit" }}>{runningTaskTitle}</span>
+                <span style={{ fontWeight: 600, color: "inherit" }}>{runningTarget?.title}</span>
+                <span className="sw-timer-badge project">{runningTarget?.kindLabel}</span>
                 {runningProjectName && (
                   <span className="sw-timer-badge project">📁 {runningProjectName}</span>
                 )}
@@ -823,7 +1036,9 @@ export default function SoftwareTimeTracking() {
               </div>
             ) : (
               <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
-                Select a project task, configure billable mode, and start tracking your real-time work session.
+                {canLogTime
+                  ? "Select a project to see its tasks, or pick an Activity task, then start the timer."
+                  : "You can view logged time. Starting timers needs activity update access."}
               </p>
             )}
           </div>
@@ -837,7 +1052,7 @@ export default function SoftwareTimeTracking() {
               <button
                 className="sw-timer-btn-stop"
                 onClick={handleStopTimer}
-                disabled={timerStopping}
+                disabled={timerStopping || !canLogTime}
                 title="Stop timer and record worked time"
               >
                 {timerStopping ? (
@@ -854,24 +1069,22 @@ export default function SoftwareTimeTracking() {
                 )}
               </button>
             </div>
-          ) : (
+          ) : canLogTime ? (
             <div className="sw-timer-start-bar">
-              {/* Optional Project Filter for Tasks */}
+              {/* Project: loads that project's tasks */}
               {projects.length > 0 && (
                 <select
                   className="sw-timer-select"
                   style={{ maxWidth: "180px" }}
                   value={timerSelectedProjectId}
                   onChange={(e) => {
-                    const pId = e.target.value;
-                    setTimerSelectedProjectId(pId);
-                    // If current task doesn't belong to newly selected project, pre-select first task of that project
-                    if (pId) {
-                      const matchTask = activities.find((a) => activityProjectMap.get(a.id) === pId);
-                      if (matchTask) setTimerTaskId(matchTask.id);
-                    }
+                    setTimerSelectedProjectId(e.target.value);
+                    timerProjectChosen.current = Boolean(e.target.value);
+                    // The previous task may not belong to this project
+                    setTimerTarget("");
                   }}
-                  title="Filter tasks by project"
+                  disabled={timerStarting}
+                  aria-label="Software project"
                 >
                   <option value="">All Projects</option>
                   {projects.map((p) => (
@@ -885,20 +1098,20 @@ export default function SoftwareTimeTracking() {
               {/* Task Selector */}
               <select
                 className="sw-timer-select"
-                value={timerTaskId}
-                onChange={(e) => setTimerTaskId(e.target.value)}
+                value={timerTarget}
+                onChange={(e) => {
+                  setTimerTarget(e.target.value);
+                  setTimerIsBillable((current) => billableDefaultFor(e.target.value, current));
+                }}
                 disabled={timerStarting}
+                aria-label="Task to time"
               >
-                <option value="">Select Task...</option>
-                {availableTimerTasks.map((act) => {
-                  const pId = activityProjectMap.get(act.id);
-                  const pName = pId ? projectMap.get(pId) : null;
-                  return (
-                    <option key={act.id} value={act.id}>
-                      {pName ? `[${pName}] ` : ""}{act.title}
-                    </option>
-                  );
-                })}
+                <option value="">{timerTasksLoading ? "Loading project tasks..." : "Select Task..."}</option>
+                <TaskOptions
+                  projectTasks={timerProjectTasks}
+                  activityTasks={activityTasksFor(timerSelectedProjectId)}
+                  activityLabel={activityOptionLabel}
+                />
               </select>
 
               {/* Notes input */}
@@ -906,6 +1119,8 @@ export default function SoftwareTimeTracking() {
                 type="text"
                 className="sw-timer-input"
                 placeholder="What are you working on?"
+                aria-label="Timer notes"
+                maxLength={2000}
                 value={timerNotes}
                 onChange={(e) => setTimerNotes(e.target.value)}
                 disabled={timerStarting}
@@ -926,7 +1141,7 @@ export default function SoftwareTimeTracking() {
               <button
                 className="sw-timer-btn-start"
                 onClick={handleStartTimer}
-                disabled={timerStarting || !timerTaskId}
+                disabled={timerStarting || !timerTarget || loading}
                 title="Start Live Work Timer"
               >
                 {timerStarting ? (
@@ -943,7 +1158,7 @@ export default function SoftwareTimeTracking() {
                 )}
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -966,7 +1181,11 @@ export default function SoftwareTimeTracking() {
         <select
           className="sw-filter-select"
           value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
+          onChange={(e) => {
+            setProjectFilter(e.target.value);
+            setProjectTaskFilter("");
+          }}
+          aria-label="Filter by project"
         >
           <option value="">All Projects</option>
           {projects.map((p) => (
@@ -978,13 +1197,46 @@ export default function SoftwareTimeTracking() {
 
         <select
           className="sw-filter-select"
+          value={projectTaskFilter}
+          onChange={(e) => setProjectTaskFilter(e.target.value)}
+          disabled={!projectFilter}
+          aria-label="Filter by project task"
+          title={projectFilter ? undefined : "Choose a project first"}
+        >
+          <option value="">All Project Tasks</option>
+          {filterProjectTasks.map((task) => (
+            <option key={task.id} value={task.id}>
+              {task.title}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="sw-filter-select"
+          value={userFilter}
+          onChange={(e) => setUserFilter(e.target.value)}
+          aria-label="Filter by user"
+        >
+          <option value="">All Users</option>
+          {entryUsers.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="sw-filter-select"
           value={billingStatusFilter}
           onChange={(e) => setBillingStatusFilter(e.target.value)}
+          aria-label="Filter by billing status"
         >
           <option value="">All Billing Statuses</option>
-          <option value="Unreviewed">Unreviewed</option>
-          <option value="Approved">Approved</option>
-          <option value="Rejected">Rejected</option>
+          {BILLING_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
         </select>
 
         <select
@@ -1001,6 +1253,7 @@ export default function SoftwareTimeTracking() {
           type="date"
           className="sw-filter-select"
           title="From Work Date"
+          aria-label="From work date"
           value={fromDate}
           onChange={(e) => setFromDate(e.target.value)}
         />
@@ -1009,27 +1262,76 @@ export default function SoftwareTimeTracking() {
           type="date"
           className="sw-filter-select"
           title="To Work Date"
+          aria-label="To work date"
           value={toDate}
           onChange={(e) => setToDate(e.target.value)}
         />
       </div>
 
+      {scopeError && (
+        <div className="sw-tt-warning" role="alert">
+          <span>The project filter could not be applied: {scopeError}</span>
+        </div>
+      )}
+
+      {projectSummary && !scopeLoading && !scopeError && (
+        <section className="sw-tt-summary" aria-label="Time for the entries shown">
+          <h2>
+            {projectMap.get(projectFilter) || "Selected project"}
+            {projectTaskFilter && ` · ${taskDirectory.taskMap.get(projectTaskFilter)?.title || "Selected task"}`}
+          </h2>
+          <dl>
+            <div>
+              <dt>Logged</dt>
+              <dd>{formatMinutes(projectSummary.totalMinutes)}</dd>
+            </div>
+            <div>
+              <dt>Billable</dt>
+              <dd>{formatMinutes(projectSummary.billableMinutes)}</dd>
+            </div>
+            <div>
+              <dt>Non-billable</dt>
+              <dd>{formatMinutes(projectSummary.nonBillableMinutes)}</dd>
+            </div>
+            <div>
+              <dt>Invoiced</dt>
+              <dd>{formatMinutes(projectSummary.invoicedMinutes)}</dd>
+            </div>
+            <div>
+              <dt>Entries</dt>
+              <dd>{projectSummary.entryCount}</dd>
+            </div>
+          </dl>
+          <p>
+            Totals of the entries listed below, including Activity and project-task time.
+            {projectSummary.runningCount > 0 && " Running timers are not counted until they are stopped."}
+          </p>
+        </section>
+      )}
+
       {/* Table Card */}
       <div className="sw-table-card">
-        {loading ? (
-          <div style={{ padding: "40px", textAlign: "center", color: "#94a3b8" }}>
-            Loading time tracking records...
+        {loading || scopeLoading ? (
+          <div className="sw-tt-skeleton" role="status" aria-label="Loading time tracking records">
+            <span />
+            <span />
+            <span />
+            <span />
           </div>
         ) : error ? (
           <div style={{ padding: "40px", textAlign: "center", color: "#ef4444" }}>
             <p>{error}</p>
-            <button className="sw-btn-secondary" onClick={() => void loadData(false)}>
+            <button className="sw-btn-secondary" onClick={() => void loadEntries(false)}>
               Retry
             </button>
           </div>
         ) : filteredEntries.length === 0 ? (
           <div style={{ padding: "40px", textAlign: "center", color: "#94a3b8" }}>
-            No time entries found matching your criteria. Start the live timer or log manual work time.
+            {filtersActive
+              ? "No time entries match these filters."
+              : canLogTime
+              ? "No time has been logged yet. Start the live timer or log manual work time."
+              : "No time has been logged yet."}
           </div>
         ) : viewMode === "table" ? (
           <table className="sw-data-table">
@@ -1049,15 +1351,10 @@ export default function SoftwareTimeTracking() {
             <tbody>
               {filteredEntries.map((entry) => {
                 const isActive = isEntryActiveTimer(entry);
-                const pId = activityProjectMap.get(entry.activity_id);
-                const projName = pId ? projectMap.get(pId) : null;
+                const target = describeEntryTarget(entry, targetLookups);
+                const projName = target.projectId ? projectMap.get(target.projectId) : null;
                 const billable = isEntryBillable(entry);
-                const status = normalizeBillingStatus(entry.billing_status);
-                const eligibility = getTimeEntryActionEligibility(
-                  entry,
-                  currentUserId,
-                  true
-                );
+                const eligibility = getTimeEntryActionEligibility(entry, currentUserId, canReviewBilling, canLogTime);
 
                 return (
                   <tr key={entry.id} className={isActive ? "sw-running-row" : ""}>
@@ -1075,13 +1372,12 @@ export default function SoftwareTimeTracking() {
 
                     <td>
                       <div style={{ fontWeight: 600, color: "#0ea5e9" }}>
-                        {activityMap.get(entry.activity_id) || entry.activity_title || "Development Task"}
+                        {target.title}
                       </div>
-                      {projName && (
-                        <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: "2px" }}>
-                          📁 {projName}
-                        </div>
-                      )}
+                      <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: "3px" }}>
+                        <span className="sw-tt-kind">{target.kindLabel}</span>
+                        {projName && <span>📁 {projName}</span>}
+                      </div>
                     </td>
 
                     <td>{userMap.get(entry.user_id) || entry.user_name || "Engineer"}</td>
@@ -1096,7 +1392,7 @@ export default function SoftwareTimeTracking() {
                       {isActive ? (
                         <span className="sw-running-duration">
                           <span className="dot" />
-                          Running (<LiveTimerText startedAt={runningStartedAt} />)
+                          Running (<LiveTimerText startedAt={entry.started_at} />)
                         </span>
                       ) : (
                         <span>
@@ -1112,15 +1408,7 @@ export default function SoftwareTimeTracking() {
                     </td>
 
                     <td>
-                      <span
-                        className={`sw-badge ${
-                          status === "Approved"
-                            ? "accepted"
-                            : status === "Rejected"
-                            ? "rejected"
-                            : "under-review"
-                        }`}
-                      >
+                      <span className={`sw-badge ${billingBadgeClass(entry.billing_status)}`}>
                         {entry.billing_status}
                       </span>
                     </td>
@@ -1172,39 +1460,25 @@ export default function SoftwareTimeTracking() {
           <div className="sw-grid-cards" style={{ padding: "16px" }}>
             {filteredEntries.map((entry) => {
               const isActive = isEntryActiveTimer(entry);
-              const pId = activityProjectMap.get(entry.activity_id);
-              const projName = pId ? projectMap.get(pId) : null;
+              const target = describeEntryTarget(entry, targetLookups);
+              const projName = target.projectId ? projectMap.get(target.projectId) : null;
               const billable = isEntryBillable(entry);
-              const status = normalizeBillingStatus(entry.billing_status);
-              const eligibility = getTimeEntryActionEligibility(
-                entry,
-                currentUserId,
-                true
-              );
+              const eligibility = getTimeEntryActionEligibility(entry, currentUserId, canReviewBilling, canLogTime);
 
               return (
                 <div key={entry.id} className="sw-grid-card">
                   <div className="sw-grid-card-header">
                     <div className="sw-grid-card-title-group">
-                      <h3 className="sw-grid-card-title" title={activityMap.get(entry.activity_id) || entry.activity_title || "Development Task"}>
-                        {activityMap.get(entry.activity_id) || entry.activity_title || "Development Task"}
+                      <h3 className="sw-grid-card-title" title={target.title}>
+                        {target.title}
                       </h3>
-                      {projName && (
-                        <div className="sw-grid-card-subtitle">
-                          <span>📁 {projName}</span>
-                        </div>
-                      )}
+                      <div className="sw-grid-card-subtitle">
+                        <span className="sw-tt-kind">{target.kindLabel}</span>
+                        {projName && <span>📁 {projName}</span>}
+                      </div>
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px" }}>
-                      <span
-                        className={`sw-badge ${
-                          status === "Approved"
-                            ? "accepted"
-                            : status === "Rejected"
-                            ? "rejected"
-                            : "under-review"
-                        }`}
-                      >
+                      <span className={`sw-badge ${billingBadgeClass(entry.billing_status)}`}>
                         {entry.billing_status}
                       </span>
                       <span className={`sw-badge ${entry.source === "timer" ? "proposal" : "discovery"}`} style={{ fontSize: "0.65rem", padding: "1px 5px" }}>
@@ -1251,7 +1525,7 @@ export default function SoftwareTimeTracking() {
                         {isActive ? (
                           <span className="sw-running-duration">
                             <span className="dot" />
-                            Running (<LiveTimerText startedAt={runningStartedAt} />)
+                            Running (<LiveTimerText startedAt={entry.started_at} />)
                           </span>
                         ) : (
                           <strong style={{ fontSize: "0.95rem", color: "#0ea5e9" }}>
@@ -1337,23 +1611,43 @@ export default function SoftwareTimeTracking() {
                 {manualError && <div className="sw-error-banner">{manualError}</div>}
 
                 <div className="sw-form-group">
-                  <label>Task / Activity *</label>
+                  <label htmlFor="tt-manual-project">Software Project</label>
                   <select
+                    id="tt-manual-project"
+                    className="sw-form-select"
+                    value={manualForm.project_id}
+                    onChange={(e) => setManualForm({ ...manualForm, project_id: e.target.value, target: "" })}
+                  >
+                    <option value="">All Projects (Activity tasks only)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sw-form-group">
+                  <label htmlFor="tt-manual-task">Task *</label>
+                  <select
+                    id="tt-manual-task"
                     className="sw-form-select"
                     required
-                    value={manualForm.activity_id}
-                    onChange={(e) => setManualForm({ ...manualForm, activity_id: e.target.value })}
+                    value={manualForm.target}
+                    onChange={(e) =>
+                      setManualForm({
+                        ...manualForm,
+                        target: e.target.value,
+                        is_billable: billableDefaultFor(e.target.value, manualForm.is_billable),
+                      })
+                    }
                   >
-                    <option value="">Select Task...</option>
-                    {activities.map((act) => {
-                      const pId = activityProjectMap.get(act.id);
-                      const pName = pId ? projectMap.get(pId) : null;
-                      return (
-                        <option key={act.id} value={act.id}>
-                          {pName ? `[${pName}] ` : ""}{act.title}
-                        </option>
-                      );
-                    })}
+                    <option value="">{manualTasksLoading ? "Loading project tasks..." : "Select Task..."}</option>
+                    <TaskOptions
+                      projectTasks={manualProjectTasks}
+                      activityTasks={activityTasksFor(manualForm.project_id)}
+                      activityLabel={activityOptionLabel}
+                    />
                   </select>
                 </div>
 
@@ -1411,6 +1705,7 @@ export default function SoftwareTimeTracking() {
                   <textarea
                     className="sw-form-textarea"
                     placeholder="Describe implementation details, commits, or bug fixes..."
+                    maxLength={2000}
                     value={manualForm.notes}
                     onChange={(e) => setManualForm({ ...manualForm, notes: e.target.value })}
                   />
@@ -1450,11 +1745,7 @@ export default function SoftwareTimeTracking() {
               entries.find((e) => String(e.id) === String(openActionId));
             if (!activeEntry) return null;
 
-            const eligibility = getTimeEntryActionEligibility(
-              activeEntry,
-              currentUserId,
-              true
-            );
+            const eligibility = getTimeEntryActionEligibility(activeEntry, currentUserId, canReviewBilling, canLogTime);
             const currentStatus = eligibility.billingStatus;
 
             return (
@@ -1508,264 +1799,62 @@ export default function SoftwareTimeTracking() {
                 </div>
 
                 <div className="sw-dropdown-status-list">
-                  {/* Status 1: Unreviewed — Amber */}
-                  <div
-                    className={`sw-dropdown-status-row ${currentStatus === "Unreviewed" ? "is-current" : "is-disabled"}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (currentStatus === "Unreviewed") {
-                        setActionMessage({ text: "Time entry is already Unreviewed.", type: "info" });
-                      } else {
-                        setActionMessage({
-                          text: "Modifying or reversing an existing billing status is not supported by the backend.",
-                          type: "error",
-                        });
-                      }
-                      setOpenActionId(null);
-                      setActiveActionEntry(null);
-                      setDropdownPos(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        if (currentStatus === "Unreviewed") {
-                          setActionMessage({ text: "Time entry is already Unreviewed.", type: "info" });
-                        } else {
-                          setActionMessage({
-                            text: "Modifying or reversing an existing billing status is not supported by the backend.",
-                            type: "error",
-                          });
-                        }
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                      }
-                    }}
-                    title={currentStatus === "Unreviewed" ? "Current billing status: Unreviewed" : "Cannot reset to Unreviewed"}
-                  >
-                    <span className="sw-status-pill unreviewed">
-                      <span
-                        style={{
-                          width: "6px",
-                          height: "6px",
-                          borderRadius: "50%",
-                          backgroundColor: "#f59e0b",
-                          display: "inline-block",
-                        }}
-                      />
-                      Unreviewed
-                    </span>
-                    {currentStatus === "Unreviewed" && (
-                      <span className="sw-status-indicator current-tag">✓ Current</span>
-                    )}
-                  </div>
-
-                  {/* Status 2: Approved — Green */}
-                  <div
-                    className={`sw-dropdown-status-row ${
-                      currentStatus === "Approved"
-                        ? "is-current"
-                        : currentStatus === "Unreviewed" && eligibility.isBillable && !isEntryActiveTimer(activeEntry)
-                        ? "is-clickable"
-                        : "is-disabled"
-                    }`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (currentStatus === "Approved") {
-                        setActionMessage({ text: "Time entry is already Approved for client invoicing.", type: "info" });
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                        return;
-                      }
-
-                      if (!eligibility.isBillable) {
-                        setActionMessage({
-                          text: "Cannot approve billing: Only billable time entries can be approved for client contract invoicing. This entry is Non-Billable.",
-                          type: "error",
-                        });
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                        return;
-                      }
-
-                      if (isEntryActiveTimer(activeEntry)) {
-                        setActionMessage({
-                          text: "Cannot approve billing: Active timer must be stopped before billing approval.",
-                          type: "error",
-                        });
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                        return;
-                      }
-
-                      if (currentStatus === "Rejected") {
-                        setActionMessage({
-                          text: "Cannot approve billing: Rejected time entries cannot be approved without a review workflow.",
-                          type: "error",
-                        });
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                        return;
-                      }
-
-                      // Billable, Unreviewed, completed -> open confirmation dialog
-                      handleOpenApproveConfirmation(activeEntry);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        if (currentStatus === "Unreviewed" && eligibility.canApproveBilling) {
-                          handleOpenApproveConfirmation(activeEntry);
-                        }
-                      }
-                    }}
-                    title={
-                      currentStatus === "Approved"
-                        ? "Current billing status: Approved"
-                        : !eligibility.isBillable
-                        ? "Non-billable entries cannot be approved for invoicing"
-                        : isEntryActiveTimer(activeEntry)
-                        ? "Stop active timer before approving billing"
-                        : "Click to approve this billable time entry"
-                    }
-                  >
-                    <span
-                      className="sw-status-pill approved"
-                      style={{
-                        opacity:
-                          currentStatus === "Approved" || (currentStatus === "Unreviewed" && eligibility.isBillable && !isEntryActiveTimer(activeEntry))
-                            ? 1
-                            : 0.5,
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: "6px",
-                          height: "6px",
-                          borderRadius: "50%",
-                          backgroundColor: "#10b981",
-                          display: "inline-block",
-                        }}
-                      />
-                      Approved
-                    </span>
-                    {currentStatus === "Approved" && (
-                      <span className="sw-status-indicator current-tag">✓ Current</span>
-                    )}
-                    {currentStatus === "Unreviewed" && eligibility.isBillable && !isEntryActiveTimer(activeEntry) && (
-                      <span className="sw-status-indicator action-hint">Approve →</span>
-                    )}
-                    {currentStatus === "Unreviewed" && !eligibility.isBillable && (
-                      <span className="sw-status-indicator" style={{ fontSize: "0.7rem", color: "#94a3b8" }}>🔒 Non-Billable</span>
-                    )}
-                    {currentStatus === "Unreviewed" && eligibility.isBillable && isEntryActiveTimer(activeEntry) && (
-                      <span className="sw-status-indicator" style={{ fontSize: "0.7rem", color: "#f59e0b" }}>⏱ Timer Running</span>
-                    )}
-                  </div>
-
-                  {/* Status 3: Rejected — Red (Status indicator only) */}
-                  <div
-                    className={`sw-dropdown-status-row ${currentStatus === "Rejected" ? "is-current" : "is-disabled"}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (currentStatus === "Rejected") {
-                        setActionMessage({ text: "Time entry is already in Rejected status.", type: "info" });
-                      } else {
-                        setActionMessage({
-                          text: "Rejecting billing status is not supported by the backend API. Status is an indicator only.",
-                          type: "info",
-                        });
-                      }
-                      setOpenActionId(null);
-                      setActiveActionEntry(null);
-                      setDropdownPos(null);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        if (currentStatus === "Rejected") {
-                          setActionMessage({ text: "Time entry is already in Rejected status.", type: "info" });
-                        } else {
-                          setActionMessage({
-                            text: "Rejecting billing status is not supported by the backend API. Status is an indicator only.",
-                            type: "info",
-                          });
-                        }
-                        setOpenActionId(null);
-                        setActiveActionEntry(null);
-                        setDropdownPos(null);
-                      }
-                    }}
-                    title={
-                      currentStatus === "Rejected"
-                        ? "Current billing status: Rejected"
-                        : "Rejecting billing status is not supported by the backend API"
-                    }
-                  >
-                    <span
-                      className="sw-status-pill rejected"
-                      style={{ opacity: currentStatus === "Rejected" ? 1 : 0.5 }}
-                    >
-                      <span
-                        style={{
-                          width: "6px",
-                          height: "6px",
-                          borderRadius: "50%",
-                          backgroundColor: "#ef4444",
-                          display: "inline-block",
-                        }}
-                      />
-                      Rejected
-                    </span>
-                    {currentStatus === "Rejected" && (
-                      <span className="sw-status-indicator current-tag">✓ Current</span>
-                    )}
-                    {currentStatus !== "Rejected" && (
-                      <span className="sw-status-indicator" style={{ fontSize: "0.68rem", color: "#94a3b8" }}>Indicator Only</span>
-                    )}
-                  </div>
+                  {BILLING_STATUSES.map((s) => (
+                    <div key={s} className={`sw-dropdown-status-row ${currentStatus === s ? "is-current" : "is-disabled"}`}>
+                      <span className={`sw-status-pill ${s.toLowerCase()}`} style={{ opacity: currentStatus === s ? 1 : 0.5 }}>
+                        {s}
+                      </span>
+                      {currentStatus === s && <span className="sw-status-indicator current-tag">✓ Current</span>}
+                    </div>
+                  ))}
                 </div>
 
                 {/* Status Guidance Card */}
-                {!eligibility.isBillable ? (
-                  <div className="sw-dropdown-helper-note warning">
-                    <span>🔒 <strong>Non-Billable:</strong> Internal hours cannot be approved for client invoicing.</span>
-                  </div>
-                ) : isEntryActiveTimer(activeEntry) ? (
-                  <div className="sw-dropdown-helper-note info">
-                    <span>⏱ <strong>Timer Running:</strong> Stop the timer before approving billing.</span>
-                  </div>
-                ) : currentStatus === "Unreviewed" ? (
-                  <div className="sw-dropdown-helper-note success">
-                    <span>✓ <strong>Billable:</strong> Ready for billing approval and invoicing.</span>
-                  </div>
-                ) : null}
+                <div className="sw-dropdown-helper-note info">
+                  <span>
+                    {currentStatus === "Invoiced"
+                      ? "Invoiced time is locked. Void the linked invoice to change it."
+                      : currentStatus === "Rejected"
+                      ? "Rejected time cannot be approved or invoiced."
+                      : !eligibility.isBillable
+                      ? "Non-billable time is not reviewed for invoicing."
+                      : isEntryActiveTimer(activeEntry)
+                      ? "Stop the timer before reviewing billing."
+                      : !canReviewBilling
+                      ? "Reviewing billing needs contract update access."
+                      : currentStatus === "Approved"
+                      ? "Approved and ready for invoicing."
+                      : "Awaiting billing review."}
+                  </span>
+                </div>
 
-                {/* Dedicated Action Button: Approve Billing (when eligible) */}
+                {(eligibility.canApproveBilling || eligibility.canRejectBilling) && (
+                  <div className="sw-action-dropdown-divider" />
+                )}
                 {eligibility.canApproveBilling && (
-                  <>
-                    <div className="sw-action-dropdown-divider" />
-                    <button
-                      type="button"
-                      className="sw-action-dropdown-item approve-item"
-                      onClick={() => {
-                        handleOpenApproveConfirmation(activeEntry);
-                      }}
-                      title="Approve billing for this entry"
-                    >
-                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                      <span>Approve Billing for Invoicing</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="sw-action-dropdown-item approve-item"
+                    onClick={() => openReview(activeEntry, "approve")}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Approve Billing for Invoicing</span>
+                  </button>
+                )}
+                {eligibility.canRejectBilling && (
+                  <button
+                    type="button"
+                    className="sw-action-dropdown-item stop-item"
+                    onClick={() => openReview(activeEntry, "reject")}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                    </svg>
+                    <span>Reject Billing</span>
+                  </button>
                 )}
               </>
             );
@@ -1773,54 +1862,49 @@ export default function SoftwareTimeTracking() {
         </div>
       )}
 
-      {/* Approve Billing Confirmation Modal Dialog */}
-      {approvingEntry && (
-        <div
-          className="sw-modal-overlay"
-          onClick={() => {
-            if (!isSubmittingApproval) {
-              setApprovingEntry(null);
-              setApprovalError(null);
-            }
-          }}
-        >
+      {/* Approve / Reject Billing Confirmation Dialog */}
+      {review && (
+        <div className="sw-modal-overlay" onClick={closeReview}>
           <div
             className="sw-modal-card"
             style={{ maxWidth: "520px" }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sw-review-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sw-modal-header">
-              <h2>
-                Confirm Billing Approval
+              <h2 id="sw-review-title">
+                {review.action === "approve" ? "Confirm Billing Approval" : "Reject Billing"}
                 <span style={{ fontSize: "0.8rem", fontWeight: 500, color: "#64748b", marginLeft: "10px" }}>
-                  #{approvingEntry.id.slice(0, 8)}
+                  #{review.entry.id.slice(0, 8)}
                 </span>
               </h2>
               <button
                 type="button"
                 className="sw-btn-icon"
-                disabled={isSubmittingApproval}
-                onClick={() => {
-                  setApprovingEntry(null);
-                  setApprovalError(null);
-                }}
+                aria-label="Close dialog"
+                disabled={isSubmittingReview}
+                onClick={closeReview}
               >
                 ✕
               </button>
             </div>
 
             <div className="sw-modal-body">
-              {approvalError && <div className="sw-error-banner">{approvalError}</div>}
+              {reviewError && <div className="sw-error-banner">{reviewError}</div>}
 
               <p style={{ margin: "0 0 16px", color: "inherit", fontSize: "0.92rem", lineHeight: 1.5 }}>
-                Are you sure you want to approve this billable time entry for client contract invoicing?
+                {review.action === "approve"
+                  ? "Are you sure you want to approve this billable time entry for client contract invoicing?"
+                  : "Reject this time entry for billing? It will not be invoiced, and a rejected entry cannot be approved again."}
               </p>
 
               <div className="sw-detail-grid" style={{ marginBottom: "14px" }}>
                 <div className="sw-detail-field">
-                  <label>Task / Activity</label>
+                  <label>{describeEntryTarget(review.entry, targetLookups).kindLabel}</label>
                   <p style={{ fontWeight: 600, color: "#0ea5e9" }}>
-                    {activityMap.get(approvingEntry.activity_id) || approvingEntry.activity_title || "Development Task"}
+                    {describeEntryTarget(review.entry, targetLookups).title}
                   </p>
                 </div>
 
@@ -1828,56 +1912,54 @@ export default function SoftwareTimeTracking() {
                   <label>Duration</label>
                   <p style={{ fontWeight: 700, color: "#10b981" }}>
                     {formatEntryDuration(
-                      approvingEntry.duration_minutes,
-                      approvingEntry.started_at,
-                      approvingEntry.stopped_at
+                      review.entry.duration_minutes,
+                      review.entry.started_at,
+                      review.entry.stopped_at
                     )}
                   </p>
                 </div>
 
                 <div className="sw-detail-field">
                   <label>Work Date</label>
-                  <p>{approvingEntry.work_date}</p>
+                  <p>{review.entry.work_date}</p>
                 </div>
 
                 <div className="sw-detail-field">
                   <label>Logged By</label>
-                  <p>{userMap.get(approvingEntry.user_id) || approvingEntry.user_name || "Engineer"}</p>
+                  <p>{userMap.get(review.entry.user_id) || review.entry.user_name || "Engineer"}</p>
                 </div>
               </div>
 
-              {approvingEntry.notes && (
+              {review.entry.notes && (
                 <div style={{ marginTop: "10px" }}>
                   <label style={{ fontSize: "0.76rem", fontWeight: 600, color: "#64748b", textTransform: "uppercase" }}>
                     Notes
                   </label>
                   <div className="sw-notes-box" style={{ fontSize: "0.84rem", padding: "8px 12px" }}>
-                    {approvingEntry.notes}
+                    {review.entry.notes}
                   </div>
                 </div>
               )}
             </div>
 
             <div className="sw-modal-footer">
-              <button
-                type="button"
-                className="sw-btn-secondary"
-                disabled={isSubmittingApproval}
-                onClick={() => {
-                  setApprovingEntry(null);
-                  setApprovalError(null);
-                }}
-              >
+              <button type="button" className="sw-btn-secondary" disabled={isSubmittingReview} onClick={closeReview}>
                 Cancel
               </button>
               <button
                 type="button"
                 className="sw-btn-primary"
-                style={{ background: "#10b981", borderColor: "#10b981" }}
-                disabled={isSubmittingApproval}
-                onClick={handleConfirmApproveBilling}
+                style={
+                  review.action === "approve"
+                    ? { background: "#10b981", borderColor: "#10b981" }
+                    : { background: "#ef4444", borderColor: "#ef4444" }
+                }
+                disabled={isSubmittingReview}
+                onClick={handleConfirmReview}
               >
-                {isSubmittingApproval ? "Approving..." : "Approve Billing"}
+                {review.action === "approve"
+                  ? isSubmittingReview ? "Approving..." : "Approve Billing"
+                  : isSubmittingReview ? "Rejecting..." : "Reject Billing"}
               </button>
             </div>
           </div>
@@ -1912,15 +1994,7 @@ export default function SoftwareTimeTracking() {
                 <span className={`sw-badge ${isEntryBillable(viewingEntry) ? "active" : "on-hold"}`}>
                   {isEntryBillable(viewingEntry) ? "✓ Billable" : "○ Non-Billable"}
                 </span>
-                <span
-                  className={`sw-badge ${
-                    normalizeBillingStatus(viewingEntry.billing_status) === "Approved"
-                      ? "accepted"
-                      : normalizeBillingStatus(viewingEntry.billing_status) === "Rejected"
-                      ? "rejected"
-                      : "under-review"
-                  }`}
-                >
+                <span className={`sw-badge ${billingBadgeClass(viewingEntry.billing_status)}`}>
                   Billing: {viewingEntry.billing_status}
                 </span>
               </div>
@@ -1938,7 +2012,7 @@ export default function SoftwareTimeTracking() {
                     {isEntryActiveTimer(viewingEntry) ? (
                       <span className="sw-running-duration">
                         <span className="dot" />
-                        Running (<LiveTimerText startedAt={runningStartedAt} />)
+                        Running (<LiveTimerText startedAt={viewingEntry.started_at} />)
                       </span>
                     ) : (
                       formatEntryDuration(
@@ -1951,20 +2025,15 @@ export default function SoftwareTimeTracking() {
                 </div>
 
                 <div className="sw-detail-field">
-                  <label>Task / Activity</label>
+                  <label>{describeEntryTarget(viewingEntry, targetLookups).kindLabel}</label>
                   <p style={{ color: "#0ea5e9", fontWeight: 600 }}>
-                    {activityMap.get(viewingEntry.activity_id) || viewingEntry.activity_title || "Development Task"}
+                    {describeEntryTarget(viewingEntry, targetLookups).title}
                   </p>
                 </div>
 
                 <div className="sw-detail-field">
                   <label>Software Project</label>
-                  <p>
-                    {(() => {
-                      const pId = activityProjectMap.get(viewingEntry.activity_id);
-                      return pId ? projectMap.get(pId) || "—" : "—";
-                    })()}
-                  </p>
+                  <p>{projectMap.get(describeEntryTarget(viewingEntry, targetLookups).projectId ?? "") || "—"}</p>
                 </div>
 
                 <div className="sw-detail-field">
@@ -1973,7 +2042,7 @@ export default function SoftwareTimeTracking() {
                 </div>
 
                 <div className="sw-detail-field">
-                  <label>Billed Time Units</label>
+                  <label>Recorded Time</label>
                   <p>{viewingEntry.duration_minutes ? `${viewingEntry.duration_minutes} min` : "In progress"}</p>
                 </div>
 
@@ -2042,43 +2111,54 @@ export default function SoftwareTimeTracking() {
               >
                 Close
               </button>
-              {isEntryActiveTimer(viewingEntry) && (() => {
-                const isOwner = !currentUserId || String(viewingEntry.user_id).toLowerCase() === String(currentUserId).toLowerCase();
+              {(() => {
+                // Read the latest copy of the entry, so a change made elsewhere is respected
+                const current = entries.find((e) => e.id === viewingEntry.id) ?? viewingEntry;
+                const eligibility = getTimeEntryActionEligibility(current, currentUserId, canReviewBilling, canLogTime);
                 return (
-                  <button
-                    type="button"
-                    className="sw-btn-primary"
-                    style={{ background: "#ef4444", borderColor: "#ef4444" }}
-                    onClick={async () => {
-                      const entryId = viewingEntry.id;
-                      setViewingEntry(null);
-                      await handleStopTimer(entryId);
-                    }}
-                    disabled={timerStopping || !isOwner}
-                    title={!isOwner ? "You can only stop your own live timer" : "Stop this live timer"}
-                  >
-                    {timerStopping ? "Stopping..." : "Stop Live Timer"}
-                  </button>
+                  <>
+                    {eligibility.canStopTimer && (
+                      <button
+                        type="button"
+                        className="sw-btn-primary"
+                        style={{ background: "#ef4444", borderColor: "#ef4444" }}
+                        onClick={async () => {
+                          setViewingEntry(null);
+                          await handleStopTimer(current.id);
+                        }}
+                        disabled={timerStopping}
+                      >
+                        {timerStopping ? "Stopping..." : "Stop Live Timer"}
+                      </button>
+                    )}
+                    {eligibility.canRejectBilling && (
+                      <button
+                        type="button"
+                        className="sw-btn-secondary"
+                        onClick={() => {
+                          setViewingEntry(null);
+                          openReview(current, "reject");
+                        }}
+                      >
+                        Reject Billing
+                      </button>
+                    )}
+                    {eligibility.canApproveBilling && (
+                      <button
+                        type="button"
+                        className="sw-btn-primary"
+                        style={{ background: "#10b981", borderColor: "#10b981" }}
+                        onClick={() => {
+                          setViewingEntry(null);
+                          openReview(current, "approve");
+                        }}
+                      >
+                        ✓ Approve for Invoicing
+                      </button>
+                    )}
+                  </>
                 );
               })()}
-              {getTimeEntryActionEligibility(
-                viewingEntry,
-                currentUserId,
-                perms.canUpdateContracts || perms.hasPermission("software_contract.update")
-              ).canApproveBilling && (
-                <button
-                  type="button"
-                  className="sw-btn-primary"
-                  style={{ background: "#10b981", borderColor: "#10b981" }}
-                  onClick={() => {
-                    const toApprove = viewingEntry;
-                    setViewingEntry(null);
-                    handleOpenApproveConfirmation(toApprove);
-                  }}
-                >
-                  ✓ Approve for Invoicing
-                </button>
-              )}
             </div>
           </div>
         </div>

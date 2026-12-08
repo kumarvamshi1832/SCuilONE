@@ -36,6 +36,7 @@ import {
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ExportFormatMenu } from "../../components/common/import-export/ExportFormatMenu";
 import { MODULE_CONFIGS } from "../../config/importExportConfig";
+import { DIRECT_TASK_TIME_NOTE } from "../../utils/softwareTimeTrackingUtils";
 import "./SoftwareModules.css";
 
 const COLORS = ["#0ea5e9", "#10b981", "#f59e0b", "#818cf8", "#ec4899", "#14b8a6"];
@@ -228,10 +229,12 @@ export default function SoftwareDeliveryReports() {
         </div>
       )}
 
+      <p className="sw-scope-note" role="note">{DIRECT_TASK_TIME_NOTE}</p>
+
       {/* Global Filter Toolbar */}
       <div className="sw-filter-bar">
         <div className="sw-form-group" style={{ minWidth: "220px", flex: "1 1 220px" }}>
-          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>PROJECT *</label>
+          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>Project *</label>
           <select
             className="sw-filter-select"
             style={{ width: "100%" }}
@@ -250,7 +253,7 @@ export default function SoftwareDeliveryReports() {
         </div>
 
         <div className="sw-form-group" style={{ minWidth: "180px", flex: "1 1 180px" }}>
-          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>SPRINT (OPTIONAL)</label>
+          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>Sprint (optional)</label>
           <select
             className="sw-filter-select"
             style={{ width: "100%" }}
@@ -267,7 +270,7 @@ export default function SoftwareDeliveryReports() {
         </div>
 
         <div className="sw-form-group" style={{ minWidth: "140px" }}>
-          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>FROM DATE</label>
+          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>From date</label>
           <input
             type="date"
             className="sw-filter-select"
@@ -277,7 +280,7 @@ export default function SoftwareDeliveryReports() {
         </div>
 
         <div className="sw-form-group" style={{ minWidth: "140px" }}>
-          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>TO DATE</label>
+          <label style={{ fontSize: "0.72rem", color: "#64748b", fontWeight: 600 }}>To date</label>
           <input
             type="date"
             className="sw-filter-select"
@@ -682,19 +685,19 @@ export default function SoftwareDeliveryReports() {
           {sprintSummary ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "16px" }}>
               <div style={{ padding: "16px", background: "rgba(14, 165, 233, 0.08)", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>TOTAL SPRINT HOURS</div>
+                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>Total sprint hours</div>
                 <div style={{ fontSize: "1.6rem", fontWeight: 700, color: "#0ea5e9", marginTop: "4px" }}>
                   {(sprintSummary.total_hours || sprintSummary.total_logged_hours || 0).toFixed(1)} hrs
                 </div>
               </div>
               <div style={{ padding: "16px", background: "rgba(16, 185, 129, 0.08)", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>BILLABLE SPRINT HOURS</div>
+                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>Billable sprint hours</div>
                 <div style={{ fontSize: "1.6rem", fontWeight: 700, color: "#10b981", marginTop: "4px" }}>
                   {(sprintSummary.billable_minutes / 60).toFixed(1)} hrs
                 </div>
               </div>
               <div style={{ padding: "16px", background: "rgba(245, 158, 11, 0.08)", borderRadius: "8px" }}>
-                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>LOGGED ENTRIES</div>
+                <div style={{ fontSize: "0.75rem", color: "#64748b" }}>Logged entries</div>
                 <div style={{ fontSize: "1.6rem", fontWeight: 700, color: "#f59e0b", marginTop: "4px" }}>
                   {sprintSummary.entry_count}
                 </div>

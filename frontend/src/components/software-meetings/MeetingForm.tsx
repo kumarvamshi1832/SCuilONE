@@ -39,6 +39,37 @@ export function MeetingLinkFields({ keys, values, lookups, onChange }: LinkField
   );
 }
 
+/* ------------------------------------------------------------------ attendees */
+
+interface AttendeePickerProps {
+  id: string;
+  title: string;
+  options: { id: string; label: string }[];
+  value: string[];
+  onChange: (value: string[]) => void;
+}
+
+function AttendeePicker({ id, title, options, value, onChange }: AttendeePickerProps) {
+  const toggle = (optionId: string, checked: boolean) =>
+    onChange(checked ? [...value, optionId] : value.filter((item) => item !== optionId));
+  return (
+    <div className="sw-attendees" role="group" aria-labelledby={id}>
+      <div className="sw-attendees-head">
+        <span id={id}>{title}</span>
+        <span className="sw-attendees-count">{value.length} selected</span>
+      </div>
+      <div className="sw-attendees-list">
+        {options.map((option) => (
+          <label key={option.id} className="sw-attendee" title={option.label}>
+            <input type="checkbox" checked={value.includes(option.id)} onChange={(e) => toggle(option.id, e.target.checked)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ schedule / edit */
 
 interface Props {
@@ -66,7 +97,6 @@ export default function MeetingForm({ meeting, lookups, currentUserId, day, onCl
   const [attendeeContacts, setAttendeeContacts] = useState<string[]>([]);
   const action = useAction();
   const contacts = lookups.records.contact_id;
-  const selected = (element: HTMLSelectElement) => Array.from(element.selectedOptions, (option) => option.value);
 
   const submit = () => {
     if (subject.trim().length < 2) {
@@ -182,20 +212,10 @@ export default function MeetingForm({ meeting, lookups, currentUserId, day, onCl
           {(lookups.users.length > 0 || contacts.length > 0) && (
             <div className="swl-form-grid">
               {lookups.users.length > 0 && (
-                <div className="sw-form-group">
-                  <label htmlFor="mt-team">Team attendees</label>
-                  <select id="mt-team" multiple size={5} className="sw-form-select" value={attendeeUsers} onChange={(e) => setAttendeeUsers(selected(e.target))}>
-                    {lookups.users.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
-                  </select>
-                </div>
+                <AttendeePicker id="mt-team" title="Team attendees" options={lookups.users} value={attendeeUsers} onChange={setAttendeeUsers} />
               )}
               {contacts.length > 0 && (
-                <div className="sw-form-group">
-                  <label htmlFor="mt-guests">Customer attendees</label>
-                  <select id="mt-guests" multiple size={5} className="sw-form-select" value={attendeeContacts} onChange={(e) => setAttendeeContacts(selected(e.target))}>
-                    {contacts.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                  </select>
-                </div>
+                <AttendeePicker id="mt-guests" title="Customer attendees" options={contacts} value={attendeeContacts} onChange={setAttendeeContacts} />
               )}
             </div>
           )}

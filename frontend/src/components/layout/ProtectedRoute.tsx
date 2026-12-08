@@ -55,7 +55,6 @@ const SOFTWARE_ONLY_SEGMENTS = new Set<string>([
   "software-invoices",
   "software-project-delivery",
   "software-support-sla",
-  "software-dashboards",
 ]);
 
 function hasAnyToken(): boolean {

@@ -53,7 +53,29 @@ export interface SoftwareInvoicePayment {
   reversed_at?: string | null;
   reversed_by?: string | null;
   reversal_reason?: string | null;
+  refunded_amount?: number;
   created_at: string;
+}
+
+export interface SoftwareInvoiceRefund {
+  id: string;
+  invoice_id: string;
+  payment_id: string;
+  credit_note_id: string;
+  amount: number;
+  refund_method: string;
+  transaction_reference?: string | null;
+  refund_date: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface SoftwareInvoiceRefundCreate {
+  amount: number;
+  refund_method: string;
+  transaction_reference?: string | null;
+  refund_date?: string | null;
+  reason: string;
 }
 
 export interface SoftwareInvoicePaymentCreate {
@@ -114,6 +136,7 @@ export interface SoftwareInvoice extends SoftwareGstAmounts {
   items: SoftwareInvoiceItem[];
   payments: SoftwareInvoicePayment[];
   credit_notes: SoftwareCreditNote[];
+  refunds?: SoftwareInvoiceRefund[];
 }
 
 export interface SoftwareInvoiceCreate {

@@ -29,6 +29,9 @@ import "./DashboardLayout.css";
 import "../../styles/crm-screens.css";
 import "../../styles/crm-dialogs.css";
 import "../../styles/ws-real-estate.css";
+import "../../styles/ws-software-repaint.css";
+import "../../styles/ws-software.css";
+import "../../styles/ws-software-dashboard.css";
 
 import { getIndustryConfig, normalizeIndustrySlug } from "../../config/industryConfig";
 import { getIndustryDisplayName } from "../../utils/industryUtils";
@@ -93,7 +96,6 @@ const MENU_GROUPS: MenuGroupConfig[] = [
       "/software-delivery-reports",
       "/software-project-delivery",
       "/software-support-sla",
-      "/software-dashboards",
       "/software-invoices",
     ],
   },
@@ -988,23 +990,12 @@ export default function DashboardLayout({
     // reading them (software_project.view / software_contract.view / support_ticket.view).
     const softwareLifecycleNav = (): NavItem[] => {
       const items: NavItem[] = [];
-      if (
-        hasPermission("software_project.view") ||
-        hasPermission("software_estimate.view") ||
-        hasPermission("software_invoice.view") ||
-        hasPermission("support_ticket.view")
-      ) {
-        items.push({
-          label: "Software Dashboards",
-          path: `${basePath}/software-dashboards`,
-          icon: softwareReportIcon,
-        });
-      }
       if (hasPermission("software_project.view")) {
         items.push({
           label: "Project Delivery",
           path: `${basePath}/software-project-delivery`,
-          icon: softwareProjectIcon,
+          // Own glyph: the folder already marks Projects.
+          icon: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z M3.27 6.96L12 12.01l8.73-5.05 M12 22.08V12",
         });
       }
       if (
@@ -1015,7 +1006,8 @@ export default function DashboardLayout({
         items.push({
           label: "Support & SLA",
           path: `${basePath}/software-support-sla`,
-          icon: supportTicketIcon,
+          // Own glyph (a timer, for SLA): the lifebuoy already marks Support Tickets.
+          icon: "M10 2h4 M12 14l3-3 M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
         });
       }
       return items;
@@ -1597,7 +1589,6 @@ export default function DashboardLayout({
             "/software-delivery-reports",
             "/software-project-delivery",
             "/software-support-sla",
-            "/software-dashboards",
             "/software-invoices",
           ],
         },

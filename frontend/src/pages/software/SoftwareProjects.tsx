@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useLocation } from "react-router-dom";
 import {
   getSoftwareProjects,
@@ -28,6 +28,12 @@ import type { User } from "../../types/user";
 
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
+import { DIRECT_TASK_TIME_NOTE } from "../../utils/softwareTimeTrackingUtils";
+import { getProjectHealth } from "../../services/softwareLifecycleService";
+import { hasFeaturePermission } from "../../utils/modulePermissions";
+import { completeFinishedProjects, mightBeFinished, type AutoCompleteResult } from "../../utils/softwareProjectAutoComplete";
+import { Pagination } from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
 import "./SoftwareModules.css";
 
 const INR = new Intl.NumberFormat("en-IN", {
@@ -216,6 +222,29 @@ export default function SoftwareProjects() {
     void loadData(false);
   }, [loadData]);
 
+  // Close out Active projects whose delivery work is all finished
+  const [autoResult, setAutoResult] = useState<AutoCompleteResult | null>(null);
+  const autoChecked = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!hasFeaturePermission("software_project.update")) return;
+    // Each project is tried once per visit, so a refusal is not repeated
+    const candidates = projects.filter((p) => mightBeFinished(p) && !autoChecked.current.has(p.id));
+    if (candidates.length === 0) return;
+    candidates.forEach((p) => autoChecked.current.add(p.id));
+
+    void completeFinishedProjects(candidates, {
+      getHealth: getProjectHealth,
+      markCompleted: (id) => updateSoftwareProject(id, { status: "Completed" }),
+      describeError: extractBackendDetail,
+    }).then((result) => {
+      if (result.completed.length === 0 && result.failed.length === 0) return;
+      const updated = new Map(result.completed.map((p) => [p.id, p]));
+      setProjects((prev) => prev.map((p) => updated.get(p.id) ?? p));
+      setAutoResult(result);
+    });
+  }, [projects]);
+
   const contractMap = useMemo(() => new Map(contracts.map((c) => [c.id, c.title])), [contracts]);
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u.full_name])), [users]);
 
@@ -235,6 +264,8 @@ export default function SoftwareProjects() {
       return true;
     });
   }, [projects, statusFilter, priorityFilter, searchTerm, contractMap]);
+
+  const paging = usePagedList(filteredList, `${searchTerm}|${statusFilter}|${priorityFilter}`);
 
   const handleOpenCreate = () => {
     setEditingItem(null);
@@ -376,6 +407,21 @@ export default function SoftwareProjects() {
         </div>
       </div>
 
+      {autoResult && autoResult.completed.length > 0 && (
+        <div className="sw-success-banner" role="status">
+          All work is finished, so marked Completed: {autoResult.completed.map((p) => p.name).join(", ")}
+        </div>
+      )}
+      {autoResult && autoResult.failed.length > 0 && (
+        <div className="sw-error-banner" role="alert">
+          {autoResult.failed.map((f) => (
+            <div key={f.name}>
+              {f.name} could not be marked Completed automatically: {f.reason}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Filter Bar */}
       <div className="sw-filter-bar">
         <div className="sw-search-box">
@@ -494,7 +540,7 @@ export default function SoftwareProjects() {
               </tr>
             </thead>
             <tbody>
-              {filteredList.map((proj) => (
+              {paging.pageItems.map((proj) => (
                 <tr key={proj.id}>
                   <td>
                     <div style={{ fontWeight: 700 }}>{proj.name}</div>
@@ -563,7 +609,7 @@ export default function SoftwareProjects() {
           </table>
         ) : (
           <div className="sw-grid-cards" style={{ padding: "16px" }}>
-            {filteredList.map((proj) => {
+            {paging.pageItems.map((proj) => {
               const progress = Math.min(100, Math.max(0, proj.progress_percentage || 0));
               return (
                 <div key={proj.id} className="sw-grid-card">
@@ -696,6 +742,15 @@ export default function SoftwareProjects() {
               );
             })}
           </div>
+        )}
+        {!loading && (
+          <Pagination
+            currentPage={paging.currentPage}
+            totalItems={filteredList.length}
+            pageSize={paging.pageSize}
+            onPageChange={paging.setPage}
+            entityName="projects"
+          />
         )}
       </div>
 
@@ -1027,13 +1082,15 @@ export default function SoftwareProjects() {
                     </div>
                   ) : !hasTimeEntries && !timeSummaryLoading ? (
                     <div className="sw-time-empty-card">
-                      <p style={{ margin: 0, fontWeight: 600 }}>No time entries recorded for this project yet.</p>
+                      <p style={{ margin: 0, fontWeight: 600 }}>No Activity-linked time recorded for this project yet.</p>
+                      <p className="sw-scope-note">{DIRECT_TASK_TIME_NOTE}</p>
                       <p style={{ margin: "4px 0 0 0", fontSize: "0.75rem" }}>
                         Time entries logged in the Software Time Tracking module or associated with this project's tasks & sprints will appear here automatically.
                       </p>
                     </div>
                   ) : (
                     <div className="sw-time-summary-grid">
+                      <p className="sw-scope-note" style={{ gridColumn: "1 / -1" }}>{DIRECT_TASK_TIME_NOTE}</p>
                       <div className="sw-time-card">
                         <div className="sw-time-card-title">Total Logged Time</div>
                         <div className="sw-time-card-value">{effectiveTimeSummary.total_tracked_hours} hrs</div>

@@ -14,6 +14,9 @@ import { formatDateTime } from "../../utils/dateFormatter";
 import "../users/Users.css";
 import "../leads/Leads.css";
 import "../../components/common/CrmActionButtons.css";
+import { Archive, Building2, CalendarPlus, CircleCheck, Sparkles, UserX } from "lucide-react";
+import SummaryCards, { type SummaryCard } from "../../components/common/SummaryCards";
+import { summarizeAccounts } from "../../utils/recordSummary";
 
 export default function Accounts() {
   /* ─── Permissions ─── */
@@ -119,6 +122,17 @@ export default function Accounts() {
   };
 
   const hasActiveFilters = search || statusFilter || industryFilter || sourceFilter || assignedFilter;
+
+  /* ─── Summary cards ─── */
+  const summary = summarizeAccounts(accounts);
+  const summaryCards: SummaryCard[] = [
+    { title: "Total Accounts", value: summary.total, note: "All account records", icon: Building2, tone: "total" },
+    { title: "Active", value: summary.active, note: "Current customers", icon: CircleCheck, tone: "converted" },
+    { title: "Prospects", value: summary.prospect, note: "Not customers yet", icon: Sparkles, tone: "new" },
+    { title: "Inactive", value: summary.inactive, note: "Marked inactive", icon: Archive, tone: "contacted" },
+    { title: "Churned", value: summary.churned, note: "Customers lost", icon: UserX, tone: "lost" },
+    { title: "New This Month", value: summary.addedThisMonth, note: "Added since the 1st", icon: CalendarPlus, tone: "qualified" },
+  ];
 
   /* ─── Filtering (client-side) ─── */
 
@@ -277,6 +291,11 @@ export default function Accounts() {
           )}
         </div>
       </div>
+
+      {/* Summary cards: counted from every account, not the filtered page */}
+      {!error && (
+        <SummaryCards label="Account summary" loading={loading && accounts.length === 0} cards={summaryCards} />
+      )}
 
       {/* Filters Section */}
       <div className="leads-filter-bar">

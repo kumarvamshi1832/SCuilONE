@@ -37,6 +37,8 @@ import ErrorBoundary from "../../components/common/ErrorBoundary";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import RequirementLifecyclePanel from "../../components/software-delivery/RequirementLifecyclePanel";
+import { Pagination } from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
 import "./SoftwareModules.css";
 
 const INR = new Intl.NumberFormat("en-IN", {
@@ -198,15 +200,12 @@ function SoftwareRequirementsContent() {
     setDealsError(null);
 
     try {
-      const [reqRes, leadsRes, accountsRes, contactsRes, dealsRes, usersRes] =
-        await Promise.allSettled([
-          getSoftwareRequirements(undefined, { forceRetry }),
-          getLeads(),
-          getAccounts(),
-          getContacts(),
-          getDeals(),
-          getUsers(),
-        ]);
+      // The requirements go first on their own. Measured: sent together with the four CRM lists,
+      // every request took about 1s on the server; alone the list returns in about 0.2s.
+      const [reqRes, usersRes] = await Promise.allSettled([
+        getSoftwareRequirements(undefined, { forceRetry }),
+        getUsers(),
+      ]);
 
       // Software Requirements
       if (reqRes.status === "fulfilled") {
@@ -223,6 +222,20 @@ function SoftwareRequirementsContent() {
           setError(extractErrorMessage(err));
         }
       }
+
+      // Users
+      if (usersRes.status === "fulfilled") {
+        setUsers(Array.isArray(usersRes.value) ? usersRes.value : []);
+      }
+
+      // Show the table now; client names fill in when the lookup lists land
+      setLoading(false);
+      const [leadsRes, accountsRes, contactsRes, dealsRes] = await Promise.allSettled([
+        getLeads(),
+        getAccounts(),
+        getContacts(),
+        getDeals(),
+      ]);
 
       // Leads
       if (leadsRes.status === "fulfilled") {
@@ -259,13 +272,12 @@ function SoftwareRequirementsContent() {
         setDealsError(extractErrorMessage(dealsRes.reason));
       }
       setDealsLoading(false);
-
-      // Users
-      if (usersRes.status === "fulfilled") {
-        setUsers(Array.isArray(usersRes.value) ? usersRes.value : []);
-      }
     } finally {
       setLoading(false);
+      setLeadsLoading(false);
+      setAccountsLoading(false);
+      setContactsLoading(false);
+      setDealsLoading(false);
     }
   }, []);
 
@@ -317,11 +329,20 @@ function SoftwareRequirementsContent() {
     if (req.deal_id && dealMap.has(req.deal_id)) {
       return `Deal: ${dealMap.get(req.deal_id)}`;
     }
+    // The linked record's list has not arrived yet: say so instead of showing an empty client
+    if (
+      (req.lead_id && leadsLoading) ||
+      (req.account_id && accountsLoading) ||
+      (req.contact_id && contactsLoading) ||
+      (req.deal_id && dealsLoading)
+    ) {
+      return "Loading…";
+    }
     if (typeof req.notes === "string" && req.notes.includes("Client: ")) {
       return req.notes.replace("Client: ", "");
     }
     return "—";
-  }, [accountMap, leadMap, contactMap, dealMap]);
+  }, [accountMap, leadMap, contactMap, dealMap, leadsLoading, accountsLoading, contactsLoading, dealsLoading]);
 
   // Filtered List
   const filteredList = useMemo(() => {
@@ -344,6 +365,8 @@ function SoftwareRequirementsContent() {
       return true;
     });
   }, [requirements, statusFilter, typeFilter, searchTerm, resolveClient]);
+
+  const paging = usePagedList(filteredList, `${searchTerm}|${statusFilter}|${typeFilter}`);
 
   const handleOpenCreate = () => {
     setEditingItem(null);
@@ -692,7 +715,7 @@ function SoftwareRequirementsContent() {
               </tr>
             </thead>
             <tbody>
-              {filteredList.map((req) => (
+              {paging.pageItems.map((req) => (
                 <tr key={req.id}>
                   <td style={{ fontWeight: 600 }}>{req.title || "Untitled"}</td>
                   <td>{resolveClient(req)}</td>
@@ -749,7 +772,7 @@ function SoftwareRequirementsContent() {
           </table>
         ) : (
           <div className="sw-grid-cards" style={{ padding: "16px" }}>
-            {filteredList.map((req) => {
+            {paging.pageItems.map((req) => {
               const clientDisplay = req.account_id && accountMap.has(req.account_id)
                 ? accountMap.get(req.account_id)
                 : resolveClient(req);
@@ -879,6 +902,15 @@ function SoftwareRequirementsContent() {
               );
             })}
           </div>
+        )}
+        {!loading && (
+          <Pagination
+            currentPage={paging.currentPage}
+            totalItems={filteredList.length}
+            pageSize={paging.pageSize}
+            onPageChange={paging.setPage}
+            entityName="requirements"
+          />
         )}
       </div>
 

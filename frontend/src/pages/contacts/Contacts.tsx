@@ -21,6 +21,9 @@ import "../users/Users.css";
 import "../leads/Leads.css";
 import "../../components/common/CrmActionButtons.css";
 import "./ContactsCrm.css";
+import { Building2, MailQuestion, TriangleAlert, UserCheck, UserPlus, Users as UsersIcon } from "lucide-react";
+import SummaryCards, { type SummaryCard } from "../../components/common/SummaryCards";
+import { summarizeContacts } from "../../utils/recordSummary";
 
 const AGENCY_SOURCE = "Agency Collaboration";
 
@@ -66,6 +69,7 @@ export default function Contacts() {
   const [users, setUsers] = useState<User[]>([]);
   const [accounts, setAccounts] = useState<any[]>([]);
   const [relationships, setRelationships] = useState<Record<string, ContactRelationship>>({});
+  const [portalDetailsFailed, setPortalDetailsFailed] = useState(false);
   const [inviteTarget, setInviteTarget] = useState<Contact | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -114,12 +118,13 @@ export default function Contacts() {
         getUsers(),
         getAccounts(),
         // Agency, booking and portal details are extra: the list still loads without them.
-        getContactRelationships().catch(() => [] as ContactRelationship[]),
+        getContactRelationships().catch(() => null),
       ]);
       setContacts(contactsData);
       setUsers(usersData);
       setAccounts(accountsData);
-      setRelationships(Object.fromEntries(relationshipRows.map((r) => [r.contact_id, r])));
+      setPortalDetailsFailed(relationshipRows === null);
+      setRelationships(Object.fromEntries((relationshipRows ?? []).map((r) => [r.contact_id, r])));
     } catch (err: any) {
       console.error("Fetch contacts error:", err);
       if (err?.response?.status === 401 || err?.status === 401) {
@@ -178,6 +183,20 @@ export default function Contacts() {
 
   const portalStatusOf = (contactId: string): string =>
     relationships[contactId]?.portal_status || "Not Invited";
+
+  /* ─── Summary cards ─── */
+  const summary = summarizeContacts(contacts, relationships);
+  // Portal figures are unknown, not zero, when the portal details did not load
+  const portalCard = (value: number, note: string) =>
+    portalDetailsFailed ? { value: null, note: "Portal details unavailable" } : { value, note };
+  const summaryCards: SummaryCard[] = [
+    { title: "Total Contacts", value: summary.total, note: "All contact records", icon: UsersIcon, tone: "total" },
+    { title: "Portal Registered", ...portalCard(summary.registered, "Using the customer portal"), icon: UserCheck, tone: "converted" },
+    { title: "Awaiting Registration", ...portalCard(summary.awaiting, "Invited, not registered yet"), icon: MailQuestion, tone: "contacted" },
+    { title: "Not Invited", ...portalCard(summary.notInvited, "No portal invitation sent"), icon: UserPlus, tone: "new" },
+    { title: "Invite Problems", ...portalCard(summary.problems, "Expired, failed or suspended"), icon: TriangleAlert, tone: "lost" },
+    { title: "Linked to Account", value: summary.withAccount, note: "Belong to an account", icon: Building2, tone: "qualified" },
+  ];
 
   /* ─── Filtering (client-side) ─── */
 
@@ -358,6 +377,11 @@ export default function Contacts() {
           )}
         </div>
       </div>
+
+      {/* Summary cards: counted from every contact, not the filtered page */}
+      {!error && (
+        <SummaryCards label="Contact summary" loading={loading && contacts.length === 0} cards={summaryCards} />
+      )}
 
       {/* Filters Section */}
       <div className="leads-filter-bar">

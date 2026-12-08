@@ -238,7 +238,6 @@ const industries: IndustryConfig[] = [
       // Delivery lifecycle (phases, tasks, change requests, expenses, handover) and warranty / AMC / SLA support.
       "software-project-delivery",
       "software-support-sla",
-      "software-dashboards",
       // Targets and forecast (/api/v1/sales-targets).
       "sales-targets",
       // Outgoing webhooks and GitHub/Jira integrations (/api/v1/webhooks).

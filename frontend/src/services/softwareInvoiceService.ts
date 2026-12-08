@@ -5,6 +5,7 @@ import type {
   SoftwareInvoiceStatusUpdate,
   SoftwareInvoicePaymentCreate,
   SoftwareInvoicePaymentReverse,
+  SoftwareInvoiceRefundCreate,
   SoftwareCreditNoteCreate,
   SoftwareInvoiceFilterParams,
   BillingSummaryResponse,
@@ -92,6 +93,19 @@ export const reverseSoftwareInvoicePayment = async (
 ): Promise<SoftwareInvoice> => {
   const response = await apiClient.post<SoftwareInvoice>(
     `${BASE_URL}/${invoiceId}/payments/${paymentId}/reverse`,
+    data
+  );
+  notifySoftwareDataChanged("software_invoices");
+  return response.data;
+};
+
+export const refundSoftwareInvoicePayment = async (
+  invoiceId: string,
+  paymentId: string,
+  data: SoftwareInvoiceRefundCreate
+): Promise<SoftwareInvoice> => {
+  const response = await apiClient.post<SoftwareInvoice>(
+    `${BASE_URL}/${invoiceId}/payments/${paymentId}/refunds`,
     data
   );
   notifySoftwareDataChanged("software_invoices");

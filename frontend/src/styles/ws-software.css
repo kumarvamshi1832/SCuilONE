@@ -1,0 +1,1070 @@
+/*
+ * Software company workspace: one component look for the software delivery screens.
+ *
+ * The software pages share one class family (sw-, sprint-, swl-) defined in pages/software/*.css.
+ * ws-software-repaint.css brings their colours, type sizes and radii onto the shared tokens. This
+ * file then sets the component rules the product uses everywhere else (see crm-screens.css and
+ * crm-dialogs.css): 36px controls, one primary button, flat cards with a hairline border, 12px
+ * sentence-case table headers over 13px cells, one dialog and form look, visible keyboard focus.
+ *
+ * Presentation only. No markup, handler, route or data call is touched; the page stylesheets are
+ * left as they are, so this layer can be removed by deleting its two imports in DashboardLayout.
+ *
+ * Scope: .dashboard-wrapper.ws-software-company .dashboard-content. The prefix is one class longer
+ * than the dark-theme prefix of the page stylesheets, which load later because pages are lazy.
+ */
+
+/* ─── Workspace values that the tokens do not carry ─── */
+.dashboard-wrapper.ws-software-company {
+  /* Tinted outline of primary chips and selected cards. */
+  --sw-primary-border: color-mix(in srgb, var(--ui-primary) 32%, transparent);
+  /* Solid status fills that carry white text (4.5:1 or more in both themes). */
+  --sw-solid-success: #047857;
+  --sw-solid-warning: #b45309;
+  --sw-solid-danger: #b91c1c;
+  /* Muted text. On the grey inset surface the lighter grey drops under 4.5:1, so it steps up there. */
+  --sw-muted: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-progress-box, .sprint-grid-progress-box, .sprint-grid-stat-cell, .sw-progress-overview-box, .sw-grid-card-footer, .sprint-grid-card-footer, .sw-view-toggle, .sprint-view-toggle, .sprint-tabs-group, th, [style*="background: rgb(248, 250, 252)"], [style*="background: rgb(241, 245, 249)"]) {
+  --sw-muted: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-progress-header > span, .sprint-grid-progress-header > span, .sprint-hours-cell span) {
+  color: var(--sw-muted);
+}
+
+/* Light theme: the quietest text is lifted a step so it still reads at 4.5:1 on the grey
+   surface of table headers and inset boxes (the real-estate workspace does the same). */
+.dashboard-wrapper.ws-software-company:not(.dark) {
+  --ui-text-3: #5f6e85;
+}
+
+/* ─── Page frame and header ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-page, .sprint-page) {
+  padding-bottom: var(--ui-sp-6);
+  animation: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-header, .sprint-header) {
+  align-items: flex-start;
+  gap: var(--ui-sp-3);
+  margin-bottom: var(--ui-sp-4);
+}
+
+/* Actions stay at the right: a long description wraps inside the title box instead of
+   pushing the buttons onto their own row. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-title-box, .sprint-title-box) {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-title-box, .sprint-title-box) ~ * {
+  margin-left: auto;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-title-box, .sprint-title-box) h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-sp-2);
+  margin: 0;
+  font-size: var(--ui-fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-module-title-box, .sprint-title-box) p {
+  margin: 2px 0 0;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+  line-height: 1.4;
+}
+
+/* Record count beside the title: a quiet neutral chip, same as the CRM lists. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-count-badge, .sprint-count-badge) {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Buttons ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sprint-btn-primary, .sw-timer-btn-start, .settings-btn-save) {
+  min-height: var(--ui-control-h);
+  padding: 8px 14px;
+  border: 1px solid var(--ui-primary);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary);
+  background-image: none;
+  color: var(--ui-on-primary);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  line-height: 18px;
+  box-shadow: none;
+  transform: none;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sprint-btn-primary, .sw-timer-btn-start, .settings-btn-save):hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background: var(--ui-primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-secondary, .sprint-btn-secondary, .sw-btn-download-pdf) {
+  min-height: var(--ui-control-h);
+  padding: 8px 14px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  background-image: none;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  line-height: 18px;
+  box-shadow: none;
+  transform: none;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-secondary, .sprint-btn-secondary, .sw-btn-download-pdf):hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-btn-stop {
+  min-height: var(--ui-control-h);
+  padding: 8px 14px;
+  border: 1px solid var(--sw-solid-danger);
+  border-radius: var(--ui-radius-sm);
+  background: var(--sw-solid-danger);
+  color: #ffffff;
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  line-height: 18px;
+  box-shadow: none;
+  transform: none;
+  box-sizing: border-box;
+}
+
+/* Small buttons inside panels and table rows. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sw-btn-secondary).swl-btn-small {
+  min-height: var(--ui-control-h-sm);
+  padding: 5px 10px;
+  font-size: var(--ui-fs-12);
+  line-height: 16px;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sw-btn-secondary, .sprint-btn-primary, .sprint-btn-secondary, .sw-timer-btn-start, .sw-timer-btn-stop, .sw-btn-download-pdf):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Icon buttons (row actions, card actions). */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-icon, .sprint-icon-btn, .sw-action-menu-btn) {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text-2);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-icon, .sprint-icon-btn, .sw-action-menu-btn):hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-icon, .sprint-icon-btn).danger:hover:not(:disabled) {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sw-btn-secondary, .sw-btn-icon, .sw-btn-download-pdf, .sw-timer-btn-start, .sw-timer-btn-stop, .sw-view-toggle-btn, .sw-action-menu-btn, .sw-action-dropdown-item, .sprint-btn-primary, .sprint-btn-secondary, .sprint-icon-btn, .sprint-view-toggle-btn, .sprint-tab-btn, .sprint-grid-btn-expand, .sprint-chevron-btn, .swl-tab, .sw-kpi-link, .sw-date-filter-btn):focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 2px;
+}
+
+/* ─── View switch (grid / table) and segmented tabs ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-view-toggle, .sprint-view-toggle, .sprint-tabs-group) {
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-2);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-view-toggle-btn, .sprint-view-toggle-btn, .sprint-tab-btn) {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sw-muted);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-view-toggle-btn, .sprint-view-toggle-btn, .sprint-tab-btn):hover {
+  background: transparent;
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-view-toggle-btn, .sprint-view-toggle-btn, .sprint-tab-btn).active {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-raised);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sprint-tab-pill {
+  border: 0;
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  font-size: var(--ui-fs-11);
+  font-weight: 600;
+}
+
+/* ─── Search and filters ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-filter-bar, .sprint-filter-bar) {
+  gap: var(--ui-sp-2);
+  padding: var(--ui-sp-3);
+  margin-bottom: var(--ui-sp-4);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-search-input, .sw-filter-select, .sprint-search-input, .sprint-select, .sw-timer-input, .sw-timer-select) {
+  height: var(--ui-control-h);
+  min-height: var(--ui-control-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background-color: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--ui-fs-13);
+  font-weight: 500;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-search-input, .sprint-search-input, .sw-timer-input)::placeholder {
+  color: var(--ui-text-3);
+  opacity: 1;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-search-input, .sw-filter-select, .sprint-search-input, .sprint-select, .sw-timer-input, .sw-timer-select):focus {
+  border-color: var(--ui-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+/* ─── Cards and tables ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-table-card, .sprint-table-view-card) {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content table:is(.sw-data-table, .sprint-master-table, .sprint-task-table, .swl-diff-table) th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-2);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content table:is(.sw-data-table, .sprint-master-table, .sprint-task-table, .swl-diff-table) td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content table:is(.sw-data-table, .sprint-master-table, .sprint-task-table) tbody tr:hover td {
+  background: var(--ui-surface-hover);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content table:is(.sw-data-table, .sprint-master-table, .sprint-task-table) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Figures line up in columns. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-data-table td, .sw-grid-field-val, .sw-total-value, .sw-time-card-value, .sw-invoice-total-row .value, .sw-milestone-metric-value, .swl-metric-value, .sprint-grid-stat-val, .sprint-hours-cell) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Status badges ───
+   One shape and size; the colour pairs come from the status tokens (4.5:1 or more on their tint). */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-badge, .sw-milestone-status-badge, .sw-status-pill, .sprint-status-tag, .sprint-prio-pill, .sw-timer-badge) {
+  padding: 2px 8px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* One meaning per colour, the same on the dashboard: grey not started or closed, blue in motion,
+   indigo at proposal, amber waiting, green good, red bad. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge:is(.draft, .new, .planned, .closed, .withdrawn, .void, .voided, .archived, .inactive) {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge:is(.sent, .discovery, .estimating, .in-progress, .invoiced) {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.proposal {
+  border-color: var(--sw-primary-border);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-badge.credited {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+/* ─── Record cards (grid view) ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-cards, .sprint-grid-cards) {
+  gap: var(--ui-sp-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card, .sprint-grid-card, .sprint-card, .sw-milestone-card, .sw-timer-card, .sw-time-card, .sw-delivery-kpi-card, .sw-project-section, .swl-panel, .swl-metric, .swl-version-card, .swl-latest-card) {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  background-image: none;
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card, .sprint-grid-card, .sw-milestone-card):hover {
+  border-color: var(--ui-border-strong);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card-header, .sprint-grid-card-header) {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card-body, .sprint-grid-card-body) {
+  padding: 12px 14px;
+  gap: var(--ui-sp-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card-footer, .sprint-grid-card-footer) {
+  padding: 8px 14px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-card-title, .sprint-grid-card-name) {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Field labels: sentence case at 12px, like table headers. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-field-label, .sprint-grid-stat-label, .sw-time-card-title, .sw-total-label, .sw-milestone-metric-label, .sw-contract-overview-label, .sw-delivery-kpi-title, .swl-metric-label, .sw-progress-label) {
+  color: var(--sw-muted);
+  font-size: var(--ui-fs-12);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-grid-field-val {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+}
+
+/* Inset boxes inside a card: one quiet surface instead of a second border colour. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-grid-progress-box, .sprint-grid-progress-box, .sprint-grid-stat-cell, .sw-progress-overview-box) {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-2);
+}
+
+/* ─── Progress bars: one flat fill, no gradient ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-progress-track, .sw-grid-progress-track, .sprint-grid-progress-track, .sprint-progress-bar-track, .swl-progress) {
+  background: var(--ui-chart-track);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-progress-fill, .sw-grid-progress-fill, .sprint-grid-progress-fill, .sprint-progress-bar-fill, .swl-progress > span) {
+  background: var(--ui-chart-1);
+  background-image: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-progress-fill, .sw-grid-progress-fill, .sprint-grid-progress-fill, .sprint-progress-bar-fill).completed {
+  background: var(--ui-success-fill);
+  background-image: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.swl-skeleton, .sw-tt-skeleton) {
+  background: linear-gradient(90deg, var(--ui-surface-2) 25%, var(--ui-border) 37%, var(--ui-surface-2) 63%);
+  background-size: 400% 100%;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-timer-card.is-active {
+  border-color: var(--sw-primary-border);
+  background: var(--ui-primary-soft);
+  background-image: none;
+}
+
+/* ─── Dialogs ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-overlay {
+  background: var(--ui-overlay);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-card {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-header :is(h2, h3) {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-16);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-body {
+  padding: var(--ui-sp-5);
+  gap: var(--ui-sp-4);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-footer {
+  padding: 12px 20px;
+  gap: var(--ui-sp-2);
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+}
+
+/* Section headings inside a dialog or a panel. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-body :is(h3, h4),
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-section-title-row h3, .sw-contract-section-header h4, .swl-panel-head h3, .swl-subhead) {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ─── Form fields ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-group, .swl-form-grid) label {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-13);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-input, .sw-form-select) {
+  height: var(--ui-control-h);
+  padding: 0 10px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background-color: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  box-shadow: none;
+}
+
+/* Attendee checkbox lists (Schedule meeting): equal height, so the two columns line up */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-13);
+  font-weight: 500;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees-count {
+  color: var(--ui-text-3);
+  font-weight: 400;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees-list {
+  box-sizing: border-box;
+  height: 188px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-input-bg);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees-list label.sw-attendee {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendees-list label.sw-attendee:is(:hover, :has(input:checked)) {
+  background: var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendee input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-attendee span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-form-textarea {
+  min-height: 80px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background-color: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  line-height: 1.45;
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-input, .sw-form-select, .sw-form-textarea)::placeholder {
+  color: var(--ui-text-3);
+  opacity: 1;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-input, .sw-form-select, .sw-form-textarea):focus {
+  border-color: var(--ui-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-input, .sw-form-select, .sw-form-textarea):disabled {
+  background-color: var(--ui-input-disabled-bg);
+  color: var(--ui-text-3);
+  cursor: not-allowed;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-group, .sw-filter-bar, .sw-timer-start-bar, .swl-form-grid) input[type="checkbox"],
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.swl-checkbox, .sw-timer-checkbox-label) input {
+  accent-color: var(--ui-primary);
+}
+
+/* ─── Notices ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-error-banner, .sw-success-banner, .sw-warning-banner, .swl-notice, .sw-tt-warning) {
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-fs-13);
+  line-height: 1.45;
+}
+
+/* ─── Row menus ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-action-dropdown-item {
+  font-size: var(--ui-fs-13);
+}
+
+/* ─── Tabs (project delivery, support and SLA) ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .swl-tab {
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+}
+
+/* ─── Colours written inline in the page files ───
+   A few elements carry a fixed light-theme colour in their style attribute, so they ignore the
+   theme (the task list inside a sprint card was a white box with white text in dark theme). They
+   are matched on the exact declaration and pointed at the same tokens as everything else. The
+   leading `body` keeps these ahead of the equivalent real-estate rules in crm-screens.css. */
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="background: rgb(248, 250, 252)"], [style*="background-color: rgb(248, 250, 252)"], [style*="background: rgb(241, 245, 249)"], [style*="background-color: rgb(241, 245, 249)"]) {
+  background: var(--ui-surface-2) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="solid rgb(226, 232, 240)"], [style*="solid rgb(241, 245, 249)"], [style*="dashed rgb(226, 232, 240)"]) {
+  border-color: var(--ui-border) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="solid rgb(203, 213, 225)"], [style*="dashed rgb(203, 213, 225)"]) {
+  border-color: var(--ui-border-strong) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style^="color: rgb(100, 116, 139)"], [style*="; color: rgb(100, 116, 139)"], [style^="color: rgb(148, 163, 184)"], [style*="; color: rgb(148, 163, 184)"]) {
+  color: var(--sw-muted) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style^="color: rgb(14, 165, 233)"], [style*="; color: rgb(14, 165, 233)"], [style^="color: rgb(56, 189, 248)"], [style*="; color: rgb(56, 189, 248)"], [style^="color: rgb(2, 132, 199)"], [style*="; color: rgb(2, 132, 199)"], [style^="color: rgb(168, 85, 247)"], [style*="; color: rgb(168, 85, 247)"], [style^="color: rgb(129, 140, 248)"], [style*="; color: rgb(129, 140, 248)"], [style^="color: rgb(99, 102, 241)"], [style*="; color: rgb(99, 102, 241)"], [style^="color: rgb(139, 92, 246)"], [style*="; color: rgb(139, 92, 246)"]) {
+  color: var(--ui-primary-text) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style^="color: rgb(16, 185, 129)"], [style*="; color: rgb(16, 185, 129)"], [style^="color: rgb(5, 150, 105)"], [style*="; color: rgb(5, 150, 105)"]) {
+  color: var(--ui-success) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style^="color: rgb(245, 158, 11)"], [style*="; color: rgb(245, 158, 11)"], [style^="color: rgb(217, 119, 6)"], [style*="; color: rgb(217, 119, 6)"]) {
+  color: var(--ui-warning) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style^="color: rgb(239, 68, 68)"], [style*="; color: rgb(239, 68, 68)"], [style^="color: rgb(248, 113, 113)"], [style*="; color: rgb(248, 113, 113)"], [style^="color: rgb(220, 38, 38)"], [style*="; color: rgb(220, 38, 38)"]) {
+  color: var(--ui-danger) !important;
+}
+
+/* Solid inline fills that carry white text. */
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="background: rgb(14, 165, 233)"], [style*="background-color: rgb(14, 165, 233)"], [style*="background: rgb(168, 85, 247)"], [style*="background-color: rgb(168, 85, 247)"]) {
+  background: var(--ui-primary) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="background: rgb(16, 185, 129)"], [style*="background-color: rgb(16, 185, 129)"]) {
+  background: var(--sw-solid-success) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="background: rgb(239, 68, 68)"], [style*="background-color: rgb(239, 68, 68)"]) {
+  background: var(--sw-solid-danger) !important;
+}
+
+/* Type sizes written inline (0.72rem, 0.78rem, 1.8rem and twenty more) snap to the seven-step scale. */
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 0.65rem"], [style*="font-size: 0.68rem"], [style*="font-size: 0.7rem"]) {
+  font-size: var(--ui-fs-11) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 0.72rem"], [style*="font-size: 0.74rem"], [style*="font-size: 0.75rem"], [style*="font-size: 0.76rem"], [style*="font-size: 0.78rem"]) {
+  font-size: var(--ui-fs-12) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 0.8rem"], [style*="font-size: 0.82rem"], [style*="font-size: 0.84rem"], [style*="font-size: 0.85rem"]) {
+  font-size: var(--ui-fs-13) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 0.88rem"], [style*="font-size: 0.9rem"], [style*="font-size: 0.92rem"], [style*="font-size: 0.95rem"]) {
+  font-size: var(--ui-fs-14) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 1.02rem"], [style*="font-size: 1.05rem"], [style*="font-size: 1.1rem"]) {
+  font-size: var(--ui-fs-16) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 1.2rem"], [style*="font-size: 1.35rem"]) {
+  font-size: var(--ui-fs-20) !important;
+}
+
+body .dashboard-wrapper.ws-software-company .dashboard-content :is([style*="font-size: 1.6rem"], [style*="font-size: 1.8rem"]) {
+  font-size: var(--ui-fs-24) !important;
+}
+
+/* Labels that were set in capitals read in sentence case, like every other label. */
+body .dashboard-wrapper.ws-software-company .dashboard-content [style*="text-transform: uppercase"] {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-estimate-items-header, .sw-invoice-items-header, .sw-contract-items-header) > span,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-mobile-label {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Totals strip in estimate and invoice forms sits on the primary tint. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-estimate-totals-bar, .sw-invoice-totals-bar, .sw-invoice-total-row) {
+  --sw-muted: var(--ui-text-2);
+}
+
+/* Small controls inside a sprint card: tall enough to hit. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sprint-grid-btn-expand, .sprint-move-select, .sprint-task-status-select) {
+  min-height: var(--ui-control-h-sm);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-fs-12);
+  box-sizing: border-box;
+}
+
+/* Pagination summary under the lists. */
+.dashboard-wrapper.ws-software-company .dashboard-content .pagination-info,
+.dashboard-wrapper.ws-software-company .dashboard-content .pagination-info strong {
+  font-size: var(--ui-fs-13);
+}
+
+/* ─── Shared CRM screens inside this workspace ───
+   Leads, Contacts, Accounts, Deals and the dialogs take their look from crm-screens.css and
+   crm-dialogs.css. What follows covers the screens that keep a palette of their own. */
+
+/* Activities: its colour variables point at the shared tokens. */
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page {
+  --act-bg-page: transparent;
+  --act-surface: var(--ui-surface);
+  --act-surface-hover: var(--ui-surface-hover);
+  --act-surface-active: var(--ui-surface-2);
+  --act-border: var(--ui-border);
+  --act-border-subtle: var(--ui-border);
+  --act-text-primary: var(--ui-text);
+  --act-text-secondary: var(--ui-text-2);
+  --act-text-muted: var(--ui-text-3);
+  --act-text-dim: var(--ui-text-3);
+  --act-input-bg: var(--ui-input-bg);
+  --act-input-border: var(--ui-border-strong);
+  --act-input-text: var(--ui-text);
+  --act-input-placeholder: var(--ui-text-3);
+  --act-input-focus-border: var(--ui-primary);
+  --act-input-focus-ring: var(--ui-primary-soft);
+  --act-table-header-bg: var(--ui-surface-2);
+  --act-table-header-text: var(--ui-text-2);
+  --act-table-row-hover: var(--ui-surface-hover);
+  --act-table-border: var(--ui-border);
+  --act-primary: var(--ui-primary);
+  --act-primary-hover: var(--ui-primary-hover);
+  --act-primary-text: var(--ui-on-primary);
+  --act-primary-shadow: transparent;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page .activity-related-tag {
+  padding: 1px 6px;
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  font-size: var(--ui-fs-11);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page .activity-related-name.is-link,
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page .activity-related-name.is-link:hover {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page .activity-avatar {
+  background: var(--ui-primary);
+  background-image: none;
+  color: var(--ui-on-primary);
+  font-size: var(--ui-fs-12);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .activities-page .activity-overdue-tag {
+  color: var(--ui-danger);
+  font-size: var(--ui-fs-11);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Customer chat: its palette variables point at the tokens (the dark set was neutral grey). */
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page {
+  --cc-border: var(--ui-border);
+  --cc-bg: var(--ui-surface);
+  --cc-soft: var(--ui-surface-2);
+  --cc-text: var(--ui-text);
+  --cc-muted: var(--ui-text-3);
+  --cc-accent: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-layout {
+  border-radius: var(--ui-radius-lg);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-avatar {
+  background: var(--ui-primary);
+  background-image: none;
+  color: var(--ui-on-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-unread {
+  background: var(--sw-solid-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-badge {
+  border: 1px solid transparent;
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-badge.open {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-badge.closed {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-badge.reassign {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-tag {
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  font-size: var(--ui-fs-11);
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .cc-page .cc-tag.primary {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+/* Email log and Reports: the primary blue (#3b82f6, 3.7:1 under white text) becomes the
+   workspace primary. */
+.dashboard-wrapper.ws-software-company .dashboard-content .em-tab.active,
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.reports-apply-button, .reports-export-button) {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-on-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.reports-apply-button, .reports-export-button):hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background: var(--ui-primary-hover);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.reports-apply-button, .reports-export-button) {
+  min-height: var(--ui-control-h);
+  height: auto;
+  padding: 8px 14px;
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .em-tab {
+  min-height: 30px;
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.em-thread-item.active, .em-timeline-item:hover) {
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .em-dir.in {
+  color: var(--ui-primary-text);
+}
+
+/* Settings: palette variables point at the tokens (the accent was the old cyan, 2.8:1). */
+.dashboard-wrapper.ws-software-company .dashboard-content .settings-container {
+  --st-text: var(--ui-text);
+  --st-muted: var(--ui-text-3);
+  --st-card-bg: var(--ui-surface);
+  --st-border: var(--ui-border);
+  --st-shadow: none;
+  --st-inner-bg: var(--ui-surface-2);
+  --st-inner-border: var(--ui-border);
+  --st-input-bg: var(--ui-input-bg);
+  --st-input-border: var(--ui-border-strong);
+  --st-slider-off: var(--ui-border-strong);
+  --st-accent: var(--ui-primary);
+  --st-accent-strong: var(--ui-primary-hover);
+  --st-success: var(--ui-success);
+  --st-badge-text: var(--ui-primary-text);
+  --st-badge-bg: var(--ui-primary-soft);
+  --st-btn-text: var(--ui-text-2);
+  --st-btn-border: var(--ui-border-strong);
+  --st-chip-text: var(--ui-warning);
+}
+
+/* The accent is a fill elsewhere on the page; as text it needs the darker primary. */
+.dashboard-wrapper.ws-software-company .dashboard-content .settings-container :is(.settings-meta-value, .settings-meta-pack-name):not(.is-success):not(.is-muted) {
+  color: var(--ui-primary-text);
+}
+
+/* Subscription and billing. */
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.sub-btn-primary, .sub-cycle-btn.active) {
+  background: var(--ui-primary);
+  color: var(--ui-on-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-btn-primary:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-tab-btn.active {
+  border-bottom-color: var(--ui-primary);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-chip {
+  border-color: var(--sw-primary-border);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-chip.industry {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge {
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge.green { background: var(--ui-success-bg); color: var(--ui-success); }
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge.blue { background: var(--ui-info-bg); color: var(--ui-info); }
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge.amber { background: var(--ui-warning-bg); color: var(--ui-warning); }
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge.red { background: var(--ui-danger-bg); color: var(--ui-danger); }
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-badge.slate { background: var(--ui-neutral-bg); color: var(--ui-neutral); }
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-meter-fill:not(.warn) {
+  background: var(--ui-chart-1);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-plan-card.selected {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 1px var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sub-module-group {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Form builder: its blue (#367be8) and grey (#778397) were each under 4.5:1. */
+.dashboard-wrapper.ws-software-company .dashboard-content .fb-primary-btn {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-on-primary);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .fb-primary-btn:hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background: var(--ui-primary-hover);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .fb-eyebrow {
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content :is(.fb-page-header p, .fb-editor-heading p, .fb-section-heading p, .fb-list-toolbar p, .fb-stat-card span, .fb-template-description, .fb-template-meta, .fb-empty-state p) {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .form-builder-page input[type="checkbox"] {
+  accent-color: var(--ui-primary);
+}
+
+/* Company profile: empty-field hint and its "Add" link. */
+.dashboard-wrapper.ws-software-company .dashboard-content .company-field-empty-text {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .company-field-add-link {
+  min-height: var(--ui-control-h-sm);
+  padding: 4px 6px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-primary-text);
+}
+
+/* ─── Phones ─── */
+@media (max-width: 768px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-primary, .sw-btn-secondary, .sprint-btn-primary, .sprint-btn-secondary, .sw-timer-btn-start, .sw-timer-btn-stop, .sw-search-input, .sw-filter-select, .sprint-search-input, .sprint-select, .sw-timer-input, .sw-timer-select, .sw-form-input, .sw-form-select) {
+    min-height: 40px;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-form-input, .sw-form-select) {
+    height: 40px;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-btn-icon, .sprint-icon-btn, .sw-action-menu-btn) {
+    width: 36px;
+    height: 36px;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content :is(.sw-view-toggle-btn, .sprint-view-toggle-btn, .sprint-tab-btn) {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-overlay {
+    padding: var(--ui-sp-2);
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-body {
+    padding: var(--ui-sp-4);
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-footer {
+    padding: 12px 16px;
+  }
+}

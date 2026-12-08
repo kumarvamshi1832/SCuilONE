@@ -483,6 +483,39 @@
   padding-left: 14px;
 }
 
+/* Collapsible lifecycle events: keep the card short when closed */
+.sub-events-card {
+  align-self: start;
+}
+
+.sub-events-card .sub-card-title:has([aria-expanded="false"]) {
+  margin-bottom: 0;
+}
+
+.sub-collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sub-collapse-btn svg {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.sub-collapse-btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
 
 /* ---------- My Active Subscriptions (per-subscription cards) ---------- */
 .sub-subscription-list {

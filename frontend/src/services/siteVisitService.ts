@@ -14,6 +14,21 @@ export interface SiteVisitFilterParams {
   sort?: "scheduled" | "newest";
 }
 
+/**
+ * The API stores naive UTC and compares incoming values with a naive "now", which fails (500) for a value
+ * carrying "Z" or an offset. Send the same instant without the zone.
+ */
+function withNaiveUtcTimes<T extends SiteVisitCreate | SiteVisitUpdate>(data: T): T {
+  const payload: Record<string, unknown> = { ...data };
+  for (const key of ["scheduled_start", "scheduled_end", "follow_up_date"]) {
+    const value = payload[key];
+    if (typeof value === "string" && /([zZ]|[+-]\d\d:\d\d)$/.test(value)) {
+      payload[key] = new Date(value).toISOString().slice(0, -1);
+    }
+  }
+  return payload as unknown as T;
+}
+
 const STORAGE_PREFIX = "scuilone_site_visits_tenant_";
 const KNOWN_DB_TENANT = "5d382613-ee83-42f0-b1ac-66a0af4506a5";
 
@@ -148,7 +163,7 @@ export const createSiteVisit = async (
   // POST /api/v1/site-visits/ exists. Backend errors (404 "Property match not found", 409 scheduling
   // conflicts, 422 validation) must reach the caller; a locally fabricated record would report success
   // for a visit that was never saved.
-  const response = await apiClient.post<SiteVisit>("/api/v1/site-visits/", data);
+  const response = await apiClient.post<SiteVisit>("/api/v1/site-visits/", withNaiveUtcTimes(data));
   return response.data;
 };
 
@@ -157,7 +172,7 @@ export const updateSiteVisit = async (
   data: SiteVisitUpdate
 ): Promise<SiteVisit> => {
   try {
-    const response = await apiClient.patch<SiteVisit>(`/api/v1/site-visits/${id}`, data);
+    const response = await apiClient.patch<SiteVisit>(`/api/v1/site-visits/${id}`, withNaiveUtcTimes(data));
     if (response.data) return response.data;
   } catch (err: any) {
     if (err?.response?.status !== 404) throw err;

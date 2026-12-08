@@ -307,10 +307,6 @@
   border-left: 4px solid #8b5cf6;
 }
 
-.sprint-card.backlog-section {
-  border-left: 4px solid #64748b;
-}
-
 /* ─── Sprint Card Header ─── */
 .sprint-card-header {
   padding: 16px 20px;

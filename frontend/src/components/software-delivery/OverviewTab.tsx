@@ -1,3 +1,4 @@
+import { DIRECT_TASK_TIME_NOTE } from "../../utils/softwareTimeTrackingUtils";
 import { getProjectFinancialDashboard, getProjectHealth } from "../../services/softwareLifecycleService";
 import {
   EmptyState,
@@ -108,6 +109,7 @@ export default function OverviewTab({ projectId, canViewFinancials, refreshKey }
               <Metric label="Approved expenses" value={formatMoney(f.approved_expenses, f.currency)} sub={`${formatMoney(f.pending_expenses, f.currency)} pending`} />
               <Metric label="Billable value (approved time)" value={f.customer_billable_value === null ? "—" : formatMoney(f.customer_billable_value, f.currency)} />
             </div>
+            <p className="swl-muted" role="note">{DIRECT_TASK_TIME_NOTE}</p>
             <dl className="swl-kv">
               <div><dt>Logged hours</dt><dd>{f.time_tracking.total_logged_hours}</dd></div>
               <div><dt>Approved hours</dt><dd>{f.time_tracking.approved_hours} ({f.time_tracking.approved_billable_hours} billable)</dd></div>

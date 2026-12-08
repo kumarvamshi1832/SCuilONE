@@ -5279,3 +5279,47 @@ body.light .agency-activity-time,
 .agency-layout.light [style*="color: rgb(167, 139, 250)"] { color: #6d28d9 !important; }
 .agency-layout.light [style*="color: rgb(244, 114, 182)"] { color: #be185d !important; }
 .agency-layout.light [style*="color: rgb(56, 189, 248)"]  { color: #0369a1 !important; }
+
+/* Requirements & Matches: listing source and saved shortlists */
+.agency-mx-source {
+  margin-top: 4px;
+}
+
+.agency-saved-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.agency-saved-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ag-border);
+}
+
+.agency-saved-main {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.agency-saved-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+  color: var(--ag-text);
+  overflow-wrap: anywhere;
+}
+
+.agency-saved-meta {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--ag-text-muted);
+  overflow-wrap: anywhere;
+}

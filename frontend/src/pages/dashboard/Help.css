@@ -1,0 +1,73 @@
+/* Help & Support. Colours come from --ui-* tokens so light and dark both stay readable. */
+
+.help-page {
+  max-width: 880px;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+.help-page h1 {
+  margin: 0 0 var(--ui-sp-1);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-24);
+  font-weight: 700;
+}
+
+.help-intro {
+  margin: 0 0 var(--ui-sp-6);
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-14);
+}
+
+.help-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-sp-3) var(--ui-sp-6);
+  padding: var(--ui-sp-5) var(--ui-sp-6);
+}
+
+.help-row + .help-row {
+  border-top: 1px solid var(--ui-border);
+}
+
+.help-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.help-text h2 {
+  margin: 0 0 var(--ui-sp-1);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-16);
+  font-weight: 600;
+}
+
+.help-text p {
+  margin: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-14);
+  line-height: 1.55;
+}
+
+.help-meta {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+}
+
+.help-status {
+  padding: var(--ui-sp-1) var(--ui-sp-3);
+  border: 1px solid var(--ui-success-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+}

@@ -29,6 +29,8 @@ import type { User } from "../../types/user";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import ContractLifecyclePanel from "../../components/software-delivery/ContractLifecyclePanel";
+import { Pagination } from "../../components/common/Pagination";
+import { usePagedList } from "../../hooks/usePagedList";
 import "./SoftwareModules.css";
 
 function formatCurrency(amount: number | string | undefined | null, currencyCode: string = "INR"): string {
@@ -257,6 +259,8 @@ export default function SoftwareContracts() {
       return true;
     });
   }, [contracts, statusFilter, searchTerm, estMap]);
+
+  const paging = usePagedList(filteredList, `${searchTerm}|${statusFilter}`);
 
   // Milestone sum in form (calculated with 2 decimal places precision)
   const milestoneTotalPercentage = useMemo(() => {
@@ -816,7 +820,7 @@ export default function SoftwareContracts() {
               </tr>
             </thead>
             <tbody>
-              {filteredList.map((item) => (
+              {paging.pageItems.map((item) => (
                 <tr key={item.id}>
                   <td>
                     <div style={{ fontWeight: 700 }}>{item.title}</div>
@@ -931,7 +935,7 @@ export default function SoftwareContracts() {
           </table>
         ) : (
           <div className="sw-grid-cards" style={{ padding: "16px" }}>
-            {filteredList.map((item) => {
+            {paging.pageItems.map((item) => {
               const milestones = item.payment_milestones || [];
               const invoicedMilestones = milestones.filter(
                 (m) => m.status === "Invoiced" || m.status === "Paid"
@@ -1103,6 +1107,15 @@ export default function SoftwareContracts() {
               );
             })}
           </div>
+        )}
+        {!loading && (
+          <Pagination
+            currentPage={paging.currentPage}
+            totalItems={filteredList.length}
+            pageSize={paging.pageSize}
+            onPageChange={paging.setPage}
+            entityName="contracts"
+          />
         )}
       </div>
 

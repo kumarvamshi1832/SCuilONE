@@ -83,7 +83,14 @@ export async function listOwnPropertyInventory(): Promise<OwnPropertyInventory> 
     });
     const batch = Array.isArray(response.data) ? response.data : [];
     for (const row of batch) {
-      rows.push({ id: row.id, status: row.status, listing_type: row.listing_type });
+      rows.push({
+        id: row.id,
+        status: row.status,
+        listing_type: row.listing_type,
+        name: row.name,
+        city: row.city,
+        unit_number: row.unit_number,
+      });
     }
     if (batch.length < PROPERTY_PAGE_SIZE) return { rows, truncated: false };
   }

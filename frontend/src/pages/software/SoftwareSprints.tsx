@@ -152,7 +152,6 @@ export default function SoftwareSprints() {
 
   // Expand / collapse section IDs
   const [expandedSectionIds, setExpandedSectionIds] = useState<Set<string>>(new Set());
-  const [isBacklogExpanded, setIsBacklogExpanded] = useState(true);
 
   // Modals state for Sprint CRUD
   const [isSprintModalOpen, setIsSprintModalOpen] = useState(false);
@@ -365,23 +364,6 @@ export default function SoftwareSprints() {
     return remaining[0] || null;
   }, [relevantSprints, currentSprint]);
 
-  // Active or upcoming sprint IDs
-  const activeOrPlannedSprintIds = useMemo(() => {
-    return new Set(
-      relevantSprints
-        .filter((s) => s.status === "Active" || s.status === "Planned")
-        .map((s) => s.id)
-    );
-  }, [relevantSprints]);
-
-  // Backlog tasks: Tasks not in any active or planned sprint
-  const backlogTasks = useMemo(() => {
-    return filteredTasks.filter((task) => {
-      const sId = getSprintIdForTask(task);
-      return !sId || !activeOrPlannedSprintIds.has(sId);
-    });
-  }, [filteredTasks, getSprintIdForTask, activeOrPlannedSprintIds]);
-
   // Group filtered tasks by sprint ID
   const tasksBySprintId = useMemo(() => {
     const map = new Map<string, Activity[]>();
@@ -440,10 +422,11 @@ export default function SoftwareSprints() {
 
       const updated = await updateActivity(task.id, { related_records: existingLinks });
       setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-      const destName = targetSprintId
-        ? sprints.find((s) => s.id === targetSprintId)?.name || "Sprint"
-        : "Sprint Backlog";
-      showToast(`Moved "${task.title}" to ${destName}.`, "success");
+      const destName = sprints.find((s) => s.id === targetSprintId)?.name || "Sprint";
+      showToast(
+        targetSprintId ? `Moved "${task.title}" to ${destName}.` : `Removed "${task.title}" from its sprint.`,
+        "success"
+      );
     } catch (err: any) {
       showToast(extractBackendDetail(err) || "Failed to move task", "error");
     }
@@ -541,7 +524,7 @@ export default function SoftwareSprints() {
     }
   };
 
-  /* ─── Render Task Table inside a Sprint or Backlog ─── */
+  /* ─── Render Task Table inside a Sprint ─── */
   const renderTasksTable = (sectionTasks: Activity[], currentSectionSprintId?: string) => {
     if (sectionTasks.length === 0) {
       return (
@@ -660,12 +643,12 @@ export default function SoftwareSprints() {
                       className="sprint-move-select"
                       value={currentSectionSprintId || ""}
                       onChange={(e) => void handleMoveTaskToSprint(task, e.target.value)}
-                      title="Move task to another sprint or backlog"
+                      title="Move task to another sprint, or remove it from this one"
                     >
                       <option value="" disabled>
                         Move to...
                       </option>
-                      <option value="">Sprint Backlog</option>
+                      <option value="">Remove from sprint</option>
                       {sprints
                         .filter((s) => s.status !== "Completed" && s.status !== "Cancelled")
                         .map((s) => (
@@ -1369,61 +1352,6 @@ export default function SoftwareSprints() {
               </div>
             </div>
           )}
-
-          {/* ══════════════════════════════════════════════════════════════
-              Sprint Backlog Section (Always accessible below Sprints)
-             ══════════════════════════════════════════════════════════════ */}
-          <div className="sprint-card backlog-section">
-            <div
-              className={`sprint-card-header ${isBacklogExpanded ? "is-open" : ""}`}
-              onClick={() => setIsBacklogExpanded((prev) => !prev)}
-            >
-              <div className="sprint-header-left">
-                <button
-                  type="button"
-                  className={`sprint-chevron-btn ${isBacklogExpanded ? "open" : ""}`}
-                  aria-label="Toggle Sprint Backlog"
-                >
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </button>
-
-                <div className="sprint-title-group">
-                  <h2 className="sprint-name">Sprint Backlog</h2>
-                  <span className="sprint-count-badge" style={{ background: "rgba(100, 116, 139, 0.15)", color: "#475569" }}>
-                    {backlogTasks.length} Tasks
-                  </span>
-                  <span style={{ fontSize: "0.78rem", color: "#64748b" }}>
-                    Tasks awaiting assignment to upcoming sprint iterations
-                  </span>
-                </div>
-              </div>
-
-              <div className="sprint-header-right" onClick={(e) => e.stopPropagation()}>
-                <div className="sprint-metric-pill">
-                  <span>Backlog Items:</span>
-                  <strong>{backlogTasks.length}</strong>
-                </div>
-
-                <button
-                  type="button"
-                  className="sprint-btn-secondary"
-                  style={{ padding: "5px 10px", fontSize: "0.78rem" }}
-                  onClick={() => {
-                    setEditingTask(null);
-                    setIsTaskModalOpen(true);
-                  }}
-                >
-                  + Add to Backlog
-                </button>
-              </div>
-            </div>
-
-            {isBacklogExpanded && (
-              <div className="sprint-card-body">{renderTasksTable(backlogTasks)}</div>
-            )}
-          </div>
         </div>
       )}
 
@@ -1588,7 +1516,7 @@ export default function SoftwareSprints() {
                 Are you sure you want to delete sprint <strong>{deletingSprint.name}</strong>?
               </p>
               <p style={{ fontSize: "0.8rem", color: "#64748b" }}>
-                Tasks associated with this sprint will remain in the database and transition to the Sprint Backlog.
+                Tasks associated with this sprint will remain in the database without a sprint.
               </p>
             </div>
             <div className="sw-modal-footer">

@@ -126,7 +126,9 @@ const FEATURE_ROLE_DEFAULTS: Record<string, CrmRoleCategory[]> = {
   "booking.payment.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
   "booking.payment.verify": ["TENANT_ADMIN", "MANAGER", "OPERATIONS_USER"],
   "buyer_requirement.view": ALL_ROLES,
+  "buyer_requirement.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
   "buyer_requirement.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],
+  "property_match.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
   // Company-side agency collaboration (seed_role_permissions.py). site_visit.update: Owner/Admin, Manager, Sales
   // (Operations holds site_visit.view + create only). support_ticket.create: every role except Auditor.
   "site_visit.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER"],

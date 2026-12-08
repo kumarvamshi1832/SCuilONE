@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   cancelSubscription,
   contactPlatformSupport,
@@ -119,6 +120,7 @@ export default function SubscriptionBilling() {
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [payments, setPayments] = useState<BillingPayment[]>([]);
   const [events, setEvents] = useState<SubscriptionEvent[]>([]);
+  const [eventsOpen, setEventsOpen] = useState(false);
 
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("Monthly");
   const [selectingPlanId, setSelectingPlanId] = useState<string | null>(null);
@@ -1249,28 +1251,41 @@ export default function SubscriptionBilling() {
             </form>
           </div>
 
-          <div className="sub-card">
-            <h2 className="sub-card-title">Subscription Lifecycle Events ({events.length})</h2>
-            {events.length === 0 ? (
-              <p className="sub-subtitle">No subscription events recorded yet.</p>
-            ) : (
-              <div className="sub-timeline">
-                {events.map((ev) => (
-                  <div key={ev.id} className="sub-timeline-item">
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "0.84rem" }}>
-                      <strong>{ev.event_type}</strong>
-                      <span className="sub-subtitle">{formatDate(ev.created_at)}</span>
-                    </div>
-                    <div style={{ fontSize: "0.85rem", marginTop: "3px" }}>{ev.description}</div>
-                    {(ev.previous_status || ev.new_status) && (
-                      <div className="sub-subtitle" style={{ fontSize: "0.78rem", marginTop: "2px" }}>
-                        {ev.previous_status || "—"} → {ev.new_status || "—"}
+          <div className="sub-card sub-events-card">
+            <h2 className="sub-card-title">
+              <button
+                type="button"
+                className="sub-collapse-btn"
+                aria-expanded={eventsOpen}
+                aria-controls="sub-events-panel"
+                onClick={() => setEventsOpen((open) => !open)}
+              >
+                <span>Subscription Lifecycle Events ({events.length})</span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </button>
+            </h2>
+            <div id="sub-events-panel" hidden={!eventsOpen}>
+              {events.length === 0 ? (
+                <p className="sub-subtitle">No subscription events recorded yet.</p>
+              ) : (
+                <div className="sub-timeline">
+                  {events.map((ev) => (
+                    <div key={ev.id} className="sub-timeline-item">
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "0.84rem" }}>
+                        <strong>{ev.event_type}</strong>
+                        <span className="sub-subtitle">{formatDate(ev.created_at)}</span>
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                      <div style={{ fontSize: "0.85rem", marginTop: "3px" }}>{ev.description}</div>
+                      {(ev.previous_status || ev.new_status) && (
+                        <div className="sub-subtitle" style={{ fontSize: "0.78rem", marginTop: "2px" }}>
+                          {ev.previous_status || "—"} → {ev.new_status || "—"}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

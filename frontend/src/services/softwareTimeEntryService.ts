@@ -24,6 +24,7 @@ export const getTimeEntries = async (
 ): Promise<SoftwareTimeEntry[]> => {
   const query = new URLSearchParams();
   if (params?.activity_id) query.append("activity_id", params.activity_id);
+  if (params?.project_task_id) query.append("project_task_id", params.project_task_id);
   if (params?.project_id) query.append("project_id", params.project_id);
   if (params?.sprint_id) query.append("sprint_id", params.sprint_id);
   if (params?.user_id) query.append("user_id", params.user_id);
@@ -96,6 +97,19 @@ export const approveTimeEntryBilling = async (
 ): Promise<SoftwareTimeEntry> => {
   try {
     const response = await apiClient.post<any>(`${BASE_URL}/${entryId}/approve-billing`);
+    notifySoftwareDataChanged("software_time_entries");
+    return response.data?.data || response.data;
+  } catch (err: any) {
+    throw new Error(extractErrorMessage(err));
+  }
+};
+
+/** No request body. Needs `software_contract.update`; the server refuses Invoiced entries with 409. */
+export const rejectTimeEntryBilling = async (
+  entryId: string
+): Promise<SoftwareTimeEntry> => {
+  try {
+    const response = await apiClient.post<any>(`${BASE_URL}/${entryId}/reject-billing`);
     notifySoftwareDataChanged("software_time_entries");
     return response.data?.data || response.data;
   } catch (err: any) {

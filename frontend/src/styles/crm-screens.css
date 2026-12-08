@@ -1,18 +1,19 @@
 /*
- * One look for the data screens of the real estate workspace.
+ * One look for the data screens of the real estate and software company workspaces.
  *
  * The list pages were styled one by one (four table styles, nine button styles, three KPI tile
  * styles). This layer brings their existing class names onto the shared tokens: titles, toolbars,
  * buttons, KPI strips, tables, row actions and pagination. It changes paint and spacing only;
  * markup, behaviour and data are untouched.
  *
- * Scope: `.ws-real-estate` (set on the shell wrapper), so other industries are not affected until
- * their screens have been checked. The extra class in the prefix keeps these rules ahead of the
- * page stylesheets, which load later because pages are lazy-loaded.
+ * Scope: `.ws-real-estate` and `.ws-software-company` (set on the shell wrapper), so other
+ * industries are not affected until their screens have been checked. The extra class in the prefix
+ * keeps these rules ahead of the page stylesheets, which load later because pages are lazy-loaded.
+ * Software-only screens (the sw- classes) are handled in ws-software.css.
  */
 
 /* ─── Page header ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content h1 {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content h1 {
   margin: 0;
   color: var(--ui-text);
   font-size: var(--ui-fs-20);
@@ -21,20 +22,20 @@
   letter-spacing: -0.01em;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.page-header, .header-titles, .activities-header-left, .tasks-header-left, .rentals-header-text) p {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.page-header, .header-titles, .activities-header-left, .tasks-header-left, .rentals-header-text) p {
   margin: 2px 0 0;
   color: var(--ui-text-3);
   font-size: var(--ui-fs-13);
   line-height: 1.4;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.page-header, .bookings-header, .site-visits-header, .properties-header, .projects-header, .buildings-header, .payments-header, .requirements-header, .documents-header, .activities-header, .company-agency-header) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.page-header, .bookings-header, .site-visits-header, .properties-header, .projects-header, .buildings-header, .payments-header, .requirements-header, .documents-header, .activities-header, .company-agency-header) {
   margin-bottom: var(--ui-sp-4);
   gap: var(--ui-sp-3);
 }
 
 /* Record count beside the title. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .title-row > span {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .title-row > span {
   padding: 2px 8px;
   border-radius: var(--ui-radius-pill);
   background: var(--ui-neutral-bg);
@@ -45,7 +46,7 @@
 }
 
 /* ─── Buttons ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity) {
   min-height: var(--ui-control-h);
   padding: 8px 14px;
   border: 1px solid var(--ui-primary);
@@ -61,14 +62,14 @@
   box-sizing: border-box;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity):hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity):hover:not(:disabled) {
   border-color: var(--ui-primary-hover);
   background: var(--ui-primary-hover);
   box-shadow: none;
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.btn-secondary, .ie-btn-action) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-secondary, .ie-btn-action) {
   min-height: var(--ui-control-h);
   padding: 8px 14px;
   border: 1px solid var(--ui-border-strong);
@@ -84,7 +85,7 @@
   box-sizing: border-box;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.btn-secondary, .ie-btn-action):hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-secondary, .ie-btn-action):hover:not(:disabled) {
   background: var(--ui-surface-2);
   border-color: var(--ui-border-strong);
   color: var(--ui-text);
@@ -92,19 +93,19 @@
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .btn-secondary.ins-btn-sm {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .btn-secondary.ins-btn-sm {
   min-height: var(--ui-control-h-sm);
   padding: 5px 10px;
   font-size: var(--ui-fs-12);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.btn-primary, .btn-secondary, .ie-btn-action, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity, .crm-action-btn, .btn-action-icon, .toggle-btn, .view-segment-btn, .pagination-btn, .pagination-page-btn):focus-visible {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-primary, .btn-secondary, .ie-btn-action, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity, .crm-action-btn, .btn-action-icon, .toggle-btn, .view-segment-btn, .pagination-btn, .pagination-page-btn):focus-visible {
   outline: 2px solid var(--ui-primary-ring);
   outline-offset: 2px;
 }
 
 /* ─── View switch (table / grid) ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.view-mode-toggle, .view-segmented-control) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.view-mode-toggle, .view-segmented-control) {
   padding: 2px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
@@ -112,7 +113,7 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.toggle-btn, .view-segment-btn) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.toggle-btn, .view-segment-btn) {
   border: 0;
   border-radius: 4px;
   background: transparent;
@@ -122,14 +123,14 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.toggle-btn, .view-segment-btn).active {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.toggle-btn, .view-segment-btn).active {
   background: var(--ui-surface);
   color: var(--ui-text);
   box-shadow: var(--ui-shadow-raised);
 }
 
 /* ─── Search and filters ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-filter-container, .site-visits-filter-container, .payments-filter-container, .properties-filter-container, .projects-filter-container, .buildings-filter-container, .requirements-filter-container, .documents-filters-bar, .filter-card) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-filter-container, .site-visits-filter-container, .payments-filter-container, .properties-filter-container, .projects-filter-container, .buildings-filter-container, .requirements-filter-container, .documents-filters-bar, .filter-card) {
   padding: var(--ui-sp-3);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
@@ -137,7 +138,7 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) {
   min-height: var(--ui-control-h);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
@@ -146,16 +147,16 @@
   box-sizing: border-box;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-filter-container, .site-visits-filter-container, .payments-filter-container, .properties-filter-container, .projects-filter-container, .buildings-filter-container, .requirements-filter-container, .documents-filters-bar, .filter-card) :is(.filter-search-box, .search-input-wrapper, .search-box) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-filter-container, .site-visits-filter-container, .payments-filter-container, .properties-filter-container, .projects-filter-container, .buildings-filter-container, .requirements-filter-container, .documents-filters-bar, .filter-card) :is(.filter-search-box, .search-input-wrapper, .search-box) {
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper):focus-within {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper):focus-within {
   border-color: var(--ui-primary);
   box-shadow: 0 0 0 3px var(--ui-primary-soft);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) input {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) input {
   border: 0;
   background: transparent;
   color: var(--ui-text);
@@ -163,11 +164,11 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) input::placeholder {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) input::placeholder {
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(select.filter-select, select.activities-filter-select, input.filter-input, input.filter-city-input) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(select.filter-select, select.activities-filter-select, input.filter-input, input.filter-city-input) {
   min-height: var(--ui-control-h);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
@@ -179,7 +180,7 @@
   box-sizing: border-box;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(select.filter-select, select.activities-filter-select, input.filter-input, input.filter-city-input):focus {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(select.filter-select, select.activities-filter-select, input.filter-input, input.filter-city-input):focus {
   border-color: var(--ui-primary);
   outline: none;
   box-shadow: 0 0 0 3px var(--ui-primary-soft);
@@ -188,12 +189,12 @@
 /* ─── KPI strip above a list ───
    One tile style: quiet icon, sentence-case label, tabular figure. Colour is no longer used to
    tell the tiles apart; the label does that. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) {
   gap: var(--ui-sp-3);
   margin-bottom: var(--ui-sp-4);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-card {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-card {
   gap: var(--ui-sp-3);
   padding: var(--ui-sp-3) var(--ui-sp-4);
   border: 1px solid var(--ui-border);
@@ -204,13 +205,13 @@
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-card:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-card:hover {
   border-color: var(--ui-border-strong);
   box-shadow: none;
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-icon-box {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-icon-box {
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
@@ -222,12 +223,12 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-icon-box svg {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-icon-box svg {
   width: 16px;
   height: 16px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.kpi-label, .ins-kpi-label) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.kpi-label, .ins-kpi-label) {
   color: var(--ui-text-3);
   font-size: var(--ui-fs-12);
   font-weight: 500;
@@ -235,7 +236,7 @@
   text-transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-value {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-value {
   color: var(--ui-text);
   font-size: var(--ui-fs-20);
   font-weight: 700;
@@ -243,7 +244,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-kpi {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-kpi {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
@@ -251,20 +252,20 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-kpi-value {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-kpi-value {
   color: var(--ui-text);
   font-variant-numeric: tabular-nums;
 }
 
 /* ─── Tables ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.leads-table-container, .bookings-table-container, .site-visits-table-container, .payments-table-container, .activities-table-card) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-table-container, .bookings-table-container, .site-visits-table-container, .payments-table-container, .activities-table-card) {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) th {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) th {
   padding: 10px 14px;
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-surface-2);
@@ -276,7 +277,7 @@
   white-space: nowrap;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) td {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) td {
   padding: 10px 14px;
   border-bottom: 1px solid var(--ui-border);
   color: var(--ui-text);
@@ -285,20 +286,20 @@
   vertical-align: middle;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr {
   background: transparent;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr:hover {
   background: var(--ui-surface-hover);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr:last-child td {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) tbody tr:last-child td {
   border-bottom: 0;
 }
 
 /* ─── Row actions ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.crm-action-btn, .btn-action-icon) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.crm-action-btn, .btn-action-icon) {
   width: 30px;
   height: 30px;
   border: 1px solid var(--ui-border);
@@ -309,7 +310,7 @@
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.crm-action-btn, .btn-action-icon):hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.crm-action-btn, .btn-action-icon):hover:not(:disabled) {
   border-color: var(--ui-border-strong);
   background: var(--ui-surface-2);
   color: var(--ui-text);
@@ -317,14 +318,14 @@
   transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.crm-action-btn.delete-btn, .btn-action-icon.delete):hover:not(:disabled) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.crm-action-btn.delete-btn, .btn-action-icon.delete):hover:not(:disabled) {
   border-color: var(--ui-danger-border);
   background: var(--ui-danger-bg);
   color: var(--ui-danger);
 }
 
 /* ─── Pagination ─── */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.pagination-btn, .pagination-page-btn) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.pagination-btn, .pagination-page-btn) {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface);
@@ -333,7 +334,7 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .pagination-page-btn.active {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .pagination-page-btn.active {
   border-color: var(--ui-primary);
   background: var(--ui-primary);
   color: var(--ui-on-primary);
@@ -342,7 +343,7 @@
 
 @media (max-width: 768px) {
   /* Touch layouts: row actions and pager buttons get a 36px target. */
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.crm-action-btn, .btn-action-icon, .pagination-btn, .pagination-page-btn) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.crm-action-btn, .btn-action-icon, .pagination-btn, .pagination-page-btn) {
     min-width: 36px;
     min-height: 36px;
   }
@@ -351,36 +352,36 @@
 /* ─── Per-screen fit ─── */
 
 /* Date-and-time cells break once ("03 Dec 2026," / "03:43 pm") instead of four times. */
-.dashboard-wrapper.ws-real-estate .dashboard-content table.leads-table td > .text-sm.text-muted {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table.leads-table td > .text-sm.text-muted {
   display: inline-block;
   min-width: 96px;
 }
 
 /* Tasks: the filter tiles keep their status colours; labels follow the shared case and size. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .task-kpi-label {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .task-kpi-label {
   font-size: var(--ui-fs-12);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .task-kpi-card {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .task-kpi-card {
   border-radius: var(--ui-radius);
   box-shadow: none;
 }
 
 /* Contacts: ten columns. Tighter cell gutters keep the row actions on screen at 1440. */
-.dashboard-wrapper.ws-real-estate .dashboard-content table.leads-table:has(.contact-status-stack) :is(th, td) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table.leads-table:has(.contact-status-stack) :is(th, td) {
   padding-inline: 8px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content table.leads-table:has(.contact-status-stack) :is(th, td):first-child {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table.leads-table:has(.contact-status-stack) :is(th, td):first-child {
   padding-inline-start: 14px;
 }
 
 /* ─── Property cards ─── */
 /* Flat surface, hairline border, neutral text. Status and listing badges keep their meaning. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
@@ -388,30 +389,30 @@
   transition: border-color var(--ui-dur) var(--ui-ease);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card:hover {
   transform: none;
   border-color: var(--ui-border-strong);
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card-cover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card-cover {
   height: 160px;
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card-placeholder {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card-placeholder {
   background: var(--ui-surface-2);
   color: var(--ui-text-3);
   font-size: var(--ui-fs-13);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card-placeholder svg {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card-placeholder svg {
   width: 28px;
   height: 28px;
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-price-tag {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-price-tag {
   border: 0;
   border-radius: var(--ui-radius-sm);
   background: rgba(15, 23, 42, 0.88);
@@ -425,27 +426,27 @@
   -webkit-backdrop-filter: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card-body {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card-body {
   padding: 14px 16px 12px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-card-title,
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card:hover .property-card-title {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-card-title,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card:hover .property-card-title {
   color: var(--ui-text);
   font-size: 15px;
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-location,
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-location svg {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-location,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-location svg {
   color: var(--ui-text-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-location {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-location {
   font-size: var(--ui-fs-13);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-specs-pills {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-specs-pills {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -455,19 +456,19 @@
   min-height: 20px;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-spec-item {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-spec-item {
   font-weight: 500;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-spec-item svg {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-spec-item svg {
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-footer-row {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-footer-row {
   border-top-color: var(--ui-border);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .property-card .property-building-tag {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card .property-building-tag {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface-2);
@@ -477,14 +478,14 @@
 }
 
 /* Activities: the due-date column gets the room the priority and related columns had to spare. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .activities-table .col-type { width: 7%; }
-.dashboard-wrapper.ws-real-estate .dashboard-content .activities-table .col-related { width: 18%; }
-.dashboard-wrapper.ws-real-estate .dashboard-content .activities-table .col-priority { width: 8%; }
-.dashboard-wrapper.ws-real-estate .dashboard-content .activities-table .col-due { width: 13%; }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .activities-table .col-type { width: 7%; }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .activities-table .col-related { width: 18%; }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .activities-table .col-priority { width: 8%; }
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .activities-table .col-due { width: 13%; }
 
 /* ─── Project, building and requirement cards ─── */
 /* Same treatment as property cards: one flat surface, a hairline border, no lift on hover. */
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.project-card, .building-card, .requirement-card) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.project-card, .building-card, .requirement-card) {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
@@ -492,77 +493,77 @@
   transition: border-color var(--ui-dur) var(--ui-ease);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.project-card, .building-card, .requirement-card):hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.project-card, .building-card, .requirement-card):hover {
   transform: none;
   border-color: var(--ui-border-strong);
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .project-card .project-name,
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card .building-title,
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card:hover .building-title {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .project-card .project-name,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card .building-title,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card:hover .building-title {
   color: var(--ui-text);
   font-size: 15px;
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .project-card .project-name:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .project-card .project-name:hover {
   color: var(--ui-primary-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .project-card .project-card-footer {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .project-card .project-card-footer {
   border-top-color: var(--ui-border);
   background: transparent;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .project-card .progress-track {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .project-card .progress-track {
   border: 0;
   background: var(--ui-chart-track);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .project-card .progress-fill {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .project-card .progress-fill {
   background: var(--ui-chart-1);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card .building-card-media,
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card .building-card-placeholder {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card .building-card-media,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card .building-card-placeholder {
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card .building-meta-grid {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card .building-meta-grid {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .building-card .building-card-footer {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .building-card .building-card-footer {
   border-top-color: var(--ui-border);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .requirement-card .card-top-accent {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .requirement-card .card-top-accent {
   display: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .requirement-card .requirement-budget-box,
-.dashboard-wrapper.ws-real-estate .dashboard-content .requirement-card:hover .requirement-budget-box {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .requirement-card .requirement-budget-box,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .requirement-card:hover .requirement-budget-box {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: var(--ui-surface-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .requirement-card .req-spec-item,
-.dashboard-wrapper.ws-real-estate .dashboard-content .requirement-card:hover .req-spec-item {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .requirement-card .req-spec-item,
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .requirement-card:hover .req-spec-item {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-sm);
   background: transparent;
 }
 
 /* Rentals: the page sets fixed cell heights on top of padding; let padding alone set the row height. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .rentals-page table.leads-table :is(th, td) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .rentals-page table.leads-table :is(th, td) {
   height: auto;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .rentals-page .rentals-tab.is-active {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .rentals-page .rentals-tab.is-active {
   background: var(--ui-primary);
   color: var(--ui-on-primary);
   box-shadow: none;
@@ -570,25 +571,25 @@
 
 @media (max-width: 768px) {
   /* Touch layouts: view switches, compact row buttons and card actions reach a 36px target. */
-  .dashboard-wrapper.ws-real-estate .dashboard-content :is(.toggle-btn, .view-segment-btn, .btn-secondary.ins-btn-sm, .doc-action-btn, .btn-auto-match-mini, .btn-manual-match-mini) {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.toggle-btn, .view-segment-btn, .btn-secondary.ins-btn-sm, .doc-action-btn, .btn-auto-match-mini, .btn-manual-match-mini) {
     min-height: 36px;
   }
 
-  .dashboard-wrapper.ws-real-estate .dashboard-content .doc-action-btn {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .doc-action-btn {
     min-width: 36px;
   }
 }
 
 @media (max-width: 768px) {
   /* The table scrolls sideways here, so columns need not collapse to one word per line. */
-  .dashboard-wrapper.ws-real-estate .dashboard-content table.leads-table td {
+  .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table.leads-table td {
     min-width: 96px;
   }
 }
 
 /* ─── Detail pages (booking request, rental agreement) ─── */
 /* Panels, panel titles, tabs and notices on the pages built from the shared "ins-" blocks. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-card {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-card {
   padding: 16px 20px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
@@ -596,101 +597,101 @@
   box-shadow: none;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-card-title {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-card-title {
   margin: 0 0 12px;
   color: var(--ui-text);
   font-size: var(--ui-fs-14);
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-card-title small {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-card-title small {
   color: var(--ui-text-3);
   font-size: var(--ui-fs-12);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-tabs {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-tabs {
   border-bottom-color: var(--ui-border);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-tab {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-tab {
   padding: 8px 14px;
   color: var(--ui-text-3);
   font-size: var(--ui-fs-13);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-tab:hover {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-tab:hover {
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-tab.active {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-tab.active {
   border-bottom-color: var(--ui-primary);
   color: var(--ui-primary-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-alert {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-alert {
   border-radius: var(--ui-radius-sm);
   font-size: var(--ui-fs-13);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-alert.error {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-alert.error {
   border-color: var(--ui-danger-border);
   background: var(--ui-danger-bg);
   color: var(--ui-danger);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-alert.success {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-alert.success {
   border-color: var(--ui-success-border);
   background: var(--ui-success-bg);
   color: var(--ui-success);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-alert.info {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-alert.info {
   border-color: var(--ui-info-border);
   background: var(--ui-info-bg);
   color: var(--ui-info);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-empty {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-empty {
   color: var(--ui-text-3);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-empty h3 {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-empty h3 {
   color: var(--ui-text);
   font-size: var(--ui-fs-14);
   font-weight: 600;
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-skeleton {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-skeleton {
   border-radius: var(--ui-radius);
 }
 
 /* Inline links on detail pages read from the primary text colour in both themes. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-page {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-page {
   --accent-color: var(--ui-primary-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .ins-page .bj-fact a {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .ins-page .bj-fact a {
   color: var(--ui-primary-text);
 }
 
 /* ─── Pagination bar ───
    Pagination.css paints the bar and its disabled buttons in fixed greys; inside the real-estate
    workspace they follow the workspace surfaces instead, so the bar reads as the table's footer. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .pagination-container {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .pagination-container {
   border-top-color: var(--ui-border);
   background: var(--ui-surface);
   color: var(--ui-text-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content :is(.pagination-info, .pagination-page-indicator) {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.pagination-info, .pagination-page-indicator) {
   color: var(--ui-text-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .pagination-info strong {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .pagination-info strong {
   color: var(--ui-text);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .pagination-btn:disabled {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .pagination-btn:disabled {
   border-color: var(--ui-border);
   background: var(--ui-surface-2);
   color: var(--ui-text-3);
@@ -699,46 +700,46 @@
 /* ─── Status badges, dark theme ───
    Leads.css gives each status one text colour for both themes. On the dark workspace cards those
    fall under 4.5:1, so the dark theme uses a lighter tint of the same hue (backgrounds unchanged). */
-body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-new {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-new {
   color: #8bb8f2;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-contacted {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-contacted {
   color: #f2b56b;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-qualified {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-qualified {
   color: #7ad9a3;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-converted {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-converted {
   color: #6fdc9c;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-lost {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-lost {
   color: #f5a19b;
 }
 
 /* ─── Users screen ───
    Users.css paints the search box and table in fixed greys; in the real-estate workspace they
    follow the workspace surfaces like the other lists. */
-.dashboard-wrapper.ws-real-estate .dashboard-content .users-page .search-users-box {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .users-page .search-users-box {
   border-color: var(--ui-border);
   background-color: var(--ui-surface);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .users-page .users-table-container {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .users-page .users-table-container {
   border-color: var(--ui-border);
   background: var(--ui-surface);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .users-page .full-width-table th {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .users-page .full-width-table th {
   border-bottom-color: var(--ui-border);
   background: var(--ui-surface-2);
   color: var(--ui-text-2);
 }
 
-.dashboard-wrapper.ws-real-estate .dashboard-content .users-page .full-width-table td {
+.dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .users-page .full-width-table td {
   border-bottom-color: var(--ui-border);
 }
 
@@ -747,71 +748,71 @@ body.dark:has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-lost 
    workspace cards those fall under 4.5:1, so the dark theme swaps each for a lighter tint of the
    same hue. Light theme is untouched. The inline ones are matched on the exact `color` declaration
    (not `background-color` or `border-color`) and need !important to beat the style attribute. */
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is(.lead-view-label, .lead-history-muted, .em-muted, .ins-kpi-note, .leads-results-count) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.lead-view-label, .lead-history-muted, .em-muted, .ins-kpi-note, .leads-results-count) {
   color: var(--ui-text-3);
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is(.badge-sold, .badge-cancelled) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.badge-sold, .badge-cancelled) {
   color: #fca5a5;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is(.badge-inactive, .badge-noshow) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.badge-inactive, .badge-noshow) {
   color: #cbd5e1;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .ins-rank {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-rank {
   color: #8bb8f2;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .ins-rank.top {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-rank.top {
   color: #f2c26b;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .users-page .btn-icon.btn-resend {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .btn-icon.btn-resend {
   color: #c39bd3;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .dashboard-content .recharts-legend-item-text {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .dashboard-content .recharts-legend-item-text {
   color: var(--ui-text-2) !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(100, 116, 139)"], [style*="; color: rgb(100, 116, 139)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(100, 116, 139)"], [style*="; color: rgb(100, 116, 139)"]) {
   color: var(--ui-text-3) !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(8, 145, 178)"], [style*="; color: rgb(8, 145, 178)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(8, 145, 178)"], [style*="; color: rgb(8, 145, 178)"]) {
   color: #5cc8e0 !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(239, 68, 68)"], [style*="; color: rgb(239, 68, 68)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(239, 68, 68)"], [style*="; color: rgb(239, 68, 68)"]) {
   color: #f79a9a !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(2, 132, 199)"], [style*="; color: rgb(2, 132, 199)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(2, 132, 199)"], [style*="; color: rgb(2, 132, 199)"]) {
   color: #6cc0f0 !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(5, 150, 105)"], [style*="; color: rgb(5, 150, 105)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(5, 150, 105)"], [style*="; color: rgb(5, 150, 105)"]) {
   color: #6ee0b0 !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(37, 99, 235)"], [style*="; color: rgb(37, 99, 235)"]) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(37, 99, 235)"], [style*="; color: rgb(37, 99, 235)"]) {
   color: #8bb8f2 !important;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .dashboard-content :is(.ins-pager, .leads-loading, .users-page .loading-state) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .dashboard-content :is(.ins-pager, .leads-loading, .users-page .loading-state) {
   color: var(--ui-text-3);
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .dashboard-content .ins-pager {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .dashboard-content .ins-pager {
   border-top-color: var(--ui-border);
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .users-page .btn-icon:not(.btn-resend) {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .btn-icon:not(.btn-resend) {
   color: #8bb8f2;
 }
 
-body.dark:has(.dashboard-wrapper.ws-real-estate) .property-sold-stamp {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .property-sold-stamp {
   color: #f87171;
 }
 
@@ -819,40 +820,40 @@ body.dark:has(.dashboard-wrapper.ws-real-estate) .property-sold-stamp {
    Initials are white on a fixed mid blue (3.1 to 3.7:1). In the real-estate workspace every avatar
    uses the workspace primary, which carries white text in both themes. Deals sets its avatar colour
    inline, hence !important. */
-body:has(.dashboard-wrapper.ws-real-estate) :is(.profile-avatar, .task-user-avatar) {
+body:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.profile-avatar, .task-user-avatar) {
   background: var(--ui-primary);
 }
 
-body:has(.dashboard-wrapper.ws-real-estate) .lead-avatar {
+body:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-avatar {
   background: var(--ui-primary) !important;
 }
 
 /* ─── Users screen, light theme: badge and link text ───
    Users.css uses mid-tone text on pale tints (2.6 to 3.7:1). Same hues, darker text. */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .users-page .status-badge.active {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .status-badge.active {
   color: #1a7a43;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .users-page .status-badge.pending {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .status-badge.pending {
   color: #9c4a00;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .users-page .status-badge.expired {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .status-badge.expired {
   color: #b03a2e;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .users-page .status-badge.inactive {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .status-badge.inactive {
   color: #5f6b6c;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .users-page .btn-icon:not(.btn-resend) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .users-page .btn-icon:not(.btn-resend) {
   color: #2b6cb0;
 }
 
 /* ─── Tasks screen, dark theme ───
    Tasks.css tuned its dark surfaces to the old navy page; on Slate its cards were darker than every
    other screen's. Its own variables are re-pointed at the workspace surfaces. */
-body.dark:has(.dashboard-wrapper.ws-real-estate) .tasks-page {
+body.dark:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .tasks-page {
   --tk-surface: var(--ui-surface);
   --tk-surface-2: var(--ui-surface-2);
   --tk-border: var(--ui-border);
@@ -864,96 +865,96 @@ body.dark:has(.dashboard-wrapper.ws-real-estate) .tasks-page {
    The same page rules that needed lighter tints in dark need darker ones in light: mid-tone text on
    white or on a pale tint of its own hue sat between 1.9 and 4.4:1. Hues are kept, only the text is
    darker; backgrounds and borders are untouched. Dark theme is not affected by anything below. */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is(.lead-view-label, .lead-history-muted, .em-muted, .ins-kpi-note, .leads-results-count, .ins-pager, .leads-loading, .text-dim, .sc-profile-trigger-sub) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.lead-view-label, .lead-history-muted, .em-muted, .ins-kpi-note, .leads-results-count, .ins-pager, .leads-loading, .text-dim, .sc-profile-trigger-sub) {
   color: var(--ui-text-3);
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .dashboard-content .recharts-legend-item-text {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .dashboard-content .recharts-legend-item-text {
   color: var(--ui-text-2) !important;
 }
 
 /* Lead, account and deal status */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-new { color: #1f5fae; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-contacted { color: #a04a08; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-qualified { color: #25734a; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-converted { color: #166b34; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .lead-status-badge.status-lost { color: #b52a2a; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-new { color: #1f5fae; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-contacted { color: #a04a08; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-qualified { color: #25734a; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-converted { color: #166b34; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .lead-status-badge.status-lost { color: #b52a2a; }
 
 /* Lead scoring */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-badge.hot { color: #b52a2a; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-badge.warm { color: #9c4a00; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-badge.cold { color: #1f5fae; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-badge.converted { color: #25734a; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-badge.dead { color: #4a5568; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-rank { color: #1f5fae; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ins-rank.top { color: #7b4f0e; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-badge.hot { color: #b52a2a; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-badge.warm { color: #9c4a00; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-badge.cold { color: #1f5fae; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-badge.converted { color: #25734a; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-badge.dead { color: #4a5568; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-rank { color: #1f5fae; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-rank.top { color: #7b4f0e; }
 
 /* Contacts */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .contact-pill.tone-neutral { color: #475569; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .contact-pill.tone-info { color: #1d4ed8; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .contact-pill.tone-success { color: #047857; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .contact-pill.tone-warning { color: #9a4a07; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .contact-pill.tone-danger { color: #b91c1c; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .contact-pill.tone-neutral { color: #475569; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .contact-pill.tone-info { color: #1d4ed8; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .contact-pill.tone-success { color: #047857; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .contact-pill.tone-warning { color: #9a4a07; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .contact-pill.tone-danger { color: #b91c1c; }
 
 /* Tasks */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .activity-priority-badge.priority-high { color: #b52a2a; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .activity-priority-badge.priority-medium { color: #a84d0f; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .activity-priority-badge.priority-low { color: #4a5568; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .tasks-page .task-overdue-tag { color: #b91c1c; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .activity-priority-badge.priority-high { color: #b52a2a; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .activity-priority-badge.priority-medium { color: #a84d0f; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .activity-priority-badge.priority-low { color: #4a5568; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .tasks-page .task-overdue-tag { color: #b91c1c; }
 
 /* Properties, site visits, bookings */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is(.badge-inactive, .badge-noshow) { color: #475569; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .property-sold-stamp { color: #c62828; }
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .btn-overdue-collections:not(:hover) { color: #be123c; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is(.badge-inactive, .badge-noshow) { color: #475569; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .property-sold-stamp { color: #c62828; }
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .btn-overdue-collections:not(:hover) { color: #be123c; }
 
 /* Inline colours, matched on the exact `color` declaration as in the dark block above. */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(100, 116, 139)"], [style*="; color: rgb(100, 116, 139)"], [style^="color: rgb(148, 163, 184)"], [style*="; color: rgb(148, 163, 184)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(100, 116, 139)"], [style*="; color: rgb(100, 116, 139)"], [style^="color: rgb(148, 163, 184)"], [style*="; color: rgb(148, 163, 184)"]) {
   color: var(--ui-text-3) !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(8, 145, 178)"], [style*="; color: rgb(8, 145, 178)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(8, 145, 178)"], [style*="; color: rgb(8, 145, 178)"]) {
   color: #0e7490 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(2, 132, 199)"], [style*="; color: rgb(2, 132, 199)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(2, 132, 199)"], [style*="; color: rgb(2, 132, 199)"]) {
   color: #0369a1 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(217, 119, 6)"], [style*="; color: rgb(217, 119, 6)"], [style^="color: rgb(245, 158, 11)"], [style*="; color: rgb(245, 158, 11)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(217, 119, 6)"], [style*="; color: rgb(217, 119, 6)"], [style^="color: rgb(245, 158, 11)"], [style*="; color: rgb(245, 158, 11)"]) {
   color: #b45309 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(239, 68, 68)"], [style*="; color: rgb(239, 68, 68)"], [style^="color: rgb(220, 38, 38)"], [style*="; color: rgb(220, 38, 38)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(239, 68, 68)"], [style*="; color: rgb(239, 68, 68)"], [style^="color: rgb(220, 38, 38)"], [style*="; color: rgb(220, 38, 38)"]) {
   color: #b91c1c !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(229, 62, 62)"], [style*="; color: rgb(229, 62, 62)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(229, 62, 62)"], [style*="; color: rgb(229, 62, 62)"]) {
   color: #c53030 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(231, 76, 60)"], [style*="; color: rgb(231, 76, 60)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(231, 76, 60)"], [style*="; color: rgb(231, 76, 60)"]) {
   color: #c0392b !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(5, 150, 105)"], [style*="; color: rgb(5, 150, 105)"], [style^="color: rgb(16, 185, 129)"], [style*="; color: rgb(16, 185, 129)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(5, 150, 105)"], [style*="; color: rgb(5, 150, 105)"], [style^="color: rgb(16, 185, 129)"], [style*="; color: rgb(16, 185, 129)"]) {
   color: #047857 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) :is([style^="color: rgb(37, 99, 235)"], [style*="; color: rgb(37, 99, 235)"]) {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) :is([style^="color: rgb(37, 99, 235)"], [style*="; color: rgb(37, 99, 235)"]) {
   color: #1d4ed8 !important;
 }
 
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .visit-datetime-badge {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .visit-datetime-badge {
   color: #0e7490;
 }
 
 /* Dashboard split bar: white share labels fail on the light grey "neutral" segment only. */
-body:not(.dark):has(.dashboard-wrapper.ws-real-estate) .ui-tone--neutral .ui-split-share {
+body:not(.dark):has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ui-tone--neutral .ui-split-share {
   color: var(--ui-text);
 }
 
 /* Forecast chart tooltip: rows wear the text colour, not the series colour (the pale "Pipeline value"
    series was unreadable on the tooltip background); the series name is already in each row. */
-body:has(.dashboard-wrapper.ws-real-estate) .ins-chart .recharts-tooltip-item {
+body:has(.dashboard-wrapper:is(.ws-real-estate, .ws-software-company)) .ins-chart .recharts-tooltip-item {
   color: var(--ui-text) !important;
 }

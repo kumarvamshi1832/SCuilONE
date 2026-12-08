@@ -178,7 +178,7 @@ export default function TasksTab({ projectId, canEdit, users, onChanged }: Props
       <div className="swl-panel-head">
         <div>
           <h3 id="tasks-heading">Tasks</h3>
-          <p>Work items tracked against this project. Actual hours come from approved time entries.</p>
+          <p>Work items tracked against this project. Actual hours include all recorded time, whatever its billing status.</p>
         </div>
         {canEdit && (
           <button type="button" className="sw-btn-primary" onClick={() => { action.setError(null); setCreating(emptyForm); }}>

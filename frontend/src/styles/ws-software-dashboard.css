@@ -1,0 +1,771 @@
+/*
+ * Software company workspace: the dashboard (pages/dashboard/SoftwareCompanyDashboard).
+ *
+ * Same data, links, filters and permission states as before; only the presentation changes.
+ *   - The page's own colour variables (--sw-dash-*) are pointed at the shared tokens, so the
+ *     dashboard follows the same palette as the rest of the workspace in light and dark.
+ *   - The twelve KPI tiles become two labelled rows of six compact tiles (three, then two a row
+ *     on smaller screens) with one neutral icon style instead of twelve hues.
+ *   - Status colours carry one meaning each: grey not started, blue or indigo in motion,
+ *     amber waiting, green good, red bad. The donut segments (set in the page file) and the
+ *     status pills below use the same mapping.
+ *   - The three recent lists fit their card at every width, so they never scroll sideways.
+ *
+ * Scope: .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container.
+ */
+
+/* ─── Page variables → shared tokens ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container {
+  --sw-dash-bg: transparent;
+  --sw-dash-text: var(--ui-text);
+  --sw-dash-subtitle: var(--ui-text-3);
+  --sw-dash-card-bg: var(--ui-surface);
+  --sw-dash-card-border: var(--ui-border);
+  --sw-dash-card-shadow: none;
+  --sw-dash-card-hover-border: var(--ui-border-strong);
+  --sw-dash-card-hover-shadow: none;
+  --sw-dash-kpi-value: var(--ui-text);
+  --sw-dash-kpi-label: var(--ui-text-2);
+  --sw-dash-link: var(--ui-primary-text);
+  --sw-dash-link-hover: var(--ui-primary-text);
+  --sw-dash-filter-bg: var(--ui-surface);
+  --sw-dash-filter-border: var(--ui-border-strong);
+  --sw-dash-filter-text: var(--ui-text);
+  --sw-dash-filter-hover-bg: var(--ui-surface-2);
+  --sw-dash-select-bg: transparent;
+  --sw-dash-select-border: transparent;
+  --sw-dash-select-text: var(--ui-primary-text);
+  --sw-dash-table-th-bg: transparent;
+  --sw-dash-table-th-text: var(--ui-text-2);
+  --sw-dash-table-th-border: var(--ui-border);
+  --sw-dash-table-td-border: var(--ui-border);
+  --sw-dash-table-td-text: var(--ui-text);
+  --sw-dash-cell-title: var(--ui-text);
+  --sw-dash-cell-client: var(--ui-text-2);
+  --sw-dash-cell-amount: var(--ui-text);
+  --sw-dash-donut-center: var(--ui-text);
+  --sw-dash-legend-text: var(--ui-text);
+  --sw-dash-legend-muted: var(--ui-text-3);
+  --sw-dash-retry-bg: var(--ui-surface);
+  --sw-dash-retry-border: var(--ui-border-strong);
+  --sw-dash-retry-text: var(--ui-text);
+  --sw-dash-retry-hover: var(--ui-surface-2);
+
+  /* The content area already pads the page; a second padding pushed the dashboard out of line
+     with every other screen. */
+  gap: var(--ui-sp-4);
+  padding: 0;
+  background: transparent;
+  color: var(--ui-text);
+}
+
+/* ─── Header ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-dashboard-header {
+  align-items: flex-start;
+  gap: var(--ui-sp-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-welcome-title {
+  margin: 0;
+  color: var(--ui-text);
+  font-size: var(--ui-fs-20);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-welcome-subtitle {
+  margin: 2px 0 0;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+  line-height: 1.4;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn {
+  min-height: var(--ui-control-h);
+  padding: 8px 12px;
+  gap: 6px;
+  border-radius: var(--ui-radius-sm);
+  font-family: inherit;
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  line-height: 18px;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn:hover {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn svg {
+  flex-shrink: 0;
+  stroke: var(--ui-text-3);
+}
+
+/* The calendar glyph shares a class name with the icon buttons of the list screens. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn .sw-btn-icon {
+  width: 15px;
+  height: 15px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Today's date is information, not an action: it reads as plain text ahead of the buttons. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn[title="Current session date"] {
+  order: -1;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-text-3);
+  font-weight: 500;
+  cursor: default;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn[title="Current session date"] .sw-chevron-icon {
+  display: none;
+}
+
+/* ─── Section headings ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-section-heading {
+  margin: var(--ui-sp-1) 0 calc(var(--ui-sp-2) * -1);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+}
+
+/* ─── KPI tiles ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--ui-sp-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label icon"
+    "value value"
+    "link link";
+  align-items: center;
+  column-gap: var(--ui-sp-2);
+  row-gap: 2px;
+  position: relative;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius);
+  box-shadow: none;
+  transform: none;
+  transition: border-color 0.15s ease;
+}
+
+/* The whole tile opens the same link as its "View …" text, so the target is the tile, not 18px of text. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-card .sw-btn-retry-inline {
+  position: relative;
+  z-index: 1;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-card:focus-within {
+  border-color: var(--ui-primary);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-card:hover {
+  border-color: var(--ui-border-strong);
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-card-header {
+  grid-area: icon;
+  margin: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--ui-text-3);
+}
+
+/* Only the two tiles whose colour means something keep one: money won, work overdue. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box.bg-emerald-tint {
+  background: var(--ui-success-bg);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box.bg-emerald-tint svg {
+  stroke: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box.bg-rose-tint {
+  background: var(--ui-danger-bg);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-icon-box.bg-rose-tint svg {
+  stroke: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-label {
+  grid-area: label;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+  font-weight: 500;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-value-row {
+  grid-area: value;
+  align-items: center;
+  min-height: 32px;
+  margin: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-value {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-24) !important;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-link {
+  grid-area: link;
+  justify-self: start;
+  margin: 0;
+  color: var(--ui-primary-text);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-kpi-restricted, .sw-kpi-error, .sw-kpi-loading) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ui-fs-13) !important;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-restricted {
+  color: var(--ui-text-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-error {
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-loading {
+  color: var(--ui-text-3);
+}
+
+/* ─── Cards (charts and recent lists) ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-charts-grid, .sw-tables-grid) {
+  gap: var(--ui-sp-3);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-chart-card, .sw-table-card) {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-chart-card-header, .sw-table-card-header) {
+  gap: var(--ui-sp-2);
+  min-height: var(--ui-control-h-sm);
+  margin-bottom: var(--ui-sp-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-chart-title, .sw-table-card-title) {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* "All projects →" and "View all": quiet text links, not a second kind of button. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-select-filter, .sw-view-all-link) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-control-h-sm);
+  padding: 4px 6px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-primary-text);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-select-filter.is-interactive, .sw-view-all-link):hover {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+  text-decoration: none;
+  box-shadow: none;
+  transform: none;
+}
+
+/* ─── Donut charts ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-container {
+  gap: var(--ui-sp-4);
+  padding: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-center-num {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-20);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-center-text {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-12);
+  font-weight: 500;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-center-label.is-interactive:hover :is(.sw-donut-center-num, .sw-donut-center-text) {
+  color: var(--ui-primary-text);
+  font-weight: inherit;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-center-label.is-interactive:hover .sw-donut-center-num {
+  font-weight: 700;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-legend {
+  gap: 2px;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-item {
+  gap: var(--ui-sp-2);
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-item.is-interactive:hover {
+  border-color: transparent;
+  background: var(--ui-surface-2);
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-left {
+  min-width: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-name,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-item.is-interactive:hover .sw-legend-name {
+  overflow: hidden;
+  color: var(--ui-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-dot,
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-item.is-interactive:hover .sw-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  box-shadow: none;
+  transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-right {
+  color: var(--ui-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-chart-custom-tooltip {
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-12);
+  box-shadow: var(--ui-shadow-overlay);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tooltip-title {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tooltip-count {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tooltip-hint {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-12);
+}
+
+/* Keyboard focus on everything that can be clicked. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-date-filter-btn, .sw-kpi-link, .sw-select-filter, .sw-view-all-link, .sw-legend-item.is-interactive, .sw-donut-center-label.is-interactive, .sw-btn-retry-inline, .sw-empty-cell a):focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 2px;
+}
+
+/* ─── Recent lists ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-table-card {
+  container-type: inline-size;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-table-responsive {
+  overflow-x: hidden;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table th {
+  padding: 8px;
+  border-bottom: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td {
+  height: 40px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-13);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* The name cell was a flex box, which takes it out of the table's column sizing. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td.sw-cell-title {
+  display: table-cell;
+  max-width: none;
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table .sw-title-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The row dot cycled through five colours by row number; the status pill already says the state. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table .sw-project-dot {
+  display: none;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td.sw-cell-client {
+  max-width: none;
+  color: var(--ui-text-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td.sw-cell-code {
+  color: var(--ui-text-2);
+  font-family: inherit;
+  font-size: var(--ui-fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td.sw-cell-date {
+  color: var(--ui-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td.sw-cell-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Column widths: status and figures are fixed, names take what is left.
+   Projects: name, client, status, start date. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(1) th:nth-child(2) { width: 28%; }
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(1) th:nth-child(3) { width: 104px; }
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(1) th:nth-child(4) { width: 96px; }
+
+/* Requirements: title, client, status. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(2) th:nth-child(2) { width: 34%; }
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(2) th:nth-child(3) { width: 104px; }
+
+/* Estimates: number, title, amount, status. */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(3) th:nth-child(1) { width: 30%; }
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(3) th:nth-child(3) { width: 92px; }
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(3) th:nth-child(4) { width: 100px; }
+
+/* In a narrow card the least useful column steps aside (the full list is one click away). */
+@container (max-width: 400px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(1) :is(th, td:not([colspan])):nth-child(4),
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-tables-grid > .sw-table-card:nth-child(3) :is(th, td:not([colspan])):nth-child(1) {
+    display: none;
+  }
+}
+
+/* ─── Status pills: same meaning as the donut segments ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 1px solid var(--ui-neutral-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-planned, .pill-new, .pill-draft, .pill-default) {
+  border-color: var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-discovery, .pill-estimating, .pill-sent) {
+  border-color: var(--ui-info-border);
+  background: var(--ui-info-bg);
+  color: var(--ui-info);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-active, .pill-proposal) {
+  border-color: var(--sw-primary-border);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-text);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-completed, .pill-approved, .pill-accepted) {
+  border-color: var(--ui-success-border);
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-hold, .pill-expired) {
+  border-color: var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-status-pill:is(.pill-cancelled, .pill-rejected) {
+  border-color: var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+/* ─── Empty, restricted and error states ─── */
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-compact-table td:is(.sw-empty-cell, [colspan]) {
+  height: auto;
+  padding: var(--ui-sp-5) var(--ui-sp-2);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+  text-align: center;
+  white-space: normal;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-empty-cell a {
+  margin-left: 6px;
+  color: var(--ui-primary-text);
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-restricted-state .sw-restricted-icon {
+  display: inline-flex;
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-24);
+  line-height: 1;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-restricted-state .sw-restricted-title {
+  color: var(--ui-text);
+  font-size: var(--ui-fs-14);
+  font-weight: 600;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-restricted-state .sw-restricted-detail {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-table-restricted-notice span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-13);
+  white-space: normal;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-table-restricted-notice span.sw-table-error-text {
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-btn-retry-inline {
+  min-height: var(--ui-control-h-sm);
+  padding: 5px 10px !important;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-12) !important;
+  font-weight: 600;
+  line-height: 16px;
+  box-sizing: border-box;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-btn-retry-inline:hover {
+  background: var(--ui-surface-2);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-alert-banner {
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-fs-13);
+  line-height: 1.45;
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-alert-warning {
+  border: 1px solid var(--ui-warning-border);
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-alert-error {
+  border: 1px solid var(--ui-danger-border);
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+}
+
+.dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container :is(.sw-state-card, .sw-empty-box, .sw-donut-empty) {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+}
+
+/* ─── Narrower screens ─── */
+@media (max-width: 1279px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* One column of charts: keep the ring and its legend together instead of a page-wide gap. */
+@media (max-width: 1200px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-container {
+    justify-content: flex-start;
+    gap: var(--ui-sp-6);
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-legend {
+    max-width: 360px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn {
+    min-height: 40px;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-legend-item {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ui-sp-2);
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-value {
+    font-size: var(--ui-fs-20) !important;
+    line-height: 28px;
+  }
+
+  /* Two tiles a row leave too little room for "Open Opportunities" on one line. */
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-kpi-label {
+    line-height: 16px;
+    white-space: normal;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-header-actions {
+    width: 100%;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-header-actions > :is(a, button):not([title="Current session date"]) {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-date-filter-btn[title="Current session date"] {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .dashboard-wrapper.ws-software-company .dashboard-content .sw-dashboard-container .sw-donut-container {
+    gap: var(--ui-sp-3);
+  }
+}
