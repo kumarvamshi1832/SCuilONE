@@ -27,7 +27,7 @@ from app.services.audit_service import log_audit
 from app.schemas.software_invoice import (
     GenerateInvoiceFromTimeRequest,
     SoftwareCreditNoteCreate, SoftwareInvoiceCreate, SoftwareInvoicePaymentCreate,
-    SoftwareInvoicePaymentReverse, SoftwareInvoiceResponse, SoftwareInvoiceStatusUpdate,
+    SoftwareInvoicePaymentReverse, SoftwareInvoicePaymentVerify, SoftwareInvoiceResponse, SoftwareInvoiceStatusUpdate,
 )
 from app.services.document_numbers import next_unused_number
 from app.services.hourly_deal_completion import maybe_mark_hourly_deal_won
@@ -833,6 +833,45 @@ def billing_summary(project_id: uuid.UUID | None = None,
     return {"items": [{k: (str(v) if isinstance(v, Decimal) else v) for k, v in row.items()} for row in totals.values()]}
 
 
+@router.get("/payments/pending-verification", dependencies=[Depends(require_permission("software_invoice.view"))])
+def list_pending_payment_verifications(
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, _ = get_context(current_user)
+    rows = (
+        db.query(SoftwareInvoicePayment, SoftwareInvoice)
+        .join(SoftwareInvoice, SoftwareInvoice.id == SoftwareInvoicePayment.invoice_id)
+        .filter(
+            SoftwareInvoicePayment.tenant_id == tenant_id,
+            SoftwareInvoice.tenant_id == tenant_id,
+            SoftwareInvoicePayment.status == "Under Verification",
+        )
+        .order_by(SoftwareInvoicePayment.created_at.asc())
+        .all()
+    )
+    return [
+        {
+            "payment_id": str(p.id),
+            "invoice_id": str(inv.id),
+            "invoice_number": inv.invoice_number,
+            "project_id": str(inv.project_id),
+            "currency": inv.currency,
+            "invoice_total": float(inv.total_amount),
+            "amount": float(p.amount),
+            "payment_method": p.payment_method,
+            "transaction_reference": p.transaction_reference,
+            "payment_date": p.payment_date,
+            "proof_document_url": p.proof_document_url,
+            "notes": p.notes,
+            "submitted_by_portal_user_id": str(p.submitted_by_portal_user_id) if p.submitted_by_portal_user_id else None,
+            "status": p.status,
+            "created_at": p.created_at,
+        }
+        for p, inv in rows
+    ]
+
+
 @router.get("/{invoice_id}", response_model=SoftwareInvoiceResponse, dependencies=[Depends(require_permission("software_invoice.view"))])
 def read_invoice(invoice_id: uuid.UUID, current_user: dict = Depends(require_active_user), db: Session = Depends(get_db)):
     tenant_id, _ = get_context(current_user)
@@ -942,7 +981,7 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
     if transaction_reference:
         duplicate_reference = db.query(SoftwareInvoicePayment.id).filter(
             SoftwareInvoicePayment.tenant_id == tenant_id,
-            SoftwareInvoicePayment.status == "Received",
+            SoftwareInvoicePayment.status.in_(("Under Verification", "Received")),
             func.lower(func.btrim(SoftwareInvoicePayment.payment_method)) == payment_method.lower(),
             func.lower(func.btrim(SoftwareInvoicePayment.transaction_reference)) == transaction_reference.lower(),
         ).first()
@@ -1015,6 +1054,125 @@ def record_invoice_payment(invoice_id: uuid.UUID, data: SoftwareInvoicePaymentCr
         db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
         title=f"Payment Received for {invoice.invoice_number}",
         message=f"We recorded a payment of {invoice.currency} {data.amount} for invoice {invoice.invoice_number}.",
+        event_type="software_payment_received", related_module="software_invoices", related_record_id=invoice.id,
+    )
+    if invoice.status == "Paid":
+        from app.services.webhook_service import enqueue_webhook_event
+        enqueue_webhook_event(db, tenant_id, "invoice.paid", {"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number, "total_amount": str(invoice.total_amount), "currency": invoice.currency})
+    db.commit()
+    return invoice_payload(get_invoice(db, tenant_id, invoice.id))
+
+
+@router.post("/{invoice_id}/payments/{payment_id}/verify", response_model=SoftwareInvoiceResponse,
+             dependencies=[Depends(require_permission("software_invoice.payment.create"))])
+def verify_portal_invoice_payment(
+    invoice_id: uuid.UUID,
+    payment_id: uuid.UUID,
+    data: SoftwareInvoicePaymentVerify,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id, user_id = get_context(current_user)
+    invoice = get_invoice(db, tenant_id, invoice_id, lock=True)
+    payment = (
+        db.query(SoftwareInvoicePayment)
+        .filter(
+            SoftwareInvoicePayment.id == payment_id,
+            SoftwareInvoicePayment.invoice_id == invoice.id,
+            SoftwareInvoicePayment.tenant_id == tenant_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not payment:
+        raise HTTPException(status_code=404, detail="Invoice payment not found")
+    if payment.status != "Under Verification":
+        raise HTTPException(status_code=409, detail=f"Payment is already '{payment.status}' and cannot be verified again.")
+
+    if data.decision == "Reject":
+        reason = (data.rejection_reason or "").strip()
+        if len(reason) < 3:
+            raise HTTPException(status_code=422, detail="rejection_reason (min 3 chars) is required when rejecting a payment.")
+        payment.status = "Rejected"
+        payment.verified_by = user_id
+        payment.verified_at = utcnow_naive()
+        payment.rejection_reason = reason
+        if data.notes:
+            payment.notes = f"{payment.notes}\n[Staff Rejection]: {data.notes}" if payment.notes else data.notes
+        log_audit(
+            db, tenant_id, user_id, "payment_rejected", "software_invoice", invoice.id,
+            f"Rejected customer payment {payment.id}",
+            after_data={"payment_id": str(payment.id), "amount": payment.amount, "reason": reason},
+        )
+        from app.services.software_notifications import notify_software_customer
+        acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
+        notify_software_customer(
+            db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
+            title=f"Payment Rejected for {invoice.invoice_number}",
+            message=f"Your submitted payment of {invoice.currency} {payment.amount} for {invoice.invoice_number} was rejected: {reason}",
+            event_type="software_payment_rejected", related_module="software_invoices", related_record_id=invoice.id,
+        )
+        db.commit()
+        return invoice_payload(get_invoice(db, tenant_id, invoice.id))
+
+    # Approve path
+    if invoice.status not in {"Sent", "Partially Paid"}:
+        raise HTTPException(status_code=400, detail="Payments can only be approved for Sent or Partially Paid invoices")
+    paid_before = received_total(invoice)
+    credited = credited_total(invoice)
+    balance = money(Decimal(str(invoice.total_amount)) - paid_before - credited)
+    amount = money(Decimal(str(payment.amount)))
+    if amount > balance:
+        raise HTTPException(status_code=400, detail=f"Payment exceeds outstanding balance of {balance}")
+
+    payment.status = "Received"
+    payment.verified_by = user_id
+    payment.verified_at = utcnow_naive()
+    if data.notes:
+        payment.notes = f"{payment.notes}\n[Staff Verified]: {data.notes}" if payment.notes else data.notes
+
+    old_status = invoice.status
+    apply_settlement(db, tenant_id, invoice, paid_before + amount, credited)
+    log_audit(
+        db, tenant_id, user_id, "payment_verified", "software_invoice", invoice.id,
+        f"Verified customer payment {payment.id}",
+        before_data={"amount_paid": paid_before, "status": old_status},
+        after_data={"payment_id": str(payment.id), "payment_amount": amount, "amount_paid": paid_before + amount, "status": invoice.status},
+    )
+
+    contract = db.query(SoftwareContract).filter(
+        SoftwareContract.id == invoice.software_contract_id,
+        SoftwareContract.tenant_id == tenant_id,
+    ).first()
+    if contract and contract.billing_type == "Time & Material":
+        maybe_mark_hourly_deal_won(db, tenant_id, invoice.project_id)
+    elif contract and contract.billing_type == "Fixed Price" and invoice.status == "Paid" and contract.deal_id:
+        deal = db.query(Deal).filter(
+            Deal.id == contract.deal_id, Deal.tenant_id == tenant_id
+        ).with_for_update().first()
+        if deal and deal.amount is not None:
+            deal_invoice_ids = db.query(SoftwareInvoice.id).join(
+                SoftwareContract, SoftwareContract.id == SoftwareInvoice.software_contract_id
+            ).filter(
+                SoftwareInvoice.tenant_id == tenant_id,
+                SoftwareContract.tenant_id == tenant_id,
+                SoftwareContract.deal_id == deal.id,
+            ).subquery()
+            deal_paid = db.query(func.coalesce(func.sum(SoftwareInvoicePayment.amount), 0)).filter(
+                SoftwareInvoicePayment.tenant_id == tenant_id,
+                SoftwareInvoicePayment.invoice_id.in_(db.query(deal_invoice_ids.c.id)),
+                SoftwareInvoicePayment.status == "Received",
+            ).scalar() or Decimal("0.00")
+            if money(Decimal(str(deal_paid))) >= money(Decimal(str(deal.amount))):
+                deal.stage = "Won"
+                deal.updated_at = utcnow_naive()
+
+    from app.services.software_notifications import notify_software_customer
+    acct_id, cont_id = _resolve_invoice_party_ids(db, tenant_id, invoice)
+    notify_software_customer(
+        db, tenant_id=tenant_id, account_id=acct_id, contact_id=cont_id,
+        title=f"Payment Verified for {invoice.invoice_number}",
+        message=f"Your payment of {invoice.currency} {amount} for invoice {invoice.invoice_number} has been verified.",
         event_type="software_payment_received", related_module="software_invoices", related_record_id=invoice.id,
     )
     if invoice.status == "Paid":

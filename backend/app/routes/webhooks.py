@@ -1,3 +1,4 @@
+"""Phase 7: Outgoing Webhooks, Slack Integration, and Inbound GitHub/Jira Webhooks."""
 
 from __future__ import annotations
 
@@ -234,6 +235,45 @@ def list_webhook_deliveries(
 # =============================================================================
 # INBOUND GITHUB & JIRA WEBHOOKS (Per-project secret, no OAuth)
 # =============================================================================
+
+
+@router.get("/inbound", dependencies=[Depends(require_permission("webhook.manage"))])
+@limiter.limit("30/minute")
+def list_project_inbound_webhooks(
+    request: Request,
+    response: Response,
+    current_user: dict = Depends(require_active_user),
+    db: Session = Depends(get_db),
+):
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    rows = (
+        db.query(ProjectInboundWebhook, SoftwareProject)
+        .outerjoin(
+            SoftwareProject,
+            (SoftwareProject.id == ProjectInboundWebhook.project_id)
+            & (SoftwareProject.tenant_id == tenant_id),
+        )
+        .filter(ProjectInboundWebhook.tenant_id == tenant_id)
+        .order_by(ProjectInboundWebhook.updated_at.desc())
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "id": str(cfg.id),
+                "project_id": str(cfg.project_id),
+                "project_name": proj.name if proj else None,
+                "project_code": getattr(proj, "project_code", None) if proj else None,
+                "provider": cfg.provider,
+                "target_status": cfg.target_status,
+                "is_active": cfg.is_active,
+                "webhook_url": f"/api/v1/webhooks/inbound/{cfg.provider}/{cfg.project_id}",
+                "created_at": cfg.created_at,
+                "updated_at": cfg.updated_at,
+            }
+            for cfg, proj in rows
+        ]
+    }
 
 
 @router.post(

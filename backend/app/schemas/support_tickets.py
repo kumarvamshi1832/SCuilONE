@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 TicketStatus = Literal["Open", "In Progress", "Waiting on Customer", "Resolved", "Closed"]
 TicketPriority = Literal["Low", "Medium", "High", "Urgent"]
 TicketSource = Literal["CRM", "Email", "Phone", "Client Portal", "Other"]
-TicketCategory = Literal["General", "Bug", "Technical Support", "Billing", "Feature Request", "Account Access", "Other"]
+TicketCategory = Literal["General", "Bug", "Technical Support", "Technical Issue", "Billing", "Feature Request", "Account Access", "Configuration Request", "General Query", "Maintenance Request", "Other"]
 
 
 class SupportTicketCreate(BaseModel):

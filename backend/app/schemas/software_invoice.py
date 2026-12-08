@@ -44,6 +44,13 @@ class SoftwareInvoicePaymentCreate(BaseModel):
     transaction_reference: str | None = Field(default=None, max_length=150)
     payment_date: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    proof_document_url: str | None = Field(default=None, max_length=500)
+
+
+class SoftwareInvoicePaymentVerify(BaseModel):
+    decision: Literal["Approve", "Reject"]
+    rejection_reason: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=2000)
 
 
 class SoftwareInvoicePaymentReverse(BaseModel):
@@ -105,6 +112,11 @@ class SoftwareInvoicePaymentResponse(BaseModel):
     status: str
     reversed_at: datetime | None
     reversal_reason: str | None
+    proof_document_url: str | None = None
+    submitted_by_portal_user_id: UUID | None = None
+    verified_by: UUID | None = None
+    verified_at: datetime | None = None
+    rejection_reason: str | None = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 

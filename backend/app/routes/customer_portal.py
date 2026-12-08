@@ -57,7 +57,8 @@ from app.models.property_offer import PropertyOffer
 from app.models.site_visit import SiteVisit
 from app.models.software_contract import SoftwareContract
 from app.models.software_estimate import SoftwareEstimate
-from app.models.software_invoice import SoftwareInvoice
+from app.models.software_invoice import SoftwareInvoice, SoftwareInvoicePayment
+from app.schemas.software_invoice import SoftwareInvoicePaymentCreate
 from app.models.software_project import SoftwareProject
 from app.models.software_sprint import SoftwareSprint
 from app.models.support_ticket import SupportTicket, SupportTicketComment
@@ -2150,6 +2151,7 @@ def get_portal_project(
         "deliverables": project.deliverables,
         "status": project.status,
         "priority": project.priority,
+        "budget": project.budget,
         "currency": project.currency,
         "start_date": project.start_date,
         "target_end_date": project.target_end_date,
@@ -2216,6 +2218,119 @@ def get_portal_invoice(
     )
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found for your Account.")
+    return _serialize_portal_invoice(invoice)
+
+
+@router.post("/invoices/{invoice_id}/payments", response_model=PortalInvoiceResponse, status_code=status.HTTP_201_CREATED)
+def portal_submit_invoice_payment(
+    invoice_id: UUID,
+    payload: SoftwareInvoicePaymentCreate,
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    from app.schemas.software_invoice import SoftwareInvoicePaymentCreate  # noqa: F401
+    from sqlalchemy.exc import IntegrityError
+
+    invoice = (
+        db.query(SoftwareInvoice)
+        .join(SoftwareContract, SoftwareContract.id == SoftwareInvoice.software_contract_id)
+        .options(
+            selectinload(SoftwareInvoice.items),
+            selectinload(SoftwareInvoice.payments),
+            selectinload(SoftwareInvoice.credit_notes),
+        )
+        .filter(
+            SoftwareInvoice.id == invoice_id,
+            SoftwareInvoice.tenant_id == portal["tenant_id"],
+            SoftwareContract.tenant_id == portal["tenant_id"],
+            SoftwareContract.account_id == portal["account_id"],
+            SoftwareInvoice.status.in_(VISIBLE_INVOICE_STATUSES),
+        )
+        .with_for_update()
+        .first()
+    )
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found for your Account.")
+    if invoice.status not in {"Sent", "Partially Paid"}:
+        raise HTTPException(status_code=400, detail="Payments can only be submitted for Sent or Partially Paid invoices.")
+
+    payment_method = payload.payment_method.strip()
+    if not payment_method:
+        raise HTTPException(status_code=422, detail="payment_method cannot be blank.")
+    transaction_reference = (payload.transaction_reference or "").strip() or None
+    payment_date = payload.payment_date or date.today()
+    if payment_date > date.today():
+        raise HTTPException(status_code=400, detail="Payment date cannot be in the future.")
+    if payment_date < invoice.issue_date:
+        raise HTTPException(status_code=400, detail="Payment date cannot be before the invoice issue date.")
+
+    received = money(
+        sum((Decimal(str(p.amount)) for p in invoice.payments if p.status == "Received"), Decimal("0.00"))
+    )
+    pending_verification = money(
+        sum((Decimal(str(p.amount)) for p in invoice.payments if p.status == "Under Verification"), Decimal("0.00"))
+    )
+    credited = money(
+        sum((Decimal(str(n.amount)) for n in invoice.credit_notes), Decimal("0.00"))
+    )
+    remaining_submittable = max(
+        money(Decimal(str(invoice.total_amount)) - received - pending_verification - credited),
+        Decimal("0.00"),
+    )
+    amount = money(Decimal(payload.amount))
+    if amount > remaining_submittable:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Payment exceeds remaining unsubmitted balance of {remaining_submittable}.",
+        )
+
+    if transaction_reference:
+        dup = db.query(SoftwareInvoicePayment.id).filter(
+            SoftwareInvoicePayment.tenant_id == portal["tenant_id"],
+            SoftwareInvoicePayment.status.in_(("Under Verification", "Received")),
+            func.lower(func.btrim(SoftwareInvoicePayment.payment_method)) == payment_method.lower(),
+            func.lower(func.btrim(SoftwareInvoicePayment.transaction_reference)) == transaction_reference.lower(),
+        ).first()
+        if dup:
+            raise HTTPException(
+                status_code=409,
+                detail="This payment method and transaction reference has already been submitted.",
+            )
+
+    payment = SoftwareInvoicePayment(
+        tenant_id=portal["tenant_id"],
+        invoice_id=invoice.id,
+        created_by=None,
+        submitted_by_portal_user_id=portal["portal_user_id"],
+        amount=amount,
+        payment_method=payment_method,
+        transaction_reference=transaction_reference,
+        payment_date=payment_date,
+        notes=payload.notes,
+        proof_document_url=payload.proof_document_url,
+        status="Under Verification",
+    )
+    db.add(payment)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This payment method and transaction reference has already been submitted.",
+        ) from exc
+
+    _notify_staff_user(
+        db,
+        portal["tenant_id"],
+        invoice.created_by,
+        f"Customer submitted payment for {invoice.invoice_number}",
+        f"Customer submitted {invoice.currency} {amount} ({payment_method}) for invoice {invoice.invoice_number}. Please verify.",
+        "software_invoice_payments",
+        payment.id,
+    )
+    db.commit()
+    db.refresh(invoice)
     return _serialize_portal_invoice(invoice)
 
 

@@ -122,7 +122,7 @@ class SoftwareInvoicePayment(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_software_invoice_payments_amount_positive"),
         Index("ix_software_invoice_payments_tenant_invoice", "tenant_id", "invoice_id"),
-        CheckConstraint("status IN ('Received', 'Reversed')", name="ck_software_invoice_payments_status"),
+        CheckConstraint("status IN ('Under Verification', 'Received', 'Rejected', 'Reversed')", name="ck_software_invoice_payments_status"),
         # The same method + transaction reference cannot be recorded twice for
         # a tenant while the payment is still counted (reversed ones free it).
         Index(
@@ -134,7 +134,7 @@ class SoftwareInvoicePayment(Base):
             postgresql_where=text(
                 "transaction_reference IS NOT NULL "
                 "AND btrim(transaction_reference) <> '' "
-                "AND status = 'Received'"
+                "AND status IN ('Under Verification', 'Received')"
             ),
         ),
     )
@@ -153,6 +153,15 @@ class SoftwareInvoicePayment(Base):
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reversed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     reversal_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proof_document_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    submitted_by_portal_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_portal_users.id", ondelete="SET NULL"), nullable=True
+    )
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     invoice: Mapped["SoftwareInvoice"] = relationship("SoftwareInvoice", back_populates="payments")
 

@@ -161,7 +161,21 @@ def create_amc(
         created_by=user_id,
     )
     db.add(amc)
+    db.flush()
     log_audit(db, tenant_id, user_id, "CREATE", "software_amcs", amc.id, f"Created AMC {amc_num}")
+    if payload.send_to_customer and (amc.account_id or amc.contact_id):
+        from app.services.software_crm_service import notify_software_customer
+        notify_software_customer(
+            db,
+            tenant_id=tenant_id,
+            account_id=amc.account_id,
+            contact_id=amc.contact_id,
+            title=f"AMC Offer Ready: {amc_num}",
+            message=f"Annual Maintenance Contract {amc_num} for '{proj.name}' ({amc.currency} {amc.contract_amount:,.2f}) is ready for your acceptance.",
+            event_type="software_amc_sent",
+            related_module="software_amcs",
+            related_record_id=amc.id,
+        )
     db.commit()
     db.refresh(amc)
     return {

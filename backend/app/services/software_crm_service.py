@@ -1,3 +1,4 @@
+"""Business logic services for SCuilONE Software CRM Lifecycle Phases 1, 2, 3, 5, 7, 8, 9."""
 
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
@@ -329,7 +330,7 @@ def compute_project_financial_summary(
         .filter(
             SoftwareInvoice.tenant_id == tenant_id,
             SoftwareInvoice.project_id == project.id,
-            SoftwareInvoice.status != "Cancelled",
+            ~SoftwareInvoice.status.in_(["Cancelled", "Void"]),
         )
         .scalar()
     )
@@ -341,6 +342,7 @@ def compute_project_financial_summary(
             SoftwareCreditNote.tenant_id == tenant_id,
             SoftwareInvoice.tenant_id == tenant_id,
             SoftwareInvoice.project_id == project.id,
+            ~SoftwareInvoice.status.in_(["Cancelled", "Void"]),
         )
         .scalar()
     )

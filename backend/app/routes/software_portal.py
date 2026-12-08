@@ -601,6 +601,44 @@ def portal_list_warranties(request: Request, response: Response, portal: dict = 
     ]
 
 
+@router.get("/amcs")
+@limiter.limit("30/minute")
+def portal_list_amcs(request: Request, response: Response, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
+    rows = (
+        db.query(SoftwareAMC)
+        .filter(
+            SoftwareAMC.tenant_id == portal["tenant_id"],
+            SoftwareAMC.status != "Draft",
+            or_(SoftwareAMC.account_id == portal["account_id"], SoftwareAMC.contact_id == portal["contact_id"]),
+        )
+        .order_by(SoftwareAMC.created_at.desc())
+        .all()
+    )
+    proj_ids = {a.project_id for a in rows if a.project_id}
+    proj_map = {}
+    if proj_ids:
+        for p in db.query(SoftwareProject).filter(SoftwareProject.id.in_(proj_ids)).all():
+            proj_map[p.id] = {"name": p.name, "project_code": getattr(p, "project_code", None)}
+    return [
+        {
+            "id": str(a.id),
+            "amc_number": a.amc_number,
+            "project_id": str(a.project_id),
+            "project_name": proj_map.get(a.project_id, {}).get("name"),
+            "project_code": proj_map.get(a.project_id, {}).get("project_code"),
+            "start_date": a.start_date,
+            "end_date": a.end_date,
+            "maintenance_frequency": a.maintenance_frequency,
+            "contract_amount": float(a.contract_amount),
+            "currency": a.currency,
+            "covered_services": a.covered_services,
+            "status": a.status,
+            "customer_accepted_at": a.customer_accepted_at,
+        }
+        for a in rows
+    ]
+
+
 @router.post("/amcs/{amc_id}/accept")
 @limiter.limit("15/minute")
 def portal_accept_amc(request: Request, response: Response, amc_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):

@@ -722,16 +722,72 @@ def create_invoice_for_contract_milestone(
         (tax_amount / net_amount * Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if net_amount > 0 else Decimal("0.00")
     )
+    from app.models.account import Account
+    from app.models.software_tax_and_approvals import TenantTaxProfile
+    from app.services.gst_service import compute_gst_split
+
+    tax_profile = db.query(TenantTaxProfile).filter(TenantTaxProfile.tenant_id == tenant_id).first()
+    acct = (
+        db.query(Account).filter(Account.id == contract.account_id, Account.tenant_id == tenant_id).first()
+        if contract.account_id
+        else None
+    )
+    is_zero_rated = bool(getattr(acct, "is_export_sez_zero_rated", False)) if acct else False
+    supplier_state = tax_profile.state_code if tax_profile else None
+    place_of_supply = (getattr(acct, "billing_state_code", None) if acct else None) or supplier_state
+    sac_code = tax_profile.default_sac_code if tax_profile else None
+
+    cgst_amt = Decimal("0.00")
+    sgst_amt = Decimal("0.00")
+    igst_amt = Decimal("0.00")
+    tax_regime = "NONE"
+
+    if tax_profile or is_zero_rated:
+        if is_zero_rated:
+            tax_regime = "ZERO_RATED"
+            tax_amount = Decimal("0.00")
+            tax_percent = Decimal("0.00")
+            net_amount = gross
+        elif tax_amount > Decimal("0.00") and supplier_state and place_of_supply:
+            if supplier_state == place_of_supply:
+                tax_regime = "CGST_SGST"
+                half = (tax_amount / Decimal("2")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                cgst_amt = half
+                sgst_amt = (tax_amount - half).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            else:
+                tax_regime = "IGST"
+                igst_amt = tax_amount
+        elif supplier_state and place_of_supply:
+            split = compute_gst_split(
+                net_amount,
+                tax_percent,
+                supplier_state_code=supplier_state,
+                place_of_supply=place_of_supply,
+                is_zero_rated=False,
+            )
+            tax_regime = split["tax_regime"]
+            cgst_amt = split["cgst_amount"]
+            sgst_amt = split["sgst_amount"]
+            igst_amt = split["igst_amount"]
+
     invoice = SoftwareInvoice(
         tenant_id=tenant_id, project_id=project.id, software_contract_id=contract.id,
         created_by=user_id, invoice_number=invoice_number, currency=contract.currency,
         issue_date=issue_date, due_date=payload.due_date, status="Draft",
         subtotal=net_amount, tax_total=tax_amount, total_amount=gross,
+        supplier_gstin=tax_profile.gstin if tax_profile else None,
+        customer_gstin=getattr(acct, "gstin", None) if acct else None,
+        place_of_supply=place_of_supply,
+        tax_regime=tax_regime,
+        cgst_amount=cgst_amt,
+        sgst_amount=sgst_amt,
+        igst_amount=igst_amt,
         notes=payload.notes or f"Payment milestone: {milestone.name} ({milestone.percentage}%)",
     )
     invoice.items.append(SoftwareInvoiceItem(
         tenant_id=tenant_id, description=f"{milestone.name} - {milestone.percentage}% milestone",
         quantity=Decimal("1.0000"), unit_price=net_amount, tax_percent=tax_percent,
+        sac_code=sac_code, cgst_amount=cgst_amt, sgst_amount=sgst_amt, igst_amount=igst_amt,
         line_subtotal=net_amount, line_tax=tax_amount, line_total=gross,
     ))
     milestone.status = "Invoiced"
