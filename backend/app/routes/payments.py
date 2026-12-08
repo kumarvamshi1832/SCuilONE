@@ -34,23 +34,6 @@ from app.core.timeutils import utcnow_naive
 router = APIRouter(prefix="/api/v1/bookings/{booking_id}/payments", tags=["Booking Payments"])
 
 
-def format_inr(amount: Decimal) -> str:
-    """Format an amount the way the UI shows it, with Indian digit grouping: ₹5,00,000 / ₹12,50,000.50."""
-    value = Decimal(str(amount)).quantize(Decimal("0.01"))
-    sign = "-" if value < 0 else ""
-    whole, _, paise = f"{abs(value):.2f}".partition(".")
-    if len(whole) > 3:
-        head, tail = whole[:-3], whole[-3:]
-        groups = []
-        while len(head) > 2:
-            groups.insert(0, head[-2:])
-            head = head[:-2]
-        if head:
-            groups.insert(0, head)
-        whole = ",".join(groups) + "," + tail
-    return f"{sign}₹{whole}" + ("" if paise == "00" else f".{paise}")
-
-
 def get_db():
     db = SessionLocal()
     try:
@@ -386,26 +369,14 @@ def decide_payment(
 
             net_received = total_received - total_refunded
 
-            # Only money already verified (net of processed refunds) counts against the cap.
-            # Other payments still awaiting a decision are not counted: each of them is checked
-            # here again when it is verified, so over-collection is still impossible, and one
-            # duplicate or mistaken submission can no longer block verifying the genuine payment.
-            is_pending_booking = booking.status == "Pending"
-            payment_cap = Decimal(str(booking.booking_amount if is_pending_booking else booking.agreed_price))
-            payment_amount = Decimal(str(payment.amount))
-            if net_received + payment_amount > payment_cap:
-                room = max(Decimal("0.00"), payment_cap - net_received)
-                limit_text = (
-                    f"Until the booking is confirmed it can only take the token of {format_inr(payment_cap)}"
-                    if is_pending_booking
-                    else f"The agreed price is {format_inr(payment_cap)}"
-                )
+            payment_cap = Decimal(str(booking.booking_amount if booking.status == "Pending" else booking.agreed_price))
+            pending_other = db.query(Payment).filter(Payment.tenant_id == tenant_id, Payment.booking_id == booking.id, Payment.status.in_(IN_FLIGHT_STATUSES), Payment.id != payment.id).all()
+            pending_other_total = sum((Decimal(str(item.amount)) for item in pending_other), Decimal("0.00"))
+            if net_received + pending_other_total + Decimal(str(payment.amount)) > payment_cap:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
-                        f"Can't verify {format_inr(payment_amount)}. {limit_text}, "
-                        f"{format_inr(net_received)} is already verified, so at most {format_inr(room)} more can be verified. "
-                        "Reject this payment, or ask for a corrected amount."
+                        "Verifying this payment would exceed the current booking payment limit after pending payments and processed refunds."
                     ),
                 )
 
@@ -461,32 +432,7 @@ def decide_payment(
                 PaymentRefund.status == "Processed",
             ).scalar()
             net_received = Decimal(str(verified_total or 0)) - Decimal(str(refund_total or 0))
-            agency_request = None
-            if booking.source_agency_id is not None:
-                from app.models.agency_workflow import AgencySaleBookingRequest
-
-                agency_request = (
-                    db.query(AgencySaleBookingRequest)
-                    .filter(
-                        AgencySaleBookingRequest.booking_id == booking.id,
-                        AgencySaleBookingRequest.company_tenant_id == tenant_id,
-                    )
-                    .first()
-                )
-            if (
-                agency_request is not None
-                and booking.status == "Pending"
-                and net_received >= Decimal(str(booking.booking_amount))
-            ):
-                # Agency-sourced sale: confirm through the agency workflow so the buyer is added to
-                # Contacts, the property is marked Booked and the agency's request is closed out.
-                # That path also requires the signed sale agreement; until then the booking stays
-                # Pending and staff confirm it from Agency Collaboration once it is signed.
-                if agency_request.agreement_status == "Signed":
-                    from app.services.agency_workflow import company_confirm_agency_sale_booking
-
-                    company_confirm_agency_sale_booking(db, tenant_id, user_id, agency_request.id)
-            elif booking.status == "Pending" and net_received >= Decimal(str(booking.booking_amount)):
+            if booking.status == "Pending" and net_received >= Decimal(str(booking.booking_amount)):
                 journey = db.query(CustomerBookingRequest).filter(
                     CustomerBookingRequest.tenant_id == tenant_id,
                     CustomerBookingRequest.booking_id == booking.id,
@@ -543,19 +489,6 @@ def decide_payment(
             "Under Verification": ("Payment under verification", f"Our finance team has started verifying your payment of {payment.amount}.", "payment_under_verification"),
         }[payload.status]
         notify_booking_customer(db, tenant_id, booking.id, notification[0], notification[1], notification[2], "payments", payment.id)
-        if booking.source_agency_id is not None and payload.status != "Under Verification":
-            # Same notice the agency gets when finance decides from Agency Collaboration.
-            from app.services.agency_collaboration import notify_agency
-
-            notify_agency(
-                db,
-                booking.source_agency_id,
-                f"payment_{payload.status.lower()}",
-                f"Booking payment {payload.status}",
-                f"Payment {payment.transaction_reference} ({payment.amount}) was marked {payload.status} by company finance.",
-                connection_id=booking.agency_connection_id,
-                property_id=booking.property_id,
-            )
 
         audit_payment(
             db,

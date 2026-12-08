@@ -577,41 +577,6 @@ def update_project_phase(
     return {"id": str(phase.id), "status": phase.status, "progress_percent": float(phase.progress_percent)}
 
 
-@router.get(
-    "/api/v1/software-projects/{project_id}/technical-milestones",
-    dependencies=[Depends(require_permission("software_project.view"))],
-)
-def list_technical_milestones(
-    project_id: UUID,
-    current_user: dict = Depends(require_active_user),
-    db: Session = Depends(get_db),
-):
-    tenant_id, _ = _ids(current_user)
-    proj = _get_project(db, tenant_id, project_id)
-    rows = db.query(SoftwareTechnicalMilestone).filter(
-        SoftwareTechnicalMilestone.tenant_id == tenant_id, SoftwareTechnicalMilestone.project_id == proj.id
-    ).order_by(SoftwareTechnicalMilestone.sequence.asc(), SoftwareTechnicalMilestone.created_at.asc()).all()
-    return [
-        {
-            "id": str(m.id),
-            "sequence": m.sequence,
-            "name": m.name,
-            "phase_id": str(m.phase_id) if m.phase_id else None,
-            "status": m.status,
-            "due_date": m.due_date,
-            "completion_date": m.completion_date,
-            "completion_condition": m.completion_condition,
-            "deliverables": m.deliverables,
-            "responsible_user_id": str(m.responsible_user_id) if m.responsible_user_id else None,
-            "requires_customer_approval": m.requires_customer_approval,
-            "customer_approved_at": m.customer_approved_at,
-            "is_customer_visible": m.is_customer_visible,
-            "delay_reason": m.delay_reason,
-        }
-        for m in rows
-    ]
-
-
 @router.post(
     "/api/v1/software-projects/{project_id}/technical-milestones",
     status_code=201,
@@ -753,28 +718,13 @@ def list_project_tasks(
         q = q.filter(SoftwareProjectTask.status == status)
     rows = q.order_by(SoftwareProjectTask.created_at.asc()).offset(offset).limit(limit).all()
 
-    # Actual hours are calculated from SoftwareTimeEntry in batches (avoiding N+1). An entry linked to a
-    # project task counts there only; the activity link applies to the rest, so no entry is counted twice.
-    direct_mins: dict[UUID, int] = {}
-    if rows:
-        for task_id, total_m in (
-            db.query(SoftwareTimeEntry.project_task_id, func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
-            .filter(SoftwareTimeEntry.tenant_id == tenant_id, SoftwareTimeEntry.project_task_id.in_([r.id for r in rows]))
-            .group_by(SoftwareTimeEntry.project_task_id)
-            .all()
-        ):
-            direct_mins[task_id] = int(total_m or 0)
-
+    # Batch-fetch actual hours from existing SoftwareTimeEntry via activity_id (avoiding N+1)
     act_ids = [r.activity_id for r in rows if r.activity_id]
     mins_map: dict[UUID, int] = {}
     if act_ids:
         for act_id, total_m in (
             db.query(SoftwareTimeEntry.activity_id, func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
-            .filter(
-                SoftwareTimeEntry.tenant_id == tenant_id,
-                SoftwareTimeEntry.activity_id.in_(act_ids),
-                SoftwareTimeEntry.project_task_id.is_(None),
-            )
+            .filter(SoftwareTimeEntry.tenant_id == tenant_id, SoftwareTimeEntry.activity_id.in_(act_ids))
             .group_by(SoftwareTimeEntry.activity_id)
             .all()
         ):
@@ -792,7 +742,7 @@ def list_project_tasks(
             "priority": t.priority,
             "due_date": t.due_date,
             "estimated_hours": float(t.estimated_hours),
-            "actual_hours": round((direct_mins.get(t.id, 0) + mins_map.get(t.activity_id, 0)) / 60.0, 2),
+            "actual_hours": round(mins_map.get(t.activity_id, 0) / 60.0, 2) if t.activity_id else 0.0,
             "is_billable": t.is_billable,
             "is_customer_visible": t.is_customer_visible,
             "external_system": t.external_system,

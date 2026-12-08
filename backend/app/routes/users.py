@@ -12,19 +12,11 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import require_active_user
 from app.core.permissions import require_permission
 from app.core.platform_rbac import ALL_PLATFORM_ROLE_NAMES
-from app.core.tenant_roles import (
-    TENANT_ROLE_NAMES,
-    assignable_role_names,
-    ensure_can_assign_tenant_role,
-    is_tenant_role,
-)
 from app.database.connection import SessionLocal
 from app.core.security import hash_password, verify_password
 from app.models.user import User
 from app.models.refresh_session import RefreshSession
 from app.models.role import Role
-from app.models.role_permission import RolePermission
-from app.models.permission import Permission
 from app.models.user_role import UserRole
 from app.models.user_invitation import UserInvitation
 from app.schemas.user import (
@@ -84,12 +76,6 @@ def get_user_role(db: Session, user_id: UUID):
     return user_role, role
 
 
-def get_actor_role_name(db: Session, actor_id: UUID) -> str | None:
-    """The acting user's current role, read from the database (never trusted from the request)."""
-    _, role = get_user_role(db, actor_id)
-    return role.name if role else None
-
-
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def create_user(
     data: UserCreate,
@@ -119,10 +105,6 @@ async def create_user(
             status_code=403,
             detail="Platform roles can only be assigned through platform administration.",
         )
-
-    # Only the seven tenant roles can be assigned, and only within the actor's own authority
-    # (a Tenant Admin cannot create a Tenant Owner).
-    ensure_can_assign_tenant_role(get_actor_role_name(db, actor_id), data.role)
 
     role = db.query(Role).filter(
         Role.name == data.role
@@ -270,52 +252,9 @@ def get_roles(
     _=Depends(require_permission("user.view")),
     db: Session = Depends(get_db),
 ):
-    # Only the seven tenant roles, in their canonical order. Platform / industry-team roles stay in the table
-    # but are never offered to tenant users.
-    existing = {
-        name
-        for (name,) in db.query(Role.name).filter(Role.name.in_(TENANT_ROLE_NAMES)).all()
-    }
-    return [name for name in TENANT_ROLE_NAMES if name in existing]
-
-
-@router.get("/roles/catalog")
-def get_role_catalog(
-    current_user: dict = Depends(require_active_user),
-    _=Depends(require_permission("user.view")),
-    db: Session = Depends(get_db),
-):
-    """The seven tenant roles with their existing permission mappings (read-only).
-
-    `assignable` tells the UI which roles the current user may assign; the same rule is enforced on create/update.
-    """
-    actor_role = get_actor_role_name(db, UUID(current_user["user_id"]))
-    assignable = set(assignable_role_names(actor_role))
-
-    roles = {
-        role.name: role
-        for role in db.query(Role).filter(Role.name.in_(TENANT_ROLE_NAMES)).all()
-    }
-    permissions_by_role: dict = {role.id: [] for role in roles.values()}
-    rows = (
-        db.query(RolePermission.role_id, Permission.name, Permission.description)
-        .join(Permission, Permission.id == RolePermission.permission_id)
-        .filter(RolePermission.role_id.in_(list(permissions_by_role)))
-        .order_by(Permission.name)
-        .all()
-    )
-    for role_id, name, description in rows:
-        permissions_by_role[role_id].append({"name": name, "description": description})
-
     return [
-        {
-            "name": name,
-            "assignable": name in assignable,
-            "permission_count": len(permissions_by_role[roles[name].id]),
-            "permissions": permissions_by_role[roles[name].id],
-        }
-        for name in TENANT_ROLE_NAMES
-        if name in roles
+        role.name
+        for role in db.query(Role).order_by(Role.name).all()
     ]
 
 
@@ -667,15 +606,6 @@ def update_user(
             Role.id == user_role.role_id
         ).first()
         old_role = old_role_obj.name if old_role_obj else None
-
-    # A role change must stay inside the actor's authority: the new role has to be an assignable tenant role,
-    # and a Tenant Owner can only be demoted by a Tenant Owner. Updates that keep the current role (for example
-    # a status change on a legacy role) are not role assignments and are left as they were.
-    if data.role != old_role:
-        actor_role = get_actor_role_name(db, actor_id)
-        ensure_can_assign_tenant_role(actor_role, data.role)
-        if is_tenant_role(old_role):
-            ensure_can_assign_tenant_role(actor_role, old_role)
 
     before_data = user_audit_data(user, old_role)
 

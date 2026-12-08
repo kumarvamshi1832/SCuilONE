@@ -30,7 +30,6 @@ from app.database.connection import SessionLocal, settings
 from app.models.account import Account
 from app.models.booking import Booking
 from app.models.buyer_requirement import BuyerRequirement
-from app.models.buyer_requirement_revision import BuyerRequirementRevision
 from app.models.contact import Contact
 from app.models.customer_portal import (
     CustomerPortalInvitation,
@@ -112,13 +111,7 @@ from app.services.real_estate_lifecycle import (
 )
 from app.services.rental_calculations import add_months
 from app.services.audit_service import log_audit
-from app.services.buyer_requirement_history import customer_revision_view
-from app.routes.buyer_requirements import record_requirement_revision
 from app.services.customer_chat_service import ensure_invitation_conversation
-from app.services.agency_buyer_contacts import (
-    clear_portal_invitation_failure,
-    record_portal_invitation_failure,
-)
 from app.services.email_service import (
     send_customer_portal_invitation_email,
     send_customer_portal_password_reset_email,
@@ -203,7 +196,6 @@ def _notify_staff_user(
 
 
 ACTIVE_TENANT_STATUS = "Active"
-ACTIVE_TENANT_STATUSES = ("Active", "Trial")
 
 
 def _assign_portal_ticket_to_tenant_support(
@@ -299,10 +291,10 @@ def _assign_portal_ticket_to_tenant_support(
 
 
 def tenant_is_active(db: Session, tenant_id: UUID) -> bool:
-    """Customers may only use the portal while their workspace is Active or in Trial."""
+    """Customers may only use the portal while their workspace is Active."""
     return (
         db.query(Tenant.id)
-        .filter(Tenant.id == tenant_id, Tenant.status.in_(ACTIVE_TENANT_STATUSES))
+        .filter(Tenant.id == tenant_id, Tenant.status == ACTIVE_TENANT_STATUS)
         .first()
         is not None
     )
@@ -440,18 +432,6 @@ def _issue_portal_invitation(
     return invitation, raw_token
 
 
-def _remember_invitation_failure(db: Session, tenant_id: UUID, contact_id: UUID) -> None:
-    """Keep a note on the contact that the last invitation could not be sent, so Contacts can show it."""
-    try:
-        contact = db.query(Contact).filter(Contact.id == contact_id, Contact.tenant_id == tenant_id).first()
-        if contact:
-            record_portal_invitation_failure(db, contact, "The invitation email could not be sent.")
-            db.commit()
-    except Exception:
-        db.rollback()
-        logger.exception("Could not record the customer portal invitation failure")
-
-
 # ==============================================================================
 # 1. STAFF INVITATION & PORTAL USER MANAGEMENT ENDPOINTS
 # ==============================================================================
@@ -474,52 +454,23 @@ async def invite_customer_contact(
     ).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found in this tenant.")
-    if not contact.email or not contact.email.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="The contact needs an email address before an invitation can be sent.",
-        )
-    email = contact.email.strip().lower()
-    if "@" not in email or "." not in email.rsplit("@", 1)[-1] or " " in email:
-        raise HTTPException(
-            status_code=400,
-            detail="The contact's email address is not valid. Correct it before sending an invitation.",
-        )
-    if contact.phone and not 7 <= len("".join(ch for ch in contact.phone if ch.isdigit())) <= 15:
-        raise HTTPException(
-            status_code=400,
-            detail="The contact's mobile number is not valid. Correct it before sending an invitation.",
-        )
-    account_created = False
     if not contact.account_id:
-        if not payload.create_account_if_missing:
-            raise HTTPException(
-                status_code=400,
-                detail="The contact must belong to an Account before portal access can be invited.",
-            )
-        # The buyer gets an Account of their own; it is never shared with another contact.
-        account = Account(
-            tenant_id=tenant_id,
-            created_by=staff_user_id,
-            name=contact.full_name[:150],
-            email=email,
-            phone=contact.phone,
-            address=contact.address,
-            source=contact.source,
-            assigned_to=contact.assigned_to or staff_user_id,
-            status="Active",
-            notes="Individual customer account created for customer portal access.",
+        raise HTTPException(
+            status_code=400,
+            detail="The contact must belong to an Account before portal access can be invited.",
         )
-        db.add(account)
-        db.flush()
-        contact.account_id = account.id
-        account_created = True
     account = db.query(Account).filter(
         Account.id == contact.account_id,
         Account.tenant_id == tenant_id,
     ).first()
     if not account:
         raise HTTPException(status_code=400, detail="Contact Account is not available in this tenant.")
+    if not contact.email or not contact.email.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The contact needs an email address before an invitation can be sent.",
+        )
+    email = contact.email.strip().lower()
     portal_user = db.query(CustomerPortalUser).filter(
         CustomerPortalUser.tenant_id == tenant_id,
         CustomerPortalUser.contact_id == contact.id,
@@ -566,22 +517,15 @@ async def invite_customer_contact(
             module="customer_portal",
             record_id=portal_user.id,
             description=f"Invited customer contact {contact.full_name} ({email}) to customer portal",
-            after_data={
-                "contact_id": str(contact.id),
-                "account_id": str(account.id),
-                "account_created": account_created,
-                "email": email,
-            },
+            after_data={"contact_id": str(contact.id), "account_id": str(account.id), "email": email},
         )
         await send_customer_portal_invitation_email(email, contact.full_name, raw_token, str(tenant_id))
-        clear_portal_invitation_failure(contact)
         db.commit()
         db.refresh(portal_user)
         db.refresh(invitation)
         return invite_response(portal_user, invitation)
     except Exception as exc:
         db.rollback()
-        _remember_invitation_failure(db, tenant_id, payload.contact_id)
         raise HTTPException(
             status_code=502,
             detail="Invitation could not be completed. Check the email service and try again.",
@@ -614,48 +558,8 @@ async def resend_customer_portal_invitation(
     ).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Linked contact not found.")
-    if not contact.email or not contact.email.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="The contact needs an email address before an invitation can be sent.",
-        )
-    email = contact.email.strip().lower()
-    if "@" not in email or "." not in email.rsplit("@", 1)[-1] or " " in email:
-        raise HTTPException(
-            status_code=400,
-            detail="The contact's email address is not valid. Correct it before sending an invitation.",
-        )
-    if contact.phone and not 7 <= len("".join(ch for ch in contact.phone if ch.isdigit())) <= 15:
-        raise HTTPException(
-            status_code=400,
-            detail="The contact's mobile number is not valid. Correct it before sending an invitation.",
-        )
-    duplicate_email = db.query(CustomerPortalUser).filter(
-        CustomerPortalUser.tenant_id == tenant_id,
-        func.lower(CustomerPortalUser.email) == email,
-        CustomerPortalUser.id != portal_user.id,
-    ).first()
-    if duplicate_email:
-        raise HTTPException(
-            status_code=409,
-            detail="This email is already linked to another portal contact in this tenant.",
-        )
-    if not contact.account_id:
-        raise HTTPException(
-            status_code=400,
-            detail="The contact must belong to an Account before portal access can be invited.",
-        )
-    account = db.query(Account).filter(
-        Account.id == contact.account_id,
-        Account.tenant_id == tenant_id,
-    ).first()
-    if not account:
-        raise HTTPException(status_code=400, detail="Contact Account is not available in this tenant.")
-    portal_user.email = email
-    portal_user.account_id = account.id
     portal_user.status = "Invited"
     invitation, raw_token = _issue_portal_invitation(db, tenant_id, staff_user_id, portal_user)
-    ensure_invitation_conversation(db, tenant_id=tenant_id, portal_user=portal_user, inviter_user_id=staff_user_id)
     try:
         log_audit(
             db,
@@ -672,14 +576,12 @@ async def resend_customer_portal_invitation(
             raw_token,
             str(tenant_id),
         )
-        clear_portal_invitation_failure(contact)
         db.commit()
         db.refresh(portal_user)
         db.refresh(invitation)
         return invite_response(portal_user, invitation)
     except Exception as exc:
         db.rollback()
-        _remember_invitation_failure(db, tenant_id, portal_user.contact_id)
         raise HTTPException(
             status_code=502,
             detail="Invitation could not be resent. Check the email service and try again.",
@@ -736,9 +638,9 @@ def list_customer_portal_users(
             (Contact.id == CustomerPortalUser.contact_id)
             & (Contact.tenant_id == CustomerPortalUser.tenant_id),
         )
-        .outerjoin(
+        .join(
             Account,
-            (Account.id == func.coalesce(Contact.account_id, CustomerPortalUser.account_id))
+            (Account.id == CustomerPortalUser.account_id)
             & (Account.tenant_id == CustomerPortalUser.tenant_id),
         )
         .filter(CustomerPortalUser.tenant_id == tenant_id)
@@ -749,9 +651,9 @@ def list_customer_portal_users(
         {
             "portal_user_id": str(user.id),
             "contact_id": str(contact.id),
-            "contact_name": contact.full_name or contact.email or user.email,
-            "account_id": str(account.id if account else (contact.account_id or user.account_id)),
-            "account_name": account.name if account else "Individual Account",
+            "contact_name": contact.full_name,
+            "account_id": str(account.id),
+            "account_name": account.name,
             "email": user.email,
             "status": user.status,
             "created_at": user.created_at,
@@ -873,25 +775,12 @@ def customer_portal_login(
     db: Session = Depends(get_db),
 ):
     email = str(payload.email).strip().lower()
-    query = (
-        db.query(CustomerPortalUser)
-        .join(Tenant, Tenant.id == CustomerPortalUser.tenant_id)
-        .join(
-            Contact,
-            (Contact.id == CustomerPortalUser.contact_id)
-            & (Contact.tenant_id == CustomerPortalUser.tenant_id)
-            & (Contact.account_id == CustomerPortalUser.account_id),
-        )
-        .join(
-            Account,
-            (Account.id == CustomerPortalUser.account_id)
-            & (Account.tenant_id == CustomerPortalUser.tenant_id),
-        )
-        .filter(
-            func.lower(CustomerPortalUser.email) == email,
-            CustomerPortalUser.status == "Active",
-            Tenant.status.in_(ACTIVE_TENANT_STATUSES),
-        )
+    query = db.query(CustomerPortalUser).join(
+        Tenant, Tenant.id == CustomerPortalUser.tenant_id
+    ).filter(
+        func.lower(CustomerPortalUser.email) == email,
+        CustomerPortalUser.status == "Active",
+        Tenant.status == ACTIVE_TENANT_STATUS,
     )
     candidates = query.all()  # all workspaces for this email; tenant_id only picks the target
     matched_users = [
@@ -1012,12 +901,6 @@ def _workspace_rows(db: Session, user_ids: list[UUID]):
         db.query(CustomerPortalUser, Tenant, Account)
         .join(Tenant, Tenant.id == CustomerPortalUser.tenant_id)
         .join(
-            Contact,
-            (Contact.id == CustomerPortalUser.contact_id)
-            & (Contact.tenant_id == CustomerPortalUser.tenant_id)
-            & (Contact.account_id == CustomerPortalUser.account_id),
-        )
-        .join(
             Account,
             (Account.id == CustomerPortalUser.account_id)
             & (Account.tenant_id == CustomerPortalUser.tenant_id),
@@ -1025,7 +908,7 @@ def _workspace_rows(db: Session, user_ids: list[UUID]):
         .filter(
             CustomerPortalUser.id.in_(user_ids),
             CustomerPortalUser.status == "Active",
-            Tenant.status.in_(ACTIVE_TENANT_STATUSES),
+            Tenant.status == ACTIVE_TENANT_STATUS,
         )
         .all()
     )
@@ -1150,25 +1033,12 @@ async def customer_portal_forgot_password(
         "message": "If an active portal account exists for this email, a password reset link has been sent."
     }
     email = str(payload.email).strip().lower()
-    query = (
-        db.query(CustomerPortalUser)
-        .join(Tenant, Tenant.id == CustomerPortalUser.tenant_id)
-        .join(
-            Contact,
-            (Contact.id == CustomerPortalUser.contact_id)
-            & (Contact.tenant_id == CustomerPortalUser.tenant_id)
-            & (Contact.account_id == CustomerPortalUser.account_id),
-        )
-        .join(
-            Account,
-            (Account.id == CustomerPortalUser.account_id)
-            & (Account.tenant_id == CustomerPortalUser.tenant_id),
-        )
-        .filter(
-            func.lower(CustomerPortalUser.email) == email,
-            CustomerPortalUser.status == "Active",
-            Tenant.status.in_(ACTIVE_TENANT_STATUSES),
-        )
+    query = db.query(CustomerPortalUser).join(
+        Tenant, Tenant.id == CustomerPortalUser.tenant_id
+    ).filter(
+        func.lower(CustomerPortalUser.email) == email,
+        CustomerPortalUser.status == "Active",
+        Tenant.status == ACTIVE_TENANT_STATUS,
     )
     if payload.tenant_id is not None:
         query = query.filter(CustomerPortalUser.tenant_id == payload.tenant_id)
@@ -1412,8 +1282,7 @@ def _account_booking_filter(db: Session, portal: dict):
         ).all()
     ]
 
-    # A booking explicitly linked to this contact (e.g. an approved agency booking) is always theirs.
-    clauses = [Booking.contact_id == contact_id]
+    clauses = []
     if email:
         contact = db.query(Contact).filter(
             Contact.id == contact_id,
@@ -1429,6 +1298,8 @@ def _account_booking_filter(db: Session, portal: dict):
         clauses.append(Booking.buyer_requirement_id.in_(req_ids))
     if deal_booking_ids:
         clauses.append(Booking.id.in_(deal_booking_ids))
+    if not clauses:
+        return db.query(Booking).filter(Booking.id == None)
     return db.query(Booking).filter(Booking.tenant_id == tenant_id, or_(*clauses))
 
 
@@ -2432,22 +2303,10 @@ def _serialize_portal_booking(db: Session, tenant_id: UUID, booking: Booking) ->
     agreed = money(booking.agreed_price)
     remaining = max(agreed - verified_paid, Decimal("0.00"))
 
-    token_amount = money(booking.booking_amount)
-    pending_verification = money(
-        sum((Decimal(str(p.amount)) for p in payments if p.status in ("Pending", "Under Verification")), Decimal("0.00"))
-    )
     return {
         "id": str(booking.id),
-        "booking_reference": f"BK-{str(booking.id).replace('-', '')[:8].upper()}",
         "status": booking.status,
         "booking_date": booking.booking_date,
-        "token_amount": str(token_amount),
-        "token_status": (
-            "Verified" if verified_paid >= token_amount and token_amount > 0
-            else "Under Verification" if pending_verification > 0
-            else "Pending"
-        ),
-        "pending_verification_amount": str(pending_verification),
         "buyer_name": booking.buyer_name,
         "buyer_email": booking.buyer_email,
         "buyer_phone": booking.buyer_phone,
@@ -2916,8 +2775,6 @@ def create_portal_buyer_requirement(
     try:
         db.add(requirement)
         db.flush()
-        # Revision 1 of the requirement's history (no staff user: the customer submitted it).
-        record_requirement_revision(db, requirement, None, "Requirement submitted by customer")
 
         if assigned_to:
             _notify_staff_user(
@@ -3078,31 +2935,6 @@ def get_portal_buyer_requirement(
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
-
-
-@router.get("/buyer-requirements/{requirement_id}/revisions")
-def list_portal_requirement_revisions(
-    requirement_id: UUID,
-    portal: dict = Depends(require_portal_user),
-    db: Session = Depends(get_db),
-):
-    """Revision history of one of the logged-in customer's own requirements, newest first.
-
-    Ownership (tenant + contact) is enforced exactly like the other requirement endpoints, so another customer's
-    requirement id returns 404.  Only customer-visible fields are returned; staff identities, internal notes and
-    staff change reasons never leave the staff API.
-    """
-    _portal_buyer_requirement_or_404(db, portal, requirement_id)
-    rows = (
-        db.query(BuyerRequirementRevision)
-        .filter(
-            BuyerRequirementRevision.tenant_id == portal["tenant_id"],
-            BuyerRequirementRevision.buyer_requirement_id == requirement_id,
-        )
-        .order_by(BuyerRequirementRevision.revision_number.asc())
-        .all()
-    )
-    return customer_revision_view(rows)
 
 
 @router.get("/buyer-requirements/{requirement_id}/matches")

@@ -53,9 +53,6 @@ class PortalBuyerRequirementCreate(BaseModel):
 
 class PortalInviteCreate(BaseModel):
     contact_id: UUID
-    # A contact without an Account (e.g. a buyer added from an agency booking) gets a new
-    # individual Account of its own when this is true; it is never merged into another Account.
-    create_account_if_missing: bool = False
 
 
 class PortalInviteResponse(BaseModel):

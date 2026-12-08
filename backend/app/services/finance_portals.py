@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.agency_auth import hash_token
@@ -31,7 +31,7 @@ from app.models.finance_portals import (
     PropertyOwner,
 )
 from app.models.property import Property
-from app.models.rental import RentalAgreement, RentalBookingRequest, RentalPayment
+from app.models.rental import RentalAgreement, RentalBookingRequest
 from app.models.role import Role
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -491,165 +491,39 @@ def owner_approve_mandate(db: Session, tenant_id: UUID, owner_id: UUID, mandate_
     return mandate
 
 
-_PAYOUT_BLOCKED_AGREEMENT_STATUSES = ("Draft", "Pending Signature", "Cancelled")
-
-
-def _non_negative_money(value, field_name: str) -> Decimal:
-    """Parse a client-supplied amount into a finite, non-negative, 2-dp Decimal or raise HTTP 422."""
-    try:
-        amount = Decimal(str(value if value is not None else "0"))
-    except (ArithmeticError, ValueError):
-        raise HTTPException(status_code=422, detail=f"{field_name} must be a valid amount.")
-    if not amount.is_finite() or amount < ZERO:
-        raise HTTPException(status_code=422, detail=f"{field_name} must be a non-negative amount.")
-    return _money(amount)
-
-
-def record_owner_payout_from_collection(
-    db: Session, tenant_id: UUID, payload, actor_user_id: UUID | None = None
-) -> OwnerPayoutLedger:
+def record_owner_payout_from_collection(db: Session, tenant_id: UUID, payload) -> OwnerPayoutLedger:
     """Reconcile a verified rent/lease collection under Option A (authorized_collection) or Option B (direct_to_owner).
 
-    The collected amount is NEVER taken from the client: it is read from the tenant's own Verified Rent payment.
-    Security deposits are never owner payout revenue, a rental payment can be reconciled at most once, and the
-    agreement must belong to the same property as the mandate. Concurrent requests are serialised by row-locking the
-    agreement and payment and re-checking for an existing ledger after the locks are held (READ COMMITTED).
-    Nothing is marked Paid until an actual bank_transfer_reference is logged.
+    Never treats security deposits as owner payout revenue, and never marks Paid until actual bank_transfer_reference is logged.
     """
-    # 1) Client-supplied deductions: finite, non-negative Decimals.
-    comm_ded = _non_negative_money(payload.commission_deduction, "commission_deduction")
-    expenses = _non_negative_money(payload.approved_expenses, "approved_expenses")
-    client_rent: Decimal | None = None
-    if payload.rent_collected is not None:
-        client_rent = _non_negative_money(payload.rent_collected, "rent_collected")
-        if client_rent <= ZERO:
-            raise HTTPException(status_code=422, detail="rent_collected must be greater than zero.")
-
-    # 2) Mandate (tenant-scoped, Active).
     mandate = (
         db.query(OwnerAgencyMandate)
         .filter(OwnerAgencyMandate.id == payload.mandate_id, OwnerAgencyMandate.tenant_id == tenant_id)
         .first()
     )
-    if not mandate:
-        raise HTTPException(status_code=404, detail="Owner mandate not found.")
-    if mandate.status != "Active":
+    if not mandate or mandate.status != "Active":
         raise HTTPException(status_code=409, detail="An Active Owner-Agency Mandate is required for payout reconciliation.")
 
-    # 3) Agreement (tenant-scoped). Locked first: it is the serialisation point for all payouts of this agreement.
     agreement = (
         db.query(RentalAgreement)
         .filter(RentalAgreement.id == payload.rental_agreement_id, RentalAgreement.tenant_id == tenant_id)
-        .with_for_update()
         .first()
     )
     if not agreement:
         raise HTTPException(status_code=404, detail="Rental/Lease agreement not found.")
-    if agreement.status in _PAYOUT_BLOCKED_AGREEMENT_STATUSES:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Payouts cannot be recorded for an agreement in status '{agreement.status}'.",
-        )
-    if agreement.property_id != mandate.property_id:
-        raise HTTPException(status_code=409, detail="The rental agreement is not for the property covered by this mandate.")
-    if agreement.owner_mandate_id is not None and agreement.owner_mandate_id != mandate.id:
-        raise HTTPException(status_code=409, detail="The rental agreement is linked to a different owner mandate.")
 
-    # 4) Rental payment (tenant-scoped, locked). Explicit id, or auto-resolve when exactly one eligible payment exists.
-    if payload.rental_payment_id is not None:
-        payment = (
-            db.query(RentalPayment)
-            .filter(RentalPayment.id == payload.rental_payment_id, RentalPayment.tenant_id == tenant_id)
-            .with_for_update()
-            .first()
-        )
-        if not payment:
-            raise HTTPException(status_code=404, detail="Rental payment not found.")
-        if payment.agreement_id != agreement.id:
-            raise HTTPException(status_code=409, detail="The rental payment does not belong to this rental agreement.")
-    else:
-        already_reconciled = select(OwnerPayoutLedger.rental_payment_id).where(
-            OwnerPayoutLedger.tenant_id == tenant_id,
-            OwnerPayoutLedger.rental_payment_id.isnot(None),
-            OwnerPayoutLedger.status != "Cancelled",
-        )
-        candidates = (
-            db.query(RentalPayment)
-            .filter(
-                RentalPayment.tenant_id == tenant_id,
-                RentalPayment.agreement_id == agreement.id,
-                RentalPayment.status == "Verified",
-                RentalPayment.payment_type == "Rent",
-                RentalPayment.id.notin_(already_reconciled),
-            )
-            .order_by(RentalPayment.payment_date, RentalPayment.created_at)
-            .with_for_update()
-            .all()
-        )
-        if not candidates:
-            raise HTTPException(
-                status_code=409,
-                detail="No Verified, not-yet-reconciled Rent payment exists for this rental agreement.",
-            )
-        if len(candidates) > 1:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Several Verified Rent payments are awaiting reconciliation for this agreement; "
-                    "specify rental_payment_id. Candidates: " + ", ".join(str(c.id) for c in candidates)
-                ),
-            )
-        payment = candidates[0]
-
-    if payment.status != "Verified":
-        raise HTTPException(status_code=409, detail=f"Only Verified payments can be paid out (payment is '{payment.status}').")
-    if payment.payment_type != "Rent":
-        raise HTTPException(status_code=409, detail="Only Rent payments can be paid out; deposits and other receipts are not owner revenue.")
-
-    # 5) Duplicate prevention, checked AFTER the locks are held so a concurrent request sees the committed ledger.
-    duplicate = (
-        db.query(OwnerPayoutLedger.id)
-        .filter(
-            OwnerPayoutLedger.tenant_id == tenant_id,
-            OwnerPayoutLedger.rental_payment_id == payment.id,
-            OwnerPayoutLedger.status != "Cancelled",
-        )
-        .first()
-    )
-    if duplicate is not None:
-        raise HTTPException(status_code=409, detail="A payout has already been recorded for this rental payment.")
-
-    # 6) Mandate validity window applies to the date the rent was actually collected.
-    paid_on = payment.payment_date
-    if mandate.starts_at is not None and paid_on < mandate.starts_at:
-        raise HTTPException(status_code=409, detail="The rent was collected before the mandate start date.")
-    if mandate.expires_at is not None and paid_on > mandate.expires_at:
-        raise HTTPException(status_code=409, detail="The rent was collected after the mandate expiry date.")
-
-    # 7) Trusted amount: from the verified payment record, never from the request.
-    rent_collected = _money(payment.amount)
-    if client_rent is not None and client_rent != rent_collected:
-        raise HTTPException(
-            status_code=422,
-            detail=f"rent_collected ({client_rent}) does not match the verified payment amount ({rent_collected}).",
-        )
-
+    rent_collected = _money(payload.rent_collected)
     if mandate.management_fee_type == "percentage":
         mgmt_fee = _money(rent_collected * Decimal(str(mandate.management_fee_value)) / Decimal("100"))
     else:
         mgmt_fee = _money(mandate.management_fee_value)
-    if mgmt_fee > rent_collected:
-        raise HTTPException(status_code=422, detail="The management fee exceeds the collected rent.")
+
+    comm_ded = _money(payload.commission_deduction)
+    expenses = _money(payload.approved_expenses)
 
     if mandate.collection_authority == "authorized_collection":
         # Option A: Managing company/agency collects rent -> deducts fee/commission/expenses -> pays net to owner
-        total_deductions = mgmt_fee + comm_ded + expenses
-        if total_deductions > rent_collected:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Deductions ({total_deductions}) exceed the collected rent ({rent_collected}).",
-            )
-        net_owner_payout = _money(rent_collected - total_deductions)
+        net_owner_payout = max(ZERO, _money(rent_collected - mgmt_fee - comm_ded - expenses))
         fee_receivable = ZERO
         initial_status = "Pending"
     else:
@@ -663,7 +537,7 @@ def record_owner_payout_from_collection(
         owner_id=mandate.owner_id,
         mandate_id=mandate.id,
         rental_agreement_id=agreement.id,
-        rental_payment_id=payment.id,
+        rental_payment_id=payload.rental_payment_id,
         collection_mode=mandate.collection_authority,
         rent_collected=rent_collected,
         management_fee=mgmt_fee,
@@ -676,17 +550,6 @@ def record_owner_payout_from_collection(
     )
     db.add(ledger)
     db.flush()
-
-    if actor_user_id is not None:
-        log_audit(
-            db,
-            tenant_id,
-            actor_user_id,
-            "CREATE",
-            "owner_payouts",
-            ledger.id,
-            f"Owner payout recorded from verified rental payment {payment.id} (net payout {net_owner_payout}).",
-        )
     return ledger
 
 

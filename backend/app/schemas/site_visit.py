@@ -65,11 +65,5 @@ class SiteVisitResponse(BaseModel):
     cancellation_reason: str | None
     created_at: datetime
     updated_at: datetime
-    # Set on visits that came from an agency, which have no property match to resolve these from.
-    property_id: UUID | None = None
-    customer_name: str | None = None
-    customer_phone: str | None = None
-    company_approval_status: str | None = None
-    is_own_listing_visit: bool = False
 
     model_config = ConfigDict(from_attributes=True)

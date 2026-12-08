@@ -17,7 +17,6 @@ from app.models.property_offer import PropertyOffer
 from app.schemas.property_offer import (
     PropertyOfferCreate,
     PropertyOfferDecision,
-    CompanyPropertyOfferResponse,
     PropertyOfferResponse,
     WalkInOfferResponseIn,
 )
@@ -126,7 +125,7 @@ def create_offer(
     return row
 
 
-@router.get("/", response_model=list[CompanyPropertyOfferResponse])
+@router.get("/", response_model=list[PropertyOfferResponse])
 def list_offers(
     property_match_id: UUID | None = None,
     db: Session = Depends(get_db),

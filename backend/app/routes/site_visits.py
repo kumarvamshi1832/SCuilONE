@@ -21,7 +21,6 @@ from app.schemas.site_visit import (
     SiteVisitResponse,
     SiteVisitUpdate,
 )
-from app.services.agency_own_listings import apply_internal_visit_update, ensure_property_slot_free
 from app.services.audit_service import log_audit
 from app.core.timeutils import utcnow_naive
 
@@ -274,9 +273,6 @@ def list_site_visits(
     scheduled_to: datetime | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
-    # "scheduled" (default): by visit time, as calendars expect. "newest": most recently
-    # received request first, applied before skip/limit so new requests are never cut off.
-    sort: str = Query(default="scheduled", pattern="^(scheduled|newest)$"),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
     permission=Depends(require_permission("site_visit.view")),
@@ -308,13 +304,8 @@ def list_site_visits(
             SiteVisit.scheduled_start <= scheduled_to
         )
 
-    if sort == "newest":
-        ordering = (SiteVisit.created_at.desc(), SiteVisit.id.desc())
-    else:
-        ordering = (SiteVisit.scheduled_start.asc(), SiteVisit.id.asc())
-
     return (
-        query.order_by(*ordering)
+        query.order_by(SiteVisit.scheduled_start.asc())
         .offset(skip)
         .limit(limit)
         .all()
@@ -350,13 +341,6 @@ def update_site_visit(
 
     if not changes:
         return visit
-
-    if visit.is_own_listing_visit:
-        # Stored times are naive UTC; the update form sends zoned ISO strings.
-        for field in ("scheduled_start", "scheduled_end", "follow_up_date"):
-            value = changes.get(field)
-            if value is not None and value.tzinfo is not None:
-                changes[field] = value.astimezone(timezone.utc).replace(tzinfo=None)
 
     if visit.status in ("Completed", "Cancelled", "No-show"):
         if any(
@@ -421,8 +405,6 @@ def update_site_visit(
             scheduled_end=new_end,
             exclude_visit_id=visit.id,
         )
-        if visit.is_own_listing_visit:
-            ensure_property_slot_free(db, tenant_id, visit.property_id, new_start, new_end, exclude_visit_id=visit.id)
 
         if rescheduling and "status" not in changes:
             changes["status"] = "Rescheduled"
@@ -455,8 +437,6 @@ def update_site_visit(
     try:
         for field, value in changes.items():
             setattr(visit, field, value)
-        if visit.is_own_listing_visit:
-            apply_internal_visit_update(db, visit, changes.get("status"))
 
         visit.updated_at = utcnow_naive()
         db.flush()

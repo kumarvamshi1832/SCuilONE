@@ -74,8 +74,3 @@ class SiteVisit(Base):
         default=utcnow_naive,
         onupdate=utcnow_naive,
     )
-
-    @property
-    def is_own_listing_visit(self) -> bool:
-        """A paid agency's visit on a property from its own inventory: handled internally, with no partner company."""
-        return self.source_agency_id is not None and self.agency_connection_id is None and self.property_match_id is None

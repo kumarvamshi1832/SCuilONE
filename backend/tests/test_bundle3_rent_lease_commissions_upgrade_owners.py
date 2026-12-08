@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from app.models.agency import Agency, CompanyAgencyConnection
 from app.models.finance_portals import AgencyCommissionEntry
 from app.models.property import Property
-from app.models.rental import RentalAgreement, RentalPayment
+from app.models.rental import RentalAgreement
 from app.models.role import Role
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -240,14 +240,6 @@ def test_bundle3_lease_upgrade_commissions_and_owner_payouts(db_session):
     )
     db_session.add(ag)
     db_session.flush()
-    # Payout amounts are read from a Verified Rent payment record, never from the request.
-    db_session.add(
-        RentalPayment(
-            id=uuid.uuid4(), tenant_id=paid_tenant_id, agreement_id=ag.id, payment_type="Rent",
-            amount=Decimal("19000.00"), payment_method="UPI", status="Verified", payment_date=date(2026, 11, 5),
-        )
-    )
-    db_session.flush()
 
     # Option A: 19,000 rent - 8% (1,520) = 17,480 net payout (Pending until actual bank ref)
     payout_a = record_owner_payout_from_collection(
@@ -262,55 +254,16 @@ def test_bundle3_lease_upgrade_commissions_and_owner_payouts(db_session):
     assert payout_a.status == "Paid"
 
     # Option B: Direct to owner -> net_owner_payout = 0, management_fee_receivable = 1,520
-    # Option B is a different property under its own mandate/agreement/payment: one rent payment can only be
-    # reconciled once, and an agreement must belong to the property (and mandate) it is paid out under.
-    own_prop_b = Property(
-        id=uuid.uuid4(),
-        tenant_id=paid_tenant_id,
-        name="Owner Flat 203",
-        property_type="Apartment",
-        listing_type="Rent",
-        address="Kondapur",
-        city="Hyderabad",
-        state="Telangana",
-        country="India",
-        price=Decimal("19000.00"),
-        status="Rented",
-    )
-    db_session.add(own_prop_b)
-    db_session.flush()
     mandate_b = create_owner_mandate(
         db_session,
         paid_tenant_id,
-        SimpleNamespace(owner_id=owner.id, property_id=own_prop_b.id, management_fee_type="percentage", management_fee_value=Decimal("8.00"), collection_authority="direct_to_owner", starts_at=date(2026, 11, 1), expires_at=date(2027, 10, 31), termination_notice_days=30, agreement_text="Option B Mandate"),
+        SimpleNamespace(owner_id=owner.id, property_id=own_prop.id, management_fee_type="percentage", management_fee_value=Decimal("8.00"), collection_authority="direct_to_owner", starts_at=date(2026, 11, 1), expires_at=date(2027, 10, 31), termination_notice_days=30, agreement_text="Option B Mandate"),
     )
     owner_approve_mandate(db_session, paid_tenant_id, owner.id, mandate_b.id)
-    ag_b = RentalAgreement(
-        id=uuid.uuid4(),
-        tenant_id=paid_tenant_id,
-        property_id=own_prop_b.id,
-        agreement_type="Rent",
-        rent_amount=Decimal("19000.00"),
-        customer_name="Tenant Two",
-        deposit_amount=Decimal("38000.00"),
-        agreement_start=date(2026, 11, 1),
-        agreement_end=date(2027, 9, 30),
-        status="Active",
-        owner_mandate_id=mandate_b.id,
-    )
-    db_session.add(ag_b)
-    db_session.flush()
-    db_session.add(
-        RentalPayment(
-            id=uuid.uuid4(), tenant_id=paid_tenant_id, agreement_id=ag_b.id, payment_type="Rent",
-            amount=Decimal("19000.00"), payment_method="UPI", status="Verified", payment_date=date(2026, 11, 5),
-        )
-    )
-    db_session.flush()
     payout_b = record_owner_payout_from_collection(
         db_session,
         paid_tenant_id,
-        SimpleNamespace(mandate_id=mandate_b.id, rental_agreement_id=ag_b.id, rental_payment_id=None, rent_collected=Decimal("19000.00"), commission_deduction=Decimal("0.00"), approved_expenses=Decimal("0.00"), notes="Direct rent"),
+        SimpleNamespace(mandate_id=mandate_b.id, rental_agreement_id=ag.id, rental_payment_id=None, rent_collected=Decimal("19000.00"), commission_deduction=Decimal("0.00"), approved_expenses=Decimal("0.00"), notes="Direct rent"),
     )
     assert payout_b.net_owner_payout == Decimal("0.00")
     assert payout_b.management_fee_receivable == Decimal("1520.00")

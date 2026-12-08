@@ -72,12 +72,6 @@ class Tenant(Base):
         nullable=True,
     )
 
-    # Company location shown on the Company Details page; all optional.
-    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    state: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    country: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    address: Mapped[str | None] = mapped_column(Text, nullable=True)
-
     gst_number: Mapped[str | None] = mapped_column(
         String(40),
         nullable=True,

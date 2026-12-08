@@ -9,7 +9,6 @@ from app.services.software_pdf_service import generate_estimate_pdf
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy.exc import IntegrityError
 from app.core.industry_modules import require_enabled_module
-from app.core.industry_registry import is_software_industry
 from app.core.dependencies import require_active_user
 from app.core.permissions import require_permission
 from app.database.connection import SessionLocal
@@ -45,6 +44,17 @@ router = APIRouter(
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 
+SOFTWARE_INDUSTRIES = {
+    "software",
+    "software services",
+    "software services / it consulting",
+    "software_services",
+    "it consulting",
+        "it & software",
+        "it and software",
+        "software companies",
+}
+
 
 def get_db():
     db = SessionLocal()
@@ -77,7 +87,9 @@ def require_software_industry(db: Session, tenant_id: uuid.UUID):
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    if not is_software_industry(tenant.industry):
+    industry = (tenant.industry or "").strip().lower()
+
+    if industry not in SOFTWARE_INDUSTRIES:
         raise HTTPException(
             status_code=403,
             detail="Software Estimates are available only to Software Services tenants",

@@ -8,6 +8,7 @@ role_permissions = {
     "Tenant Owner": [
         "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view",
         "sales_target.manage", "trash.view", "trash.restore", "trash.purge",
+        "sales_target.manage",
         "webhook.manage",
         "industry_config.update",
         "lead.view", "lead.create", "lead.update", "lead.delete", "lead.assignment.override",
@@ -65,15 +66,12 @@ role_permissions = {
         "customer_portal.invite", "customer_portal.manage",
         "customer_chat.access",
         "customer_chat.manage",
-        # Contractual / financial commitments with agencies and property owners: owner-level roles only.
-        "agency_connection.manage", "agency_commission.manage",
-        "owner.manage", "owner_mandate.manage", "owner_payout.manage",
-        "business_profile.update",
     ],
 
     "Tenant Admin": [
         "custom_field.view", "custom_field.manage", "email.view", "email.create", "email.delete", "email.manage", "forecast.view",
         "sales_target.manage", "trash.view", "trash.restore", "trash.purge",
+        "sales_target.manage",
         "webhook.manage",
         "industry_config.update",
         "lead.view", "lead.create", "lead.update", "lead.delete", "lead.assignment.override",
@@ -131,10 +129,6 @@ role_permissions = {
         "customer_portal.invite", "customer_portal.manage",
         "customer_chat.access",
         "customer_chat.manage",
-        # Contractual / financial commitments with agencies and property owners: owner-level roles only.
-        "agency_connection.manage", "agency_commission.manage",
-        "owner.manage", "owner_mandate.manage", "owner_payout.manage",
-        "business_profile.update",
     ],
 
     "Manager": [

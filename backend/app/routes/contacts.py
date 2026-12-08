@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 
 from app.services.notification_service import notify_assignment
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.industry_modules import require_enabled_module
 from app.database.connection import SessionLocal
@@ -264,21 +263,7 @@ def get_contacts(
     elif contact_origin == "company_direct":
         q = q.filter((Contact.source.is_(None)) | (Contact.source != "Agency Collaboration"))
 
-    return q.order_by(Contact.created_at.desc(), Contact.id.asc()).all()
-
-
-@router.get("/relationships")
-def get_contact_relationships(
-    current_user: dict = Depends(require_active_user),
-    _=Depends(require_permission("contact.view")),
-    db: Session = Depends(get_db),
-):
-    """Per contact: the agency it came from, its linked bookings and properties, and its customer
-    portal status. Only contacts that have any of these are listed; all of them are in this tenant."""
-    from app.services.agency_buyer_contacts import contact_relationships
-
-    tenant_id = UUID(current_user["tenant_id"])
-    return {"items": contact_relationships(db, tenant_id)}
+    return q.all()
 
 
 @router.get(
@@ -389,55 +374,8 @@ def update_contact(
     }
 
     try:
-        from app.models.customer_chat import CustomerChatConversation
-        from app.models.customer_portal import CustomerPortalSession, CustomerPortalUser
-
         for field, (_, new_value) in changed_values.items():
             setattr(contact, field, new_value)
-
-        portal_user = db.query(CustomerPortalUser).filter(
-            CustomerPortalUser.tenant_id == tenant_id,
-            CustomerPortalUser.contact_id == contact.id,
-        ).first()
-        if portal_user:
-            if "account_id" in changed_values:
-                if contact.account_id is None:
-                    if portal_user.status in {"Active", "Invited"}:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Cannot remove Account from a contact with an active or pending customer portal account.",
-                        )
-                else:
-                    portal_user.account_id = contact.account_id
-                    db.query(CustomerChatConversation).filter(
-                        CustomerChatConversation.tenant_id == tenant_id,
-                        CustomerChatConversation.portal_user_id == portal_user.id,
-                    ).update({"account_id": contact.account_id}, synchronize_session=False)
-
-            if "email" in changed_values:
-                next_email = contact.email.strip().lower() if contact.email else None
-                if not next_email:
-                    if portal_user.status in {"Active", "Invited"}:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Cannot remove email from a contact with an active or pending customer portal account.",
-                        )
-                elif next_email != (portal_user.email or "").strip().lower():
-                    conflict = db.query(CustomerPortalUser).filter(
-                        CustomerPortalUser.tenant_id == tenant_id,
-                        func.lower(CustomerPortalUser.email) == next_email,
-                        CustomerPortalUser.id != portal_user.id,
-                    ).first()
-                    if conflict:
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail="This email is already linked to another portal contact in this tenant.",
-                        )
-                    portal_user.email = next_email
-                    db.query(CustomerPortalSession).filter(
-                        CustomerPortalSession.portal_user_id == portal_user.id,
-                        CustomerPortalSession.revoked.is_(False),
-                    ).update({"revoked": True}, synchronize_session=False)
 
         db.flush()
 

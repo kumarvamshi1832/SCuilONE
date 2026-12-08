@@ -1,11 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 
 from app.routes.auth import router as auth_router
 from app.routes.users import router as user_router
 from app.routes.tenants import router as tenants_router
-from app.routes.tenant_company import router as tenant_company_router
 from app.routes.leads import router as lead_router, public_router as public_lead_router
 from app.routes.contacts import router as contact_router
 from app.routes.accounts import router as account_router
@@ -161,9 +159,6 @@ if _scuilone_env == "production":
             origins,
         )
 
-# Compress JSON responses (lists, dashboards) for clients that send Accept-Encoding: gzip. Small bodies are skipped,
-# and Starlette never compresses event streams. Added first so CORS stays outermost.
-app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(TechnicalMonitoringMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -176,7 +171,6 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(tenants_router)
-app.include_router(tenant_company_router)
 app.include_router(subscription_router)
 app.include_router(subscription_alias_router)
 app.include_router(billing_alias_router)

@@ -15,16 +15,10 @@ from app.core.permissions import require_permission
 from app.core.rate_limiter import limiter
 from app.core.timeutils import utcnow_naive
 from app.database.connection import SessionLocal
-from app.models.account import Account
 from app.models.activity import Activity
 from app.models.activity_link import ActivityLink
-from app.models.contact import Contact
-from app.models.deal import Deal
 from app.models.lead import Lead
-from app.models.software_contract import SoftwareContract
 from app.models.software_growth_and_integrations import SoftwareMeeting, SoftwareMeetingAttendee
-from app.models.software_project import SoftwareProject
-from app.models.software_requirement import SoftwareRequirement
 from app.models.user import User
 from app.services.audit_service import log_audit
 
@@ -104,31 +98,6 @@ def _naive(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     return dt.replace(tzinfo=None) if dt.tzinfo else dt
-
-
-# Ids a client may put on a meeting. Each must belong to the caller's tenant.
-_LINKED_RECORDS = (
-    ("owner_id", User, "Assigned user"),
-    ("lead_id", Lead, "Lead"),
-    ("contact_id", Contact, "Contact"),
-    ("account_id", Account, "Account"),
-    ("deal_id", Deal, "Deal"),
-    ("software_requirement_id", SoftwareRequirement, "Software requirement"),
-    ("project_id", SoftwareProject, "Project"),
-    ("contract_id", SoftwareContract, "Contract"),
-)
-
-
-def _require_in_tenant(db: Session, tenant_id: UUID, model, record_id: UUID | None, label: str) -> None:
-    if record_id is None:
-        return
-    if not db.query(model.id).filter(model.id == record_id, model.tenant_id == tenant_id).first():
-        raise HTTPException(status_code=404, detail=f"{label} not found in this tenant.")
-
-
-def _require_links_in_tenant(db: Session, tenant_id: UUID, values: dict) -> None:
-    for field, model, label in _LINKED_RECORDS:
-        _require_in_tenant(db, tenant_id, model, values.get(field), label)
 
 
 def _meeting_payload(m: SoftwareMeeting, follow_up_task_id: UUID | None = None) -> dict:
@@ -221,10 +190,6 @@ def create_meeting(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     user_id = UUID(str(current_user["user_id"]))
-    _require_links_in_tenant(db, tenant_id, payload.model_dump())
-    for att in payload.attendees:
-        _require_in_tenant(db, tenant_id, User, att.user_id, "Attendee user")
-        _require_in_tenant(db, tenant_id, Contact, att.contact_id, "Attendee contact")
     m = SoftwareMeeting(
         tenant_id=tenant_id,
         meeting_type=payload.meeting_type,
@@ -313,7 +278,6 @@ def quick_log_call(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     user_id = UUID(str(current_user["user_id"]))
-    _require_links_in_tenant(db, tenant_id, payload.model_dump())
     now = utcnow_naive()
     m = SoftwareMeeting(
         tenant_id=tenant_id,
@@ -457,7 +421,6 @@ def update_meeting(
     if not m:
         raise HTTPException(status_code=404, detail="Meeting not found.")
     changes = payload.model_dump(exclude_unset=True)
-    _require_links_in_tenant(db, tenant_id, changes)
     for k, v in changes.items():
         if k in ("scheduled_start", "scheduled_end") and v is not None:
             v = _naive(v)
@@ -532,8 +495,6 @@ def cancel_meeting(
     )
     if not m:
         raise HTTPException(status_code=404, detail="Meeting not found.")
-    if m.status == "Completed":
-        raise HTTPException(status_code=409, detail="Cannot cancel a completed meeting.")
     m.status = "Cancelled"
     m.updated_at = utcnow_naive()
     log_audit(db, tenant_id, user_id, "cancel", "software_meeting", m.id, f"Cancelled meeting: {m.subject}")

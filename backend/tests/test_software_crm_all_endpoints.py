@@ -294,15 +294,6 @@ def test_bundle2_delivery_tasks_cr_handover_expenses_and_portal_all_endpoints(db
     r = portal.post(f"/api/v1/customer-portal/software/projects/{proj.id}/milestones/{ms_id}/approve")
     assert r.status_code == 200 and r.json()["status"] == "Approved"
 
-    r = staff.get(f"/api/v1/software-projects/{proj.id}/technical-milestones")
-    assert r.status_code == 200, r.text
-    listed = r.json()
-    assert [(m["id"], m["name"], m["status"]) for m in listed] == [(ms_id, "API v1 Staging Release", "Approved")]
-    assert listed[0]["phase_id"] == phase_id and listed[0]["customer_approved_at"]
-
-    r = staff.get(f"/api/v1/software-projects/{uuid.uuid4()}/technical-milestones")
-    assert r.status_code == 404, r.text
-
     # 3. Tasks: POST (2 tasks), GET, PATCH, Dependencies (+ cycle block), Comments, Attachments
     r1 = staff.post(
         f"/api/v1/software-projects/{proj.id}/tasks",
@@ -591,6 +582,6 @@ def test_verify_all_63_software_crm_routes_registered():
                 if m not in ("HEAD", "OPTIONS"):
                     expected.add((m.upper(), r.path))
 
-    assert len(expected) == 65, f"Expected 65 routes, found {len(expected)}"
+    assert len(expected) == 64, f"Expected 63 routes, found {len(expected)}"
     missing = expected - mounted
     assert not missing, f"Unmounted Software CRM routes: {missing}"

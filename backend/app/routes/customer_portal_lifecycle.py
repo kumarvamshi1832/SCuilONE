@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -65,25 +65,8 @@ def cancellation_payload(row):
             "reviewed_at": row.reviewed_at, "created_at": row.created_at, "updated_at": row.updated_at}
 
 
-def _naive_utc(value: datetime | None) -> datetime | None:
-    """The database stores naive UTC; request bodies may carry a timezone offset."""
-    if value is not None and value.tzinfo is not None:
-        return value.astimezone(timezone.utc).replace(tzinfo=None)
-    return value
-
-
-def _staff_lookup(db: Session, tenant_id, rows) -> dict:
-    ids = {r.assigned_to for r in rows if r.assigned_to}
-    if not ids:
-        return {}
-    users = db.query(User).filter(User.tenant_id == tenant_id, User.id.in_(ids)).all()
-    return {u.id: u for u in users}
-
-
-def handover_payload(row: PropertyHandover, staff: dict | None = None, customer: bool = False):
-    """Staff payload carries internal notes; the customer payload never does."""
-    assignee = (staff or {}).get(row.assigned_to) if row.assigned_to else None
-    data = {
+def handover_payload(row: PropertyHandover):
+    return {
         "id": str(row.id),
         "booking_id": str(row.booking_id),
         "property_id": str(row.property_id),
@@ -94,20 +77,14 @@ def handover_payload(row: PropertyHandover, staff: dict | None = None, customer:
         "customer_name": row.customer_name,
         "status": row.status,
         "scheduled_at": row.scheduled_at,
-        "location": row.location,
-        "instructions": row.instructions,
         "checklist": row.checklist or [],
-        "assigned_to": str(row.assigned_to) if row.assigned_to else None,
-        "assigned_to_name": assignee.full_name if assignee else None,
-        "assigned_to_phone": assignee.phone if assignee else None,
         "property_condition": row.property_condition,
         "keys_handed_over": row.keys_handed_over,
         "documents_transferred": row.documents_transferred or [],
         "evidence_urls": row.evidence_urls or [],
         "handover_remarks": row.handover_remarks,
         "customer_notes": row.customer_notes,
-        "completion_remarks": row.completion_remarks,
-        "cancellation_reason": row.cancellation_reason,
+        "staff_notes": row.staff_notes,
         "customer_acknowledged_at": row.customer_acknowledged_at,
         "staff_acknowledged_by": str(row.staff_acknowledged_by) if row.staff_acknowledged_by else None,
         "staff_acknowledged_at": row.staff_acknowledged_at,
@@ -118,9 +95,6 @@ def handover_payload(row: PropertyHandover, staff: dict | None = None, customer:
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
-    if not customer:
-        data["staff_notes"] = row.staff_notes
-    return data
 
 
 def service_payload(row):
@@ -139,15 +113,18 @@ class CancellationDecision(BaseModel):
     staff_notes: str | None = Field(default=None, max_length=5000)
 
 
-HANDOVER_CHECKLIST_DEFAULT = ["Identity and ownership documents", "Keys/access cards", "Utility meter readings", "Property condition inspection", "Customer possession acknowledgement"]
-
-
 class HandoverCreate(BaseModel):
     scheduled_at: datetime
-    location: str | None = Field(default=None, min_length=3, max_length=300)
-    assigned_to: UUID | None = None
-    instructions: str | None = Field(default=None, max_length=5000)
-    checklist: list[str] = Field(default_factory=lambda: list(HANDOVER_CHECKLIST_DEFAULT), max_length=40)
+    checklist: list[str] = Field(
+        default_factory=lambda: [
+            "Identity and ownership documents",
+            "Keys/access cards",
+            "Utility meter readings",
+            "Property condition inspection",
+            "Customer possession acknowledgement",
+        ],
+        max_length=40,
+    )
     property_condition: str | None = Field(default=None, max_length=50)
     keys_handed_over: str | None = Field(default=None, max_length=2000)
     documents_transferred: list[str] | None = Field(default=None, max_length=50)
@@ -157,11 +134,8 @@ class HandoverCreate(BaseModel):
 
 
 class HandoverUpdate(BaseModel):
-    status: str | None = Field(default=None, pattern="^(Scheduled|In Progress|On Hold|Completed|Rescheduled|Cancelled)$")
+    status: str | None = Field(default=None, pattern="^(Scheduled|In Progress|On Hold|Completed)$")
     scheduled_at: datetime | None = None
-    location: str | None = Field(default=None, min_length=3, max_length=300)
-    assigned_to: UUID | None = None
-    instructions: str | None = Field(default=None, max_length=5000)
     checklist: list[dict] | None = Field(default=None, max_length=40)
     property_condition: str | None = Field(default=None, max_length=50)
     keys_handed_over: str | None = Field(default=None, max_length=2000)
@@ -169,8 +143,6 @@ class HandoverUpdate(BaseModel):
     evidence_urls: list[str] | None = Field(default=None, max_length=50)
     handover_remarks: str | None = Field(default=None, max_length=5000)
     staff_notes: str | None = Field(default=None, max_length=5000)
-    completion_remarks: str | None = Field(default=None, max_length=5000)
-    cancellation_reason: str | None = Field(default=None, max_length=5000)
 
 
 class HandoverAcknowledge(BaseModel):
@@ -484,55 +456,30 @@ def customer_payment_receipt_pdf(request: Request, booking_id: UUID, payment_id:
         raise HTTPException(503, "PDF receipt generation is unavailable because ReportLab is not installed.") from exc
 
 
-# Phase 13: property handover (supports both Portal and Walk-in customers). Staff may schedule only after the sale is completed
-# and fully paid (and, for a portal customer, the agreement is verified); possession can only be completed after the sale is
-# fully paid and completed (booking Completed, property Sold).
-HANDOVER_TRANSITIONS = {
-    "Pending": {"Scheduled", "In Progress", "On Hold", "Rescheduled", "Cancelled"},
-    "Scheduled": {"In Progress", "On Hold", "Rescheduled", "Cancelled", "Completed"},
-    "Rescheduled": {"In Progress", "On Hold", "Rescheduled", "Cancelled", "Completed"},
-    "On Hold": {"In Progress", "Rescheduled", "Cancelled"},
-    "In Progress": {"Completed", "On Hold", "Rescheduled", "Cancelled"},
-    "Cancelled": {"Rescheduled"},
-}
-
-
-def _handover_when(value: datetime | None) -> str:
-    return value.strftime("%d %b %Y, %H:%M UTC") if value else "a date to be confirmed"
-
-
-def _validate_assignee(db: Session, tenant_id, user_id):
-    assignee = db.query(User).filter(User.id == user_id, User.tenant_id == tenant_id).first()
-    if not assignee: raise HTTPException(422, "The assigned staff member was not found in this organisation.")
-    return assignee
-
-
+# Phase 13: handover after full sale completion (supports both Portal and Walk-in customers).
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/handover")
 @limiter.limit("30/minute")
 def customer_get_handover(request: Request, response: Response, booking_id: UUID, portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     customer_booking(db, portal, booking_id)
     row = db.query(PropertyHandover).filter(PropertyHandover.tenant_id == portal["tenant_id"],
         PropertyHandover.portal_user_id == portal["portal_user_id"], PropertyHandover.booking_id == booking_id).first()
-    if not row: raise HTTPException(404, "Property handover has not been scheduled yet.")
-    return handover_payload(row, _staff_lookup(db, portal["tenant_id"], [row]), customer=True)
+    if not row:
+        raise HTTPException(404, "Property handover has not been scheduled yet.")
+    return handover_payload(row)
 
 
 @router.get("/api/v1/customer-booking-workflow/handovers", dependencies=[Depends(require_permission("booking.view"))])
 def staff_list_handovers(current_user: dict = Depends(require_active_user), db: Session = Depends(get_db),
                          handover_status: str | None = Query(default=None, alias="status"),
-                         handover_mode: str | None = Query(default=None),
-                         booking_id: UUID | None = Query(default=None)):
+                         handover_mode: str | None = Query(default=None)):
     tenant_id, _ = staff_context(current_user)
     query = db.query(PropertyHandover).filter(PropertyHandover.tenant_id == tenant_id)
     if handover_status:
         query = query.filter(PropertyHandover.status == handover_status)
     if handover_mode:
         query = query.filter(PropertyHandover.handover_mode == handover_mode)
-    if booking_id:
-        query = query.filter(PropertyHandover.booking_id == booking_id)
     rows = query.order_by(PropertyHandover.created_at.desc()).all()
-    staff = _staff_lookup(db, tenant_id, rows)
-    return [handover_payload(row, staff) for row in rows]
+    return [handover_payload(row) for row in rows]
 
 
 @router.get("/api/v1/customer-booking-workflow/handovers/{handover_id}", dependencies=[Depends(require_permission("booking.view"))])
@@ -544,7 +491,7 @@ def staff_get_handover(handover_id: UUID, current_user: dict = Depends(require_a
     ).first()
     if not row:
         raise HTTPException(404, "Handover not found.")
-    return handover_payload(row, _staff_lookup(db, tenant_id, [row]))
+    return handover_payload(row)
 
 
 @router.post("/api/v1/customer-booking-workflow/bookings/{booking_id}/handover", status_code=201,
@@ -568,7 +515,7 @@ def staff_create_handover(booking_id: UUID, payload: HandoverCreate,
                 f"Cannot schedule handover until the full agreed sale amount is verified. Required {booking.agreed_price}; verified {net_verified}.",
             )
         if db.query(PropertyHandover).filter(PropertyHandover.tenant_id == tenant_id, PropertyHandover.booking_id == booking.id).first():
-            raise HTTPException(409, "A handover record already exists for this booking. Reschedule it instead.")
+            raise HTTPException(409, "A handover record already exists for this booking.")
 
         scheduled_at = ensure_utc_naive(payload.scheduled_at)
         if scheduled_at <= now_utc():
@@ -578,11 +525,6 @@ def staff_create_handover(booking_id: UUID, payload: HandoverCreate,
             CustomerBookingRequest.tenant_id == tenant_id,
             CustomerBookingRequest.booking_id == booking.id,
         ).first()
-        if journey and journey.agreement_status != "Verified":
-            raise HTTPException(409, "The agreement must be verified before a handover can be scheduled.")
-
-        assignee = _validate_assignee(db, tenant_id, payload.assigned_to) if payload.assigned_to else None
-        location = payload.location.strip() if payload.location else None
 
         portal_user_id = journey.portal_user_id if journey else None
         handover_mode = "Portal" if portal_user_id else "Walk-in"
@@ -614,9 +556,6 @@ def staff_create_handover(booking_id: UUID, payload: HandoverCreate,
             customer_name=booking.buyer_name,
             status="Scheduled",
             scheduled_at=scheduled_at,
-            location=location,
-            assigned_to=assignee.id if assignee else None,
-            instructions=payload.instructions,
             checklist=checklist,
             property_condition=payload.property_condition,
             keys_handed_over=payload.keys_handed_over,
@@ -631,7 +570,7 @@ def staff_create_handover(booking_id: UUID, payload: HandoverCreate,
         if portal_user_id:
             notify_customer(
                 db, tenant_id, portal_user_id, "Property handover scheduled",
-                f"Your property handover is scheduled for {_handover_when(scheduled_at)}" + (f" at {location}." if location else "."),
+                f"Your property handover is scheduled for {scheduled_at.isoformat()}.",
                 "handover", "property_handovers", row.id,
             )
         log_audit(
@@ -646,7 +585,7 @@ def staff_create_handover(booking_id: UUID, payload: HandoverCreate,
         )
         db.commit()
         db.refresh(row)
-        return handover_payload(row, {assignee.id: assignee} if assignee else None)
+        return handover_payload(row)
     except HTTPException:
         db.rollback()
         raise
@@ -676,7 +615,7 @@ def staff_record_walkin_handover_acknowledgement(
             raise HTTPException(409, "Portal handovers must be acknowledged by the customer through the Customer Portal.")
         if row.status == "Completed":
             raise HTTPException(409, "This handover has already been completed.")
-        if row.status not in ("Scheduled", "Rescheduled", "In Progress"):
+        if row.status not in ("Scheduled", "In Progress"):
             raise HTTPException(409, "Handover is not ready for possession acknowledgement.")
         if not payload.confirm_possession:
             raise HTTPException(422, "Confirm possession to record walk-in customer acknowledgement.")
@@ -726,32 +665,14 @@ def staff_update_handover(handover_id: UUID, payload: HandoverUpdate,
             raise HTTPException(404, "Handover not found.")
         if row.status == "Completed":
             raise HTTPException(409, "A completed property handover cannot be modified.")
-
-        previous_status, previous_when, previous_where = row.status, row.scheduled_at, row.location
-        new_schedule = _naive_utc(payload.scheduled_at)
-        target = payload.status
-        if target is None and new_schedule and new_schedule != row.scheduled_at:
-            target = "Rescheduled"  # changing the date/time is a reschedule
-        target = target or row.status
-        if target != row.status and target not in HANDOVER_TRANSITIONS.get(row.status, set()):
-            raise HTTPException(409, f"A handover that is {row.status} cannot be changed to {target}.")
-        if row.status == "Cancelled" and target != "Rescheduled":
-            raise HTTPException(409, "A cancelled handover must be rescheduled before it can be changed.")
-
-        if target == "Rescheduled" and not new_schedule:
-            raise HTTPException(422, "Choose the new handover date and time.")
-        if new_schedule:
-            if new_schedule <= now_utc():
+        before_status = row.status
+        if payload.status:
+            row.status = payload.status
+        if payload.scheduled_at:
+            scheduled_at = ensure_utc_naive(payload.scheduled_at)
+            if scheduled_at <= now_utc():
                 raise HTTPException(422, "Handover schedule must be in the future.")
-            row.scheduled_at = new_schedule
-        if payload.location is not None:
-            row.location = payload.location.strip()
-        if payload.assigned_to is not None:
-            row.assigned_to = _validate_assignee(db, tenant_id, payload.assigned_to).id
-        if payload.instructions is not None:
-            row.instructions = payload.instructions
-        if payload.staff_notes is not None:
-            row.staff_notes = payload.staff_notes
+            row.scheduled_at = scheduled_at
         if payload.checklist is not None:
             normalized = []
             for item in payload.checklist:
@@ -771,19 +692,14 @@ def staff_update_handover(handover_id: UUID, payload: HandoverUpdate,
             row.evidence_urls = payload.evidence_urls
         if payload.handover_remarks is not None:
             row.handover_remarks = payload.handover_remarks
+        if payload.staff_notes is not None:
+            row.staff_notes = payload.staff_notes
 
-        if target == "Cancelled":
-            reason = (payload.cancellation_reason or "").strip()
-            if len(reason) < 3:
-                raise HTTPException(422, "Enter the reason for cancelling the handover.")
-            row.cancellation_reason = reason
-        elif target == "Rescheduled":
-            row.cancellation_reason = None
-        if target == "Completed":
+        if row.status == "Completed":
             booking = db.query(Booking).filter(Booking.id == row.booking_id, Booking.tenant_id == tenant_id).first()
-            property_row = db.query(Property).filter(Property.id == row.property_id, Property.tenant_id == tenant_id).first()
-            if not booking or booking.status != "Completed" or not property_row or property_row.status != "Sold":
-                raise HTTPException(409, "Possession can only be handed over after the sale is fully paid and completed.")
+            prop = db.query(Property).filter(Property.id == row.property_id, Property.tenant_id == tenant_id).first()
+            if not booking or booking.status != "Completed" or not prop or prop.status != "Sold":
+                raise HTTPException(409, "Booking must remain Completed and Property must remain Sold to complete handover.")
             net_verified = sale_booking_net_verified(db, tenant_id, booking.id)
             if net_verified < Decimal(str(booking.agreed_price)):
                 raise HTTPException(409, "Full agreed sale amount must remain verified before completing handover.")
@@ -795,30 +711,20 @@ def staff_update_handover(handover_id: UUID, payload: HandoverUpdate,
                     raise HTTPException(409, "Staff-recorded walk-in possession acknowledgement is required before completing handover.")
             if any(not item.get("completed") for item in (row.checklist or [])):
                 raise HTTPException(409, "Complete every handover checklist item before marking handover Completed.")
-            if payload.completion_remarks is not None:
-                row.completion_remarks = payload.completion_remarks
             row.completed_at = now_utc()
             row.completed_by = user_id
-        elif payload.completion_remarks is not None:
-            row.completion_remarks = payload.completion_remarks
-        row.status = target
-        row.updated_at = now_utc()
 
-        if row.portal_user_id and (row.status != previous_status or row.scheduled_at != previous_when or row.location != previous_where):
-            messages = {
-                "Rescheduled": f"Your property handover has been rescheduled to {_handover_when(row.scheduled_at)}" + (f" at {row.location}." if row.location else "."),
-                "Cancelled": f"Your property handover has been cancelled. Reason: {row.cancellation_reason}",
-                "Completed": "Your property handover is complete.",
-            }
+        row.updated_at = now_utc()
+        if row.portal_user_id:
             notify_customer(
                 db, tenant_id, row.portal_user_id, "Property handover updated",
-                messages.get(row.status, f"Your property handover is {row.status} ({_handover_when(row.scheduled_at)}" + (f" at {row.location})." if row.location else ").")),
+                f"Your property handover status is now {row.status}.",
                 "handover", "property_handovers", row.id,
             )
         log_audit(
             db, tenant_id, user_id, "UPDATE", "property_handovers", row.id,
-            f"{row.handover_mode} property handover updated from {previous_status} to {row.status}.",
-            before_data={"status": previous_status},
+            f"{row.handover_mode} property handover updated from {before_status} to {row.status}.",
+            before_data={"status": before_status},
             after_data={
                 "status": row.status,
                 "property_condition": row.property_condition,
@@ -827,7 +733,7 @@ def staff_update_handover(handover_id: UUID, payload: HandoverUpdate,
         )
         db.commit()
         db.refresh(row)
-        return handover_payload(row, _staff_lookup(db, tenant_id, [row]))
+        return handover_payload(row)
     except HTTPException:
         db.rollback()
         raise
@@ -842,14 +748,19 @@ def customer_acknowledge_handover(request: Request, response: Response, handover
                                   portal: dict = Depends(require_portal_user), db: Session = Depends(get_db)):
     row = db.query(PropertyHandover).filter(PropertyHandover.id == handover_id, PropertyHandover.tenant_id == portal["tenant_id"],
         PropertyHandover.portal_user_id == portal["portal_user_id"]).with_for_update().first()
-    if not row: raise HTTPException(404, "Handover not found.")
-    if row.status not in ("Scheduled", "Rescheduled", "In Progress"): raise HTTPException(409, "Handover is not ready for customer acknowledgement.")
-    if not payload.confirm_possession: raise HTTPException(422, "Confirm possession to record acknowledgement.")
-    row.customer_acknowledged_at = now_utc(); row.customer_notes = payload.notes
+    if not row:
+        raise HTTPException(404, "Handover not found.")
+    if row.status not in ("Scheduled", "In Progress"):
+        raise HTTPException(409, "Handover is not ready for customer acknowledgement.")
+    if not payload.confirm_possession:
+        raise HTTPException(422, "Confirm possession to record acknowledgement.")
+    row.customer_acknowledged_at = now_utc()
+    row.customer_notes = payload.notes
     booking = db.query(Booking).filter(Booking.id == row.booking_id, Booking.tenant_id == portal["tenant_id"]).first()
-    _notify_staff_user(db, portal["tenant_id"], row.assigned_to or (booking.created_by if booking else None), "Customer acknowledged property possession", f"Customer acknowledged handover {row.id}.", "property_handovers", row.id)
+    _notify_staff_user(db, portal["tenant_id"], booking.created_by if booking else None, "Customer acknowledged property possession", f"Customer acknowledged handover {row.id}.", "property_handovers", row.id)
     log_audit(db, portal["tenant_id"], None, "UPDATE", "property_handovers", row.id, "Customer acknowledged property possession.")
-    db.commit(); return handover_payload(row, _staff_lookup(db, portal["tenant_id"], [row]), customer=True)
+    db.commit()
+    return handover_payload(row)
 
 
 # Phase 14: booking-linked after-sales/maintenance requests.

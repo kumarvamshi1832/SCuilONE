@@ -3,7 +3,8 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, or_
+from decimal import Decimal, ROUND_HALF_UP
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -85,6 +86,32 @@ def get_project_task_or_404(
     return task
 
 
+def _sync_project_task_actual_hours(
+    db: Session, tenant_id: UUID, project_task_id: UUID | None
+) -> None:
+    if not project_task_id:
+        return
+    task = db.query(SoftwareProjectTask).filter(
+        SoftwareProjectTask.id == project_task_id,
+        SoftwareProjectTask.tenant_id == tenant_id,
+    ).first()
+    if not task:
+        return
+    total_mins = (
+        db.query(func.coalesce(func.sum(SoftwareTimeEntry.duration_minutes), 0))
+        .filter(
+            SoftwareTimeEntry.tenant_id == tenant_id,
+            SoftwareTimeEntry.project_task_id == project_task_id,
+            SoftwareTimeEntry.duration_minutes.is_not(None),
+        )
+        .scalar()
+        or 0
+    )
+    task.actual_hours = (Decimal(str(total_mins)) / Decimal("60")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
 @router.post(
     "/manual",
     response_model=SoftwareTimeEntryResponse,
@@ -116,6 +143,8 @@ def create_manual_time_entry(
     )
     db.add(entry)
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -218,6 +247,8 @@ def stop_timer(
     entry.stopped_at = stopped_at
     entry.duration_minutes = max(1, math.ceil(elapsed_seconds / 60))
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -431,6 +462,8 @@ def update_time_entry(
         after_data=changes,
     )
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, entry.project_task_id)
         db.commit()
         db.refresh(entry)
     except Exception:
@@ -457,12 +490,15 @@ def delete_time_entry(
             status_code=status.HTTP_409_CONFLICT,
             detail="Invoiced time entries cannot be deleted; void the linked invoice first",
         )
+    linked_pt_id = entry.project_task_id
     db.delete(entry)
     log_audit(
         db, tenant_id, user_id, "delete", "software_time_entry", entry_id,
         "Deleted software time entry",
     )
     try:
+        db.flush()
+        _sync_project_task_actual_hours(db, tenant_id, linked_pt_id)
         db.commit()
     except Exception:
         db.rollback()

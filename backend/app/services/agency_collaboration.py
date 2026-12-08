@@ -1170,31 +1170,24 @@ def list_agency_authorized_properties(
             prop_q = prop_q.filter(func.lower(Property.status) == status_filter.strip().lower())
 
         for prop in prop_q.order_by(Property.created_at.desc()).all():
-            source_name = companies.get(conn.company_tenant_id, "")
             results.append(
                 {
                     "property_id": str(prop.id),
                     "connection_id": str(conn.id),
                     "source_company_tenant_id": str(conn.company_tenant_id),
-                    "company_tenant_id": str(conn.company_tenant_id),
-                    "source_company_name": source_name,
-                    "company_name": source_name,
+                    "source_company_name": companies.get(conn.company_tenant_id, ""),
                     "name": prop.name,
-                    "property_name": prop.name,
                     "unit_number": prop.unit_number,
                     "property_type": prop.property_type,
                     "listing_type": prop.listing_type,
                     "status": prop.status,
                     "price": str(prop.price) if prop.price is not None else None,
-                    "currency": prop.currency or "INR",
                     "security_deposit": str(prop.security_deposit) if prop.security_deposit is not None else None,
-                    "address": prop.address,
                     "city": prop.city,
                     "state": prop.state,
                     "bedrooms": prop.bedrooms,
                     "area": str(prop.area) if prop.area is not None else None,
                     "area_unit": prop.area_unit,
-                    "area_sqft": str(prop.area) if prop.area is not None else None,
                 }
             )
     return results

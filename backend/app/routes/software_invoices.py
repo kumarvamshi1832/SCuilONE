@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from app.core.rate_limiter import limiter
 from app.services.software_pdf_service import generate_invoice_pdf
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -506,11 +506,7 @@ def generate_invoice_from_time(
             {
                 pt.id: pt.title
                 for pt in db.query(SoftwareProjectTask)
-                .filter(
-                    SoftwareProjectTask.tenant_id == tenant_id,
-                    SoftwareProjectTask.project_id == project.id,
-                    SoftwareProjectTask.id.in_(pt_ids),
-                )
+                .filter(SoftwareProjectTask.tenant_id == tenant_id, SoftwareProjectTask.id.in_(pt_ids))
                 .all()
             }
             if pt_ids
@@ -522,10 +518,9 @@ def generate_invoice_from_time(
             line_sub = money(qty * unit_price)
             line_tax = money(line_sub * tax_percent / Decimal(100))
             line_tot = money(line_sub + line_tax)
-            title = pt_titles.get(entry.project_task_id) or act_titles.get(entry.activity_id) or "Task"
             planned_lines.append({
                 "time_entry_id": entry.id,
-                "description": f"{title} ({entry.work_date.isoformat()})",
+                "description": f"{act_titles.get(entry.activity_id, 'Task')} ({entry.work_date.isoformat()})",
                 "quantity": qty,
                 "unit_price": unit_price,
                 "tax_percent": tax_percent,

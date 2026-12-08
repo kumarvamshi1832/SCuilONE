@@ -117,7 +117,7 @@ def _expire_if_needed(db: Session, row: CustomerBookingRequest):
 def _request_payload(row: CustomerBookingRequest):
     return {
         "id": str(row.id), "status": row.status, "property_id": str(row.property_id),
-        "site_visit_id": str(row.site_visit_id), "property_match_id": str(row.property_match_id) if row.property_match_id else None, "booking_id": str(row.booking_id) if row.booking_id else None,
+        "site_visit_id": str(row.site_visit_id), "booking_id": str(row.booking_id) if row.booking_id else None,
         "hold_created_at": row.hold_created_at, "hold_expires_at": row.hold_expires_at, "extension_count": row.extension_count,
         "agreed_price": str(row.agreed_price) if row.agreed_price is not None else None,
         "booking_amount": str(row.booking_amount) if row.booking_amount is not None else None,
@@ -275,8 +275,7 @@ def get_customer_booking_request(request_id: UUID, portal: dict = Depends(requir
 @router.get("/api/v1/customer-booking-workflow/requests", dependencies=[Depends(require_permission("booking.view"))])
 def staff_list_customer_booking_requests(current_user: dict = Depends(require_active_user), db: Session = Depends(get_db)):
     tenant_id, _ = staff_context(current_user)
-    # Newest first, so a request a customer just sent is the first row staff see.
-    rows = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.tenant_id == tenant_id).order_by(CustomerBookingRequest.created_at.desc(), CustomerBookingRequest.id.desc()).all()
+    rows = db.query(CustomerBookingRequest).filter(CustomerBookingRequest.tenant_id == tenant_id).order_by(CustomerBookingRequest.created_at.asc()).all()
     for row in rows: _expire_if_needed(db, row)
     db.commit()
     return [_request_payload(r) for r in rows]
