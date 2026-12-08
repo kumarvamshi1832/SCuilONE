@@ -7,6 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 
 
+
+
 class RequirementRevisionUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=2, max_length=255)
     description: str | None = None
@@ -57,6 +59,10 @@ class RequirementConvertToEstimateRequest(BaseModel):
     expiry_date: date | None = None
     terms_and_conditions: str | None = None
 
+
+# =============================================================================
+# PHASE 2 — PROJECT PHASES, TECHNICAL MILESTONES, TASKS & HANDOVER
+# =============================================================================
 
 
 class ProjectPhaseCreate(BaseModel):
@@ -181,6 +187,10 @@ class ProjectFeedbackCreate(BaseModel):
     comments: str = Field(min_length=1, max_length=5000)
 
 
+# =============================================================================
+# PHASE 3 — CHANGE REQUEST MANAGEMENT
+# =============================================================================
+
 
 class ChangeRequestCreate(BaseModel):
     project_id: UUID
@@ -214,6 +224,9 @@ class ChangeRequestDecision(BaseModel):
         return self
 
 
+# =============================================================================
+# PHASE 5 — PROJECT EXPENSES
+# =============================================================================
 
 
 class ProjectExpenseCreate(BaseModel):
@@ -229,7 +242,6 @@ class ProjectExpenseCreate(BaseModel):
 class ProjectExpenseDecision(BaseModel):
     decision: Literal["Approved", "Rejected"]
     rejection_reason: str | None = None
-
 
 
 class ContractAmendmentCreate(BaseModel):
@@ -341,3 +353,16 @@ class SoftwareSupportTicketCreate(BaseModel):
     amc_id: UUID | None = None
     account_id: UUID | None = None
     contact_id: UUID | None = None
+
+class PortalSoftwareRequirementCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(min_length=5, max_length=10000)
+    software_type: str = Field(default="Web App", min_length=2, max_length=50)
+    platforms: str | None = Field(default=None, max_length=1000)
+    integrations: str | None = Field(default=None, max_length=1000)
+    min_budget: Decimal | None = Field(default=None, ge=0)
+    max_budget: Decimal | None = Field(default=None, ge=0)
+    currency: str = Field(default="INR", min_length=3, max_length=3)
+    target_date: date | None = None
+    priority: Literal["Low", "Medium", "High", "Urgent"] = "Medium"
+    customer_visible_notes: str | None = Field(default=None, max_length=4000)

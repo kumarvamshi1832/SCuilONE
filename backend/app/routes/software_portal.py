@@ -36,6 +36,7 @@ from app.schemas.software_crm_lifecycle import (
     ChangeRequestDecision,
     ContractSignEvidence,
     ProjectFeedbackCreate,
+    PortalSoftwareRequirementCreate,
     RequirementWorkflowAction,
 )
 from app.services.software_crm_service import (
@@ -81,6 +82,86 @@ def _portal_owns_project(db: Session, portal: dict, project_id: UUID) -> Softwar
 # =============================================================================
 # REQUIREMENTS (CUSTOMER-SAFE VIEW + APPROVAL)
 # =============================================================================
+
+
+@router.post("/requirements", status_code=201)
+@limiter.limit("15/minute")
+def portal_create_requirement(
+    request: Request,
+    response: Response,
+    payload: PortalSoftwareRequirementCreate,
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    if payload.min_budget is not None and payload.max_budget is not None and payload.max_budget < payload.min_budget:
+        raise HTTPException(status_code=400, detail="max_budget cannot be less than min_budget.")
+
+    req = SoftwareRequirement(
+        tenant_id=portal["tenant_id"],
+        created_by=None,
+        account_id=portal["account_id"],
+        contact_id=portal["contact_id"],
+        title=payload.title.strip(),
+        description=payload.description.strip(),
+        software_type=payload.software_type.strip() or "Web App",
+        platforms=payload.platforms,
+        integrations=payload.integrations,
+        min_budget=payload.min_budget,
+        max_budget=payload.max_budget,
+        currency=payload.currency.upper(),
+        target_date=payload.target_date,
+        priority=payload.priority,
+        status="New",
+        approval_status="Draft",
+        current_revision=1,
+        customer_visible_notes=payload.customer_visible_notes,
+    )
+    db.add(req)
+    db.flush()
+
+    rev = SoftwareRequirementRevision(
+        tenant_id=portal["tenant_id"],
+        requirement_id=req.id,
+        revision_number=1,
+        scope_summary=req.description,
+        change_notes="Submitted by customer via Customer Portal.",
+        created_by=None,
+    )
+    db.add(rev)
+
+    from app.models.user import User
+    staff_users = (
+        db.query(User.id)
+        .filter(User.tenant_id == portal["tenant_id"], User.is_active.is_(True))
+        .limit(5)
+        .all()
+    )
+    for (uid,) in staff_users:
+        db.add(
+            Notification(
+                tenant_id=portal["tenant_id"],
+                user_id=uid,
+                title=f"New Customer Requirement: {req.title}",
+                message=f"Customer submitted a new software requirement ({req.software_type}, {req.priority} priority).",
+                related_module="software_requirements",
+                related_record_id=req.id,
+            )
+        )
+
+    db.commit()
+    db.refresh(req)
+    return {
+        "id": str(req.id),
+        "title": req.title,
+        "description": req.description,
+        "software_type": req.software_type,
+        "priority": req.priority,
+        "approval_status": req.approval_status,
+        "current_revision": req.current_revision,
+        "customer_visible_notes": req.customer_visible_notes,
+        "target_date": req.target_date,
+        "approved_at": req.approved_at,
+    }
 
 
 @router.get("/requirements")
