@@ -952,6 +952,7 @@ def upsert_project_handover(
 )
 def complete_project_handover(
     project_id: UUID,
+    override_unpaid: bool = Query(default=False),
     current_user: dict = Depends(require_active_user),
     db: Session = Depends(get_db),
 ):
@@ -965,8 +966,13 @@ def complete_project_handover(
     if ho.status == "Completed":
         raise HTTPException(status_code=409, detail="Project handover is already completed.")
 
-    from app.services.software_crm_service import validate_software_delivery_completion_readiness
+    from app.services.software_crm_service import (
+        validate_software_delivery_completion_readiness,
+        validate_software_handover_payment_readiness,
+    )
     validate_software_delivery_completion_readiness(db, tenant_id, proj.id)
+    if not override_unpaid:
+        validate_software_handover_payment_readiness(db, tenant_id, proj)
 
     ho.status = "Completed"
     ho.completed_by = user_id
@@ -998,7 +1004,7 @@ def complete_project_handover(
 
     log_audit(db, tenant_id, user_id, "COMPLETE_HANDOVER", "software_projects", proj.id, "Project handover completed and warranty activated")
     db.commit()
-    return {"project_id": str(proj.id), "handover_status": ho.status, "warranty_id": warranty_id}
+    return {"project_id": str(proj.id), "project_status": proj.status, "handover_status": ho.status, "warranty_id": warranty_id}
 
 
 # =============================================================================

@@ -441,8 +441,14 @@ def test_bundle2_delivery_tasks_cr_handover_expenses_and_portal_all_endpoints(db
             assert staff.patch(f"/api/v1/software-projects/{proj.id}/tasks/{t_item['id']}", json={"status": "Completed"}).status_code == 200
     assert staff.patch(f"/api/v1/software-projects/{proj.id}/phases/{phase_id}", json={"status": "Completed"}).status_code == 200
 
-    r = staff.post(f"/api/v1/software-projects/{proj.id}/handover/complete")
+    # Guard: handover/complete is blocked (409 MAKE_PAYMENT) while contract payment is incomplete
+    r_unpaid = staff.post(f"/api/v1/software-projects/{proj.id}/handover/complete")
+    assert r_unpaid.status_code == 409
+    assert r_unpaid.json()["detail"]["action"] == "MAKE_PAYMENT"
+
+    r = staff.post(f"/api/v1/software-projects/{proj.id}/handover/complete?override_unpaid=true")
     assert r.status_code == 200 and r.json()["handover_status"] == "Completed"
+    assert r.json()["project_status"] == "Completed"
 
 
 def test_bundle3_warranty_amc_sla_support_and_all_5_dashboards(db_session, seed_world, api_client_factory):

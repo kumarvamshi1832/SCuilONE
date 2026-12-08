@@ -1,4 +1,3 @@
-"""Business logic services for SCuilONE Software CRM Lifecycle Phases 1, 2, 3, 5, 7, 8, 9."""
 
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
@@ -661,3 +660,147 @@ def validate_software_delivery_completion_readiness(
             status_code=409,
             detail=f"Cannot complete project while {open_tasks} project task(s) remain open. Complete or cancel them first.",
         )
+
+
+def validate_software_handover_payment_readiness(
+    db: Session,
+    tenant_id: UUID,
+    proj: SoftwareProject,
+) -> None:
+    """Block handover completion (HTTP 409) until all contract/invoice payments are settled."""
+    if not proj.software_contract_id:
+        return
+    contract = (
+        db.query(SoftwareContract)
+        .filter(
+            SoftwareContract.id == proj.software_contract_id,
+            SoftwareContract.tenant_id == tenant_id,
+        )
+        .first()
+    )
+    if not contract:
+        return
+
+    from app.models.software_invoice import SoftwareCreditNote, SoftwareInvoice, SoftwareInvoicePayment
+    from app.models.software_time_entry import SoftwareTimeEntry
+    from app.services.project_work import project_activity_ids
+
+    invoices = (
+        db.query(SoftwareInvoice)
+        .filter(
+            SoftwareInvoice.tenant_id == tenant_id,
+            SoftwareInvoice.software_contract_id == contract.id,
+            SoftwareInvoice.status.notin_(["Void", "Cancelled"]),
+        )
+        .all()
+    )
+    inv_ids = [inv.id for inv in invoices]
+    paid_map: dict[UUID, Decimal] = {}
+    credit_map: dict[UUID, Decimal] = {}
+    if inv_ids:
+        for inv_id, amt in (
+            db.query(SoftwareInvoicePayment.invoice_id, func.coalesce(func.sum(SoftwareInvoicePayment.amount), 0))
+            .filter(
+                SoftwareInvoicePayment.tenant_id == tenant_id,
+                SoftwareInvoicePayment.invoice_id.in_(inv_ids),
+                SoftwareInvoicePayment.status == "Received",
+            )
+            .group_by(SoftwareInvoicePayment.invoice_id)
+            .all()
+        ):
+            paid_map[inv_id] = Decimal(str(amt or 0))
+        for inv_id, amt in (
+            db.query(SoftwareCreditNote.invoice_id, func.coalesce(func.sum(SoftwareCreditNote.amount), 0))
+            .filter(
+                SoftwareCreditNote.tenant_id == tenant_id,
+                SoftwareCreditNote.invoice_id.in_(inv_ids),
+            )
+            .group_by(SoftwareCreditNote.invoice_id)
+            .all()
+        ):
+            credit_map[inv_id] = Decimal(str(amt or 0))
+
+    unpaid_invoices: list[str] = []
+    total_unpaid_invoiced = Decimal("0.00")
+    total_settled = Decimal("0.00")
+    for inv in invoices:
+        settled = paid_map.get(inv.id, Decimal("0.00")) + credit_map.get(inv.id, Decimal("0.00"))
+        total_settled += settled
+        bal = max(Decimal(str(inv.total_amount)) - settled, Decimal("0.00")).quantize(Decimal("0.01"))
+        if bal > Decimal("0.00"):
+            unpaid_invoices.append(inv.invoice_number)
+            total_unpaid_invoiced += bal
+
+    currency = contract.currency or "INR"
+    if contract.billing_type == "Fixed Price":
+        approved_cr_value = (
+            db.query(func.coalesce(func.sum(SoftwareChangeRequest.additional_cost), 0))
+            .filter(
+                SoftwareChangeRequest.tenant_id == tenant_id,
+                SoftwareChangeRequest.project_id == proj.id,
+                SoftwareChangeRequest.status.in_(["Approved", "Completed"]),
+            )
+            .scalar()
+            or Decimal("0.00")
+        )
+        total_contracted = (Decimal(str(contract.contract_value or 0)) + Decimal(str(approved_cr_value))).quantize(Decimal("0.01"))
+        remaining_balance = max(total_contracted - total_settled, Decimal("0.00")).quantize(Decimal("0.01"))
+        if remaining_balance > Decimal("0.00") or unpaid_invoices:
+            display_bal = max(remaining_balance, total_unpaid_invoiced)
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": f"All Fixed Price payments must be completed before handover. Remaining balance: {currency} {display_bal:,.2f}. Please make payment first.",
+                    "code": "PAYMENT_REQUIRED",
+                    "action": "MAKE_PAYMENT",
+                    "billing_type": "Fixed Price",
+                    "remaining_balance": float(display_bal),
+                    "currency": currency,
+                    "unpaid_invoices": unpaid_invoices,
+                },
+            )
+    elif contract.billing_type in ("Time & Material", "Monthly Retainer"):
+        if total_unpaid_invoiced > Decimal("0.00"):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": f"All {contract.billing_type} invoices must be paid before handover ({', '.join(unpaid_invoices)}; remaining {currency} {total_unpaid_invoiced:,.2f}). Please make payment first.",
+                    "code": "PAYMENT_REQUIRED",
+                    "action": "MAKE_PAYMENT",
+                    "billing_type": contract.billing_type,
+                    "remaining_balance": float(total_unpaid_invoiced),
+                    "currency": currency,
+                    "unpaid_invoices": unpaid_invoices,
+                },
+            )
+        task_ids = [
+            tid
+            for (tid,) in db.query(SoftwareProjectTask.id)
+            .filter(SoftwareProjectTask.tenant_id == tenant_id, SoftwareProjectTask.project_id == proj.id)
+            .all()
+        ]
+        act_ids = project_activity_ids(db, tenant_id, proj.id)
+        if task_ids or act_ids:
+            from sqlalchemy import or_
+            filters = [
+                SoftwareTimeEntry.tenant_id == tenant_id,
+                SoftwareTimeEntry.is_billable.is_(True),
+                SoftwareTimeEntry.billing_status == "Approved",
+            ]
+            link_conds = []
+            if task_ids:
+                link_conds.append(SoftwareTimeEntry.project_task_id.in_(task_ids))
+            if act_ids:
+                link_conds.append(SoftwareTimeEntry.activity_id.in_(act_ids))
+            unbilled_count = db.query(SoftwareTimeEntry.id).filter(*filters, or_(*link_conds)).count()
+            if unbilled_count > 0:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": f"{unbilled_count} approved billable time entry/entries have not been invoiced and paid yet. Please invoice and settle payment before handover.",
+                        "code": "UNBILLED_TIME_REQUIRED",
+                        "action": "MAKE_PAYMENT",
+                        "billing_type": contract.billing_type,
+                        "unbilled_approved_entries": unbilled_count,
+                    },
+                )
