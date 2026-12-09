@@ -164,7 +164,7 @@ def create_amc(
     db.flush()
     log_audit(db, tenant_id, user_id, "CREATE", "software_amcs", amc.id, f"Created AMC {amc_num}")
     if payload.send_to_customer and (amc.account_id or amc.contact_id):
-        from app.services.software_crm_service import notify_software_customer
+        from app.services.software_notifications import notify_software_customer
         notify_software_customer(
             db,
             tenant_id=tenant_id,

@@ -132,7 +132,7 @@ def portal_create_requirement(
     from app.models.user import User
     staff_users = (
         db.query(User.id)
-        .filter(User.tenant_id == portal["tenant_id"], User.is_active.is_(True))
+        .filter(User.tenant_id == portal["tenant_id"], User.status == "Active")
         .limit(5)
         .all()
     )
@@ -140,11 +140,13 @@ def portal_create_requirement(
         db.add(
             Notification(
                 tenant_id=portal["tenant_id"],
-                user_id=uid,
+                recipient_user_id=uid,
                 title=f"New Customer Requirement: {req.title}",
                 message=f"Customer submitted a new software requirement ({req.software_type}, {req.priority} priority).",
+                notification_type="software_requirement",
                 related_module="software_requirements",
                 related_record_id=req.id,
+                is_read=False,
             )
         )
 

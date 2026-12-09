@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from app.core.rate_limiter import limiter
 from app.services.software_pdf_service import generate_invoice_pdf
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 

@@ -780,27 +780,24 @@ def validate_software_handover_payment_readiness(
             .all()
         ]
         act_ids = project_activity_ids(db, tenant_id, proj.id)
-        if task_ids or act_ids:
-            from sqlalchemy import or_
-            filters = [
-                SoftwareTimeEntry.tenant_id == tenant_id,
-                SoftwareTimeEntry.is_billable.is_(True),
-                SoftwareTimeEntry.billing_status == "Approved",
-            ]
-            link_conds = []
-            if task_ids:
-                link_conds.append(SoftwareTimeEntry.project_task_id.in_(task_ids))
-            if act_ids:
-                link_conds.append(SoftwareTimeEntry.activity_id.in_(act_ids))
-            unbilled_count = db.query(SoftwareTimeEntry.id).filter(*filters, or_(*link_conds)).count()
-            if unbilled_count > 0:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "message": f"{unbilled_count} approved billable time entry/entries have not been invoiced and paid yet. Please invoice and settle payment before handover.",
-                        "code": "UNBILLED_TIME_REQUIRED",
-                        "action": "MAKE_PAYMENT",
-                        "billing_type": contract.billing_type,
-                        "unbilled_approved_entries": unbilled_count,
-                    },
-                )
+        from sqlalchemy import or_
+        filters = [
+            SoftwareTimeEntry.tenant_id == tenant_id,
+            SoftwareTimeEntry.is_billable.is_(True),
+            SoftwareTimeEntry.billing_status == "Approved",
+        ]
+        link_conds = [SoftwareTimeEntry.activity_id.in_(act_ids)]
+        if task_ids:
+            link_conds.append(SoftwareTimeEntry.project_task_id.in_(task_ids))
+        unbilled_count = db.query(SoftwareTimeEntry.id).filter(*filters, or_(*link_conds)).count()
+        if unbilled_count > 0:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": f"{unbilled_count} approved billable time entry/entries have not been invoiced and paid yet. Please invoice and settle payment before handover.",
+                    "code": "UNBILLED_TIME_REQUIRED",
+                    "action": "MAKE_PAYMENT",
+                    "billing_type": contract.billing_type,
+                    "unbilled_approved_entries": unbilled_count,
+                },
+            )

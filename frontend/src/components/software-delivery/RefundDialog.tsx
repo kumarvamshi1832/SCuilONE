@@ -33,7 +33,7 @@ export default function RefundDialog({ invoice, paymentId, onClose, onSaved }: P
   const initial = payments.find((payment) => payment.id === paymentId) ?? payments[0];
   const [selectedId, setSelectedId] = useState(initial?.id ?? "");
   const [amount, setAmount] = useState(initial ? String(refundableAmount(initial)) : "");
-  const [method, setMethod] = useState(initial?.payment_method ?? METHODS[0]);
+  const [method, setMethod] = useState<string>(initial?.payment_method || METHODS[0] || "Bank Transfer");
   const [reference, setReference] = useState("");
   const [date, setDate] = useState(today);
   const [reason, setReason] = useState("");
@@ -63,7 +63,7 @@ export default function RefundDialog({ invoice, paymentId, onClose, onSaved }: P
       () =>
         refundSoftwareInvoicePayment(invoice.id, payment.id, {
           amount: value,
-          refund_method: method,
+          refund_method: method || "Bank Transfer",
           transaction_reference: reference.trim() || null,
           refund_date: date,
           reason: reason.trim(),
@@ -99,7 +99,7 @@ export default function RefundDialog({ invoice, paymentId, onClose, onSaved }: P
         <div className="sw-form-group">
           <label htmlFor="rf-method">Refund method *</label>
           <select id="rf-method" className="sw-form-select" value={method} onChange={(e) => setMethod(e.target.value)}>
-            {!METHODS.includes(method) && <option value={method}>{method}</option>}
+            {method && !METHODS.includes(method) && <option value={method}>{method}</option>}
             {METHODS.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
         </div>
