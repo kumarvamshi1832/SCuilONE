@@ -520,7 +520,7 @@ def generate_invoice_from_time(
             line_tot = money(line_sub + line_tax)
             planned_lines.append({
                 "time_entry_id": entry.id,
-                "description": f"{act_titles.get(entry.activity_id, 'Task')} ({entry.work_date.isoformat()})",
+                "description": f"{pt_titles.get(entry.project_task_id) or act_titles.get(entry.activity_id, 'Task')} ({entry.work_date.isoformat()})",
                 "quantity": qty,
                 "unit_price": unit_price,
                 "tax_percent": tax_percent,

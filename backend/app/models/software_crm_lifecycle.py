@@ -1,9 +1,4 @@
-"""SCuilONE Software CRM Lifecycle Models (Phases 1, 2, 3, 5, 7, 8 — Excluding Phase 4).
 
-Strictly additive, multi-tenant SQLAlchemy models that extend existing SoftwareRequirement,
-SoftwareEstimate, SoftwareContract, SoftwareProject, SoftwareSprint, SoftwareTimeEntry,
-SoftwareInvoice, and SupportTicket workflows without duplicating them.
-"""
 
 import uuid
 from datetime import date, datetime, timezone
@@ -192,6 +187,7 @@ class SoftwareProjectTask(Base):
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_hours: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False, default=Decimal("0.00"))
+    actual_hours: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     is_billable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     is_customer_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     completion_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)

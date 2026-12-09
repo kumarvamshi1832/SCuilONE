@@ -65,7 +65,7 @@ def test_timer_and_manual_time_on_project_task_updates_actual_hours_and_bills_tm
             name="Software Services",
             version="1.0.0",
             is_active=True,
-            config={
+            default_config={
                 "enabled_modules": [
                     "software_requirements",
                     "software_estimates",
@@ -199,8 +199,18 @@ def test_timer_and_manual_time_on_project_task_updates_actual_hours_and_bills_tm
     db_session.add(task)
     db_session.commit()
 
-    tok = create_access_token({"user_id": str(user.id), "tenant_id": str(tenant.id), "role": role.name})
-    hdr = {"Authorization": f"Bearer {tok}"}
+    # Real access tokens now need mfa_verified + a live refresh session, so authenticate the staff user
+    # through a dependency override (same approach as api_client_factory in conftest.py).
+    app.dependency_overrides[core_deps.get_current_user] = lambda: {
+        "user_id": str(user.id),
+        "tenant_id": str(tenant.id),
+        "role": role.name,
+        "status": "Active",
+        "must_change_password": False,
+        "profile_completed": True,
+        "token_purpose": "access",
+    }
+    hdr = {}
 
     # 1. Start & stop timer directly on project_task_id
     r_start = pt_client.post(

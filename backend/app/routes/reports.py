@@ -7,6 +7,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, require_active_user
+from app.core.permissions import require_permission
 from app.models.lead import Lead
 from app.models.deal import Deal
 from app.models.activity import Activity
@@ -222,7 +223,7 @@ def get_reports_summary(
     }
 
 
-@router.get("/software/pipeline")
+@router.get("/software/pipeline", dependencies=[Depends(require_permission("software_estimate.view"))])
 def get_software_pipeline_report(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
@@ -249,7 +250,7 @@ def get_software_pipeline_report(
     }
 
 
-@router.get("/software/estimates-conversion")
+@router.get("/software/estimates-conversion", dependencies=[Depends(require_permission("software_estimate.view"))])
 def get_software_estimates_conversion_report(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
@@ -276,7 +277,7 @@ def get_software_estimates_conversion_report(
     }
 
 
-@router.get("/software/contract-value")
+@router.get("/software/contract-value", dependencies=[Depends(require_permission("software_contract.view"))])
 def get_software_contract_value_report(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
@@ -299,7 +300,7 @@ def get_software_contract_value_report(
     }
 
 
-@router.get("/software/project-profitability")
+@router.get("/software/project-profitability", dependencies=[Depends(require_permission("software_project.view"))])
 def get_software_project_profitability_report(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
@@ -337,7 +338,7 @@ def get_software_project_profitability_report(
     return {"projects": items}
 
 
-@router.get("/software/invoice-ageing")
+@router.get("/software/invoice-ageing", dependencies=[Depends(require_permission("software_invoice.view"))])
 def get_software_invoice_ageing_report(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_active_user),
