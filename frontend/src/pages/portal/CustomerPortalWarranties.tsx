@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { getPortalProjects } from "../../services/customerPortalCommercialService";
-import { acceptPortalAmc, listPortalWarranties } from "../../services/customerPortalSoftwareService";
+import { acceptPortalAmc, listPortalAmcs, listPortalWarranties } from "../../services/customerPortalSoftwareService";
 import { describeDecisionFailure } from "../../utils/portalDecisionErrors";
 import {
   PortalBadge,
@@ -35,6 +35,10 @@ export default function CustomerPortalWarranties() {
     return map;
   }, [projects.data]);
 
+  // Offered and active maintenance contracts (GET /customer-portal/software/amcs).
+  const amcs = usePortalLoad(listPortalAmcs, [], "Unable to load your maintenance contracts.");
+  /** Reference the confirmation dialog is asking about. */
+  const [confirmId, setConfirmId] = useState("");
   const [amcId, setAmcId] = useState("");
   const [busy, setBusy] = useState(false);
   const submittingRef = useRef(false);
@@ -48,14 +52,16 @@ export default function CustomerPortalWarranties() {
   const trimmed = amcId.trim();
   const idValid = UUID.test(trimmed);
   const alreadyAcceptedHere = accepted.some((item) => item.id.toLowerCase() === trimmed.toLowerCase());
+  const amcRows = amcs.data ?? [];
+  const confirmRow = amcRows.find((row) => row.id.toLowerCase() === confirmId.toLowerCase());
 
   const accept = async () => {
     // A ref guards against a double click or Enter press before React re-renders with busy=true.
-    if (!idValid || busy || submittingRef.current || alreadyAcceptedHere) return;
+    if (!UUID.test(confirmId) || busy || submittingRef.current) return;
     submittingRef.current = true;
     setBusy(true);
     try {
-      const result = await acceptPortalAmc(trimmed);
+      const result = await acceptPortalAmc(confirmId);
       setAccepted((current) => [{ id: result.id, amcNumber: result.amc_number, status: result.status, acceptedAt: new Date().toISOString() }, ...current]);
       setLastSuccess(`Maintenance contract ${result.amc_number} is now ${result.status}.`);
       setAmcId("");
@@ -64,6 +70,7 @@ export default function CustomerPortalWarranties() {
       // Accepting a maintenance contract can change what the customer sees, so refresh the records this page shows.
       warranties.reload();
       projects.reload();
+      amcs.reload();
     } catch (err) {
       const message = describeDecisionFailure(err, "amc").message;
       // A mistyped reference can be corrected, so show the problem next to the field again rather than leaving the dialog open.
@@ -88,12 +95,16 @@ export default function CustomerPortalWarranties() {
           onClick={() => {
             warranties.reload();
             projects.reload();
+            amcs.reload();
           }}
           disabled={warranties.loading}
         >
           Refresh
         </button>
       </div>
+
+      {lastSuccess && <PortalNotice tone="good">{lastSuccess}</PortalNotice>}
+      {error && <PortalNotice tone="warn">{error}</PortalNotice>}
 
       <div className="cps-panel">
         <h3>Warranties</h3>
@@ -135,14 +146,80 @@ export default function CustomerPortalWarranties() {
       </div>
 
       <div className="cps-panel">
-        <h3>Accept a maintenance contract (AMC)</h3>
+        <h3>Maintenance contracts (AMC)</h3>
+        {amcs.error ? (
+          <PortalNotice tone="warn">{amcs.error}</PortalNotice>
+        ) : amcs.loading ? (
+          <PortalSkeleton rows={3} />
+        ) : amcRows.length === 0 ? (
+          <PortalEmpty title="No maintenance contracts yet">
+            When your software team offers a maintenance contract it appears here for you to review and accept.
+          </PortalEmpty>
+        ) : (
+          <div className="cps-table-wrap">
+            <table className="cps-table">
+              <thead>
+                <tr>
+                  <th>Contract</th>
+                  <th>Project</th>
+                  <th>Status</th>
+                  <th>From</th>
+                  <th>Until</th>
+                  <th>Frequency</th>
+                  <th>Amount</th>
+                  <th>Covered services</th>
+                  <th>
+                    <span className="sr-only">Action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {amcRows.map((amc) => (
+                  <tr key={amc.id}>
+                    <td>{amc.amc_number}</td>
+                    <td>{amc.project_name ? `${amc.project_code ? `${amc.project_code} · ` : ""}${amc.project_name}` : projectLabel.get(amc.project_id) ?? "Your project"}</td>
+                    <td>
+                      <PortalBadge status={amc.status} />
+                      {amc.customer_accepted_at && <div className="cps-muted">Accepted {formatPortalDate(amc.customer_accepted_at)}</div>}
+                    </td>
+                    <td>{formatPortalDate(amc.start_date)}</td>
+                    <td>{formatPortalDate(amc.end_date)}</td>
+                    <td>{amc.maintenance_frequency || "Not specified"}</td>
+                    <td>
+                      {amc.currency} {Number(amc.contract_amount).toFixed(2)}
+                    </td>
+                    <td style={{ whiteSpace: "pre-wrap" }}>{amc.covered_services || "Not specified"}</td>
+                    <td>
+                      {amc.status === "Pending Customer Acceptance" && (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => {
+                            setError(null);
+                            setLastSuccess(null);
+                            setConfirmed(false);
+                            setConfirmId(amc.id);
+                            setConfirming(true);
+                          }}
+                        >
+                          Review and accept
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="cps-panel">
+        <h3>Accept with a reference ID</h3>
         <PortalNotice>
-          The portal cannot list maintenance offers, so there is nothing to browse here. When your software team sends you an offer, they give you its
-          reference ID (a code like <code>1b4e28ba-2fa1-11d2-883f-0016d3cca427</code>). Paste it below to accept it. Ask your account manager if you
-          have not received one. The offer&apos;s price and terms are shown in the document they send you; the portal returns only its number and status.
+          If your software team sent you a maintenance offer reference ID (a code like <code>1b4e28ba-2fa1-11d2-883f-0016d3cca427</code>), you can paste
+          it below instead of using the list above.
         </PortalNotice>
-        {lastSuccess && <PortalNotice tone="good">{lastSuccess}</PortalNotice>}
-        {error && <PortalNotice tone="warn">{error}</PortalNotice>}
         {accepted.length > 0 && (
           <ul className="cps-list" style={{ marginBottom: 14 }}>
             {accepted.map((item) => (
@@ -163,6 +240,7 @@ export default function CustomerPortalWarranties() {
             setError(null);
             setLastSuccess(null);
             setConfirmed(false);
+            setConfirmId(trimmed);
             setConfirming(true);
           }}
         >
@@ -203,14 +281,23 @@ export default function CustomerPortalWarranties() {
           busy={busy}
           submitDisabled={!confirmed}
         >
-          <p>You are about to accept the maintenance contract with this reference:</p>
-          <p>
-            <code style={{ wordBreak: "break-all" }}>{trimmed}</code>
-          </p>
-          <PortalNotice>
-            Accepting makes the contract active. The portal does not show the offer&apos;s price or terms, so check them in the document your software team
-            sent you before you accept.
-          </PortalNotice>
+          {confirmRow ? (
+            <>
+              <p>
+                You are about to accept maintenance contract <strong>{confirmRow.amc_number}</strong> ({confirmRow.currency}{" "}
+                {Number(confirmRow.contract_amount).toFixed(2)}, {formatPortalDate(confirmRow.start_date)} to {formatPortalDate(confirmRow.end_date)}).
+              </p>
+              {confirmRow.covered_services && <p style={{ whiteSpace: "pre-wrap" }}>Covered services: {confirmRow.covered_services}</p>}
+            </>
+          ) : (
+            <>
+              <p>You are about to accept the maintenance contract with this reference:</p>
+              <p>
+                <code style={{ wordBreak: "break-all" }}>{confirmId}</code>
+              </p>
+            </>
+          )}
+          <PortalNotice>Accepting makes the contract active and cannot be undone from the portal.</PortalNotice>
           <label className="cps-checkbox">
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             <span>I have reviewed the offer and I am authorised to accept it for my organisation. *</span>

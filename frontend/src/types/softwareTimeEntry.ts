@@ -49,3 +49,11 @@ export interface SoftwareTimeEntryFilterParams {
   from_date?: string;
   to_date?: string;
 }
+
+/** Body of PATCH /software-time-entries/{id}. Only the fields that are sent change; the server cannot clear them to null. */
+export interface SoftwareTimeEntryUpdate {
+  duration_minutes?: number;
+  work_date?: string;
+  notes?: string;
+  is_billable?: boolean;
+}

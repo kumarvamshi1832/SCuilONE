@@ -49,12 +49,48 @@ export interface SoftwareInvoicePayment {
   transaction_reference?: string | null;
   payment_date: string;
   notes?: string | null;
-  status: string; // "Received" | "Reversed"
+  /** "Under Verification" | "Received" | "Rejected" | "Reversed" (staff-recorded payments start as "Received"). */
+  status: SoftwareInvoicePaymentStatus | string;
   reversed_at?: string | null;
   reversed_by?: string | null;
   reversal_reason?: string | null;
   refunded_amount?: number;
+  /** Customer-supplied link to proof of payment (customer portal submissions). */
+  proof_document_url?: string | null;
+  submitted_by_portal_user_id?: string | null;
+  verified_by?: string | null;
+  verified_at?: string | null;
+  rejection_reason?: string | null;
   created_at: string;
+}
+
+export type SoftwareInvoicePaymentStatus = "Under Verification" | "Received" | "Rejected" | "Reversed";
+
+/** One row of GET /software-invoices/payments/pending-verification. */
+export interface SoftwarePendingPaymentVerification {
+  payment_id: string;
+  invoice_id: string;
+  invoice_number: string;
+  project_id: string;
+  currency: string;
+  invoice_total: number;
+  amount: number;
+  payment_method: string;
+  transaction_reference?: string | null;
+  payment_date: string;
+  proof_document_url?: string | null;
+  notes?: string | null;
+  submitted_by_portal_user_id?: string | null;
+  status: string;
+  created_at: string;
+}
+
+/** Body of POST /software-invoices/{invoice_id}/payments/{payment_id}/verify. */
+export interface SoftwareInvoicePaymentVerify {
+  decision: "Approve" | "Reject";
+  /** Required (at least 3 characters) when decision is "Reject". */
+  rejection_reason?: string | null;
+  notes?: string | null;
 }
 
 export interface SoftwareInvoiceRefund {
@@ -147,6 +183,48 @@ export interface SoftwareInvoiceCreate {
   due_date?: string | null;
   notes?: string | null;
   items: SoftwareInvoiceItemCreate[];
+}
+
+/** Body for POST /software-invoices/generate-from-time (Monthly Retainer and T&M period billing). */
+export interface GenerateInvoiceFromTimeRequest {
+  project_id?: string | null;
+  contract_id?: string | null;
+  period_start: string;
+  period_end: string;
+  tax_percent?: number;
+  issue_date?: string | null;
+  due_date?: string | null;
+  notes?: string | null;
+  dry_run?: boolean;
+}
+
+export interface GenerateInvoicePreviewLine {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  tax_percent: string;
+  line_subtotal: string;
+  line_tax: string;
+  line_total: string;
+}
+
+/** Response of a generate-from-time call made with dry_run=true. */
+export interface GenerateInvoicePreview {
+  dry_run: true;
+  currency?: string | null;
+  period_start: string;
+  period_end: string;
+  subtotal: string;
+  tax_total: string;
+  total_amount: string;
+  items: GenerateInvoicePreviewLine[];
+  retainer_ledger?: {
+    included_hours: string;
+    carried_in_hours: string;
+    available_hours: string;
+    used_hours: string;
+    overage_hours: string;
+  } | null;
 }
 
 export interface SoftwareInvoiceStatusUpdate {

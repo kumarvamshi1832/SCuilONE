@@ -65,6 +65,9 @@ export type VerifiedAuthSession =
     mustChangePassword: boolean;
   };
 
+/** Public route of the forced first-login password change page for CRM users. */
+export const CRM_CHANGE_TEMPORARY_PASSWORD_PATH = "/change-password";
+
 export type AuthFailureReason =
   | "MISSING_TOKEN"
   | "PLATFORM_VERIFICATION_FAILED"
@@ -676,7 +679,11 @@ export async function completeAuthenticatedLogin(
 
   const session: VerifiedAuthSession = {
     kind: "crm",
-    destination: destinationResult.destination,
+    // A flagged account can reach no CRM API until it replaces its temporary password
+    // (backend answers 403 "Change your password before continuing").
+    destination: mustChangePassword
+      ? CRM_CHANGE_TEMPORARY_PASSWORD_PATH
+      : destinationResult.destination,
     role: authoritativeRole,
     crmRole: destinationResult.crmRole,
     industryRaw: authoritativeIndustry,

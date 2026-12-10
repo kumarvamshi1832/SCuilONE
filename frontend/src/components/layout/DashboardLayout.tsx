@@ -1125,6 +1125,12 @@ export default function DashboardLayout({
       return items;
     };
 
+    // Software menus for Manager, Sales and Operations; the other roles list Support Tickets themselves.
+    const softwareSupportNav = (): NavItem[] =>
+      isSoftware && hasPermission("support_ticket.view")
+        ? [{ label: "Support Tickets", path: `${basePath}/support-tickets`, icon: supportTicketIcon }]
+        : [];
+
     if (isManager) {
       const managerNav: NavItem[] = [
         { label: "Dashboard", path: "/manager/dashboard", icon: dashboardIcon },
@@ -1172,7 +1178,7 @@ export default function DashboardLayout({
         managerNav.push({ label: "Audit Logs", path: `${basePath}/audit-logs`, icon: auditLogIcon });
       }
 
-      managerNav.push(...insightNavItems());
+      managerNav.push(...softwareSupportNav(), ...insightNavItems());
 
       return managerNav;
     }
@@ -1232,7 +1238,7 @@ export default function DashboardLayout({
         salesNav.push({ label: "Tasks", path: `${basePath}/tasks`, icon: activityIcon });
       }
 
-      salesNav.push(...insightNavItems());
+      salesNav.push(...softwareSupportNav(), ...insightNavItems());
 
       return salesNav;
     }
@@ -1292,7 +1298,7 @@ export default function DashboardLayout({
         opsNav.push({ label: "Tasks", path: `${basePath}/tasks`, icon: activityIcon });
       }
 
-      opsNav.push(...insightNavItems());
+      opsNav.push(...softwareSupportNav(), ...insightNavItems());
 
       return opsNav;
     }
@@ -1961,6 +1967,13 @@ return (
                 renderGroupSection(
                   groupedMenu.find((g) => g.group.id === "software-delivery")!.group,
                   groupedMenu.find((g) => g.group.id === "software-delivery")!.items
+                )}
+
+              {/* Customer Support */}
+              {groupedMenu.find((g) => g.group.id === "customer-support") &&
+                renderGroupSection(
+                  groupedMenu.find((g) => g.group.id === "customer-support")!.group,
+                  groupedMenu.find((g) => g.group.id === "customer-support")!.items
                 )}
 
               {/* Standalone Reports & Analytics */}

@@ -53,7 +53,7 @@ const TONES: Record<string, Tone> = {
   "in progress": "info", "in review": "info", submitted: "info", "impact assessment": "info", open: "info",
   // waiting / attention
   "awaiting customer approval": "warn", "awaiting approval": "warn", pending: "warn", "on hold": "warn",
-  "at risk": "warn", blocked: "warn", prepared: "warn", "handed over out-of-band": "info",
+  "at risk": "warn", blocked: "warn", prepared: "warn", "handed over out-of-band": "info", "under verification": "warn",
   // problems
   delayed: "bad", rejected: "bad", cancelled: "bad", expired: "bad", terminated: "bad", failed: "bad",
   // neutral

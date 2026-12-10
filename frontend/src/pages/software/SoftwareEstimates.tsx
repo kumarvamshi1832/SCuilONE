@@ -38,6 +38,10 @@ import type { User } from "../../types/user";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
+import {
+  DiscountApprovalQueuePanel,
+  EstimateDiscountApprovalSection,
+} from "../../components/software-delivery/EstimateDiscountApprovals";
 import { useEstimateGst } from "../../components/software-tax/useEstimateGst";
 import { Pagination } from "../../components/common/Pagination";
 import { usePagedList } from "../../hooks/usePagedList";
@@ -139,6 +143,9 @@ export default function SoftwareEstimates() {
   const [deletingItem, setDeletingItem] = useState<SoftwareEstimate | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Discount approvals: success message and a key that makes the "waiting for you" queue reload
+  const [approvalNotice, setApprovalNotice] = useState<string | null>(null);
+  const [approvalRefresh, setApprovalRefresh] = useState(0);
 
   // Form State
   const [formData, setFormData] = useState<SoftwareRetainerTerms & {
@@ -674,6 +681,44 @@ export default function SoftwareEstimates() {
           </button>
         </div>
       </div>
+
+      {approvalNotice && (
+        <div
+          role="status"
+          style={{
+            marginBottom: "18px",
+            padding: "12px 18px",
+            borderRadius: "8px",
+            fontSize: "0.88rem",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            background: "rgba(16, 185, 129, 0.15)",
+            border: "1px solid rgba(16, 185, 129, 0.3)",
+            color: "#10b981",
+          }}
+        >
+          <span>{approvalNotice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setApprovalNotice(null)}
+            style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontWeight: "bold" }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Discount approvals waiting for the signed-in approver */}
+      {!isForbidden && (
+        <DiscountApprovalQueuePanel
+          estimates={estimates}
+          userNames={userMap}
+          refreshKey={approvalRefresh}
+          onDecided={(message) => setApprovalNotice(message)}
+        />
+      )}
 
       {/* Filter Bar */}
       <div className="sw-filter-bar">
@@ -1646,6 +1691,14 @@ export default function SoftwareEstimates() {
                   <strong>Terms:</strong> {viewingItem.terms_and_conditions}
                 </div>
               )}
+
+              <EstimateDiscountApprovalSection
+                estimate={viewingItem}
+                onRequested={(message) => {
+                  setApprovalNotice(message);
+                  setApprovalRefresh((key) => key + 1);
+                }}
+              />
             </div>
             <div className="sw-modal-footer">
               <PdfDownloadButton kind="estimate" id={viewingItem.id} reference={viewingItem.estimate_number} audience="staff" />

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { configureInboundWebhook, inboundWebhookAddress } from "../../services/webhookService";
+import { configureInboundWebhook, inboundWebhookAddress, listInboundWebhooks } from "../../services/webhookService";
 import { getSoftwareProjects } from "../../services/softwareProjectService";
 import {
   INBOUND_TARGET_STATUSES,
@@ -8,7 +8,8 @@ import {
   type InboundWebhookResult,
 } from "../../types/webhook";
 import type { SoftwareProject } from "../../types/softwareProject";
-import { Dialog, LoadingRows, Notice, useAction, useLoad } from "../software-delivery/lifecycleShared";
+import { formatServerDateTime } from "../../utils/serverDate";
+import { Dialog, EmptyState, LoadingRows, Notice, StatusBadge, useAction, useLoad } from "../software-delivery/lifecycleShared";
 import { LoadError } from "../software-growth/growthShared";
 import WebhookSecretDialog from "./WebhookSecretDialog";
 
@@ -30,6 +31,7 @@ export default function InboundWebhookPanel() {
     }
     return all;
   }, []);
+  const saved = useLoad(listInboundWebhooks, []);
   const [projectId, setProjectId] = useState("");
   const [provider, setProvider] = useState<InboundProvider>("github");
   const [targetStatus, setTargetStatus] = useState<InboundTargetStatus>("Completed");
@@ -40,6 +42,7 @@ export default function InboundWebhookPanel() {
   const action = useAction();
   const list = projects.data ?? [];
   const project = list.find((p) => p.id === projectId);
+  const existing = (saved.data ?? []).find((c) => c.project_id === projectId && c.provider === provider);
 
   const review = () => {
     if (secret.trim() && secret.trim().length < 12) {
@@ -54,10 +57,11 @@ export default function InboundWebhookPanel() {
   const save = () =>
     void action.run(
       () => configureInboundWebhook(projectId, { provider, target_status: targetStatus, secret: secret.trim() || undefined }),
-      (saved) => {
+      (created) => {
         setConfirming(false);
         setSecret("");
-        setResult(saved);
+        setResult(created);
+        saved.reload();
       }
     );
 
@@ -65,6 +69,47 @@ export default function InboundWebhookPanel() {
   if (projects.loading) return <LoadingRows />;
 
   return (
+    <>
+    <section className="swl-panel" aria-labelledby="wh-saved">
+      <div className="swl-panel-head">
+        <div>
+          <h3 id="wh-saved">Saved integrations</h3>
+          <p>Projects set up to receive GitHub or Jira updates. Secrets are shown only when saved.</p>
+        </div>
+      </div>
+
+      {saved.error ? (
+        <LoadError message={saved.error} forbidden={saved.forbidden} onRetry={saved.reload} />
+      ) : !saved.data ? (
+        <LoadingRows />
+      ) : saved.data.length === 0 ? (
+        <EmptyState title="No saved integrations">Save one below to connect a project.</EmptyState>
+      ) : (
+        <div className="swl-table-scroll">
+          <table className="sw-data-table">
+            <thead>
+              <tr><th>Project</th><th>Provider</th><th>Task status</th><th>State</th><th>Last saved</th></tr>
+            </thead>
+            <tbody>
+              {saved.data.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <strong>{c.project_name}</strong>
+                    <span className="swg-cell-sub">{c.project_number}</span>
+                    <span className="swg-cell-sub swg-url">{inboundWebhookAddress(c.webhook_url)}</span>
+                  </td>
+                  <td>{c.provider === "github" ? "GitHub" : "Jira"}</td>
+                  <td>{c.target_status}</td>
+                  <td><StatusBadge status={c.is_active ? "Active" : "Disabled"} /></td>
+                  <td className="swg-nowrap">{formatServerDateTime(c.updated_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
     <section className="swl-panel" aria-labelledby="wh-inbound">
       <div className="swl-panel-head">
         <div>
@@ -73,10 +118,7 @@ export default function InboundWebhookPanel() {
         </div>
       </div>
 
-      <Notice>
-        The server does not report which projects are already connected. Saving a project and provider again replaces its
-        previous secret.
-      </Notice>
+      <Notice>Saving a project and provider that is already listed above replaces its previous secret.</Notice>
 
       {list.length === 0 ? (
         <Notice tone="warn">Create a software project first.</Notice>
@@ -122,8 +164,10 @@ export default function InboundWebhookPanel() {
       {confirming && project && (
         <Dialog title="Save integration" submitLabel="Save and show secret" onClose={() => setConfirming(false)} onSubmit={save} busy={action.busy} error={action.error}>
           <p>
-            Save the {provider === "github" ? "GitHub" : "Jira"} integration for <strong>{project.name}</strong>? If one
-            already exists, its current secret stops working immediately.
+            Save the {provider === "github" ? "GitHub" : "Jira"} integration for <strong>{project.name}</strong>?{" "}
+            {existing
+              ? "One is already saved: its current secret stops working immediately."
+              : "If one already exists, its current secret stops working immediately."}
           </p>
         </Dialog>
       )}
@@ -140,5 +184,6 @@ export default function InboundWebhookPanel() {
         />
       )}
     </section>
+    </>
   );
 }

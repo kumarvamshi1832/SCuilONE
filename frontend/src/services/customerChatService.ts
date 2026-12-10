@@ -129,3 +129,24 @@ export const setChatConversationStatus = async (
   );
   return response.data;
 };
+
+/**
+ * POST /customer-chat/conversations/{id}/attachments (customer_chat.access, multipart).
+ * Fields: file (required; jpg/jpeg/png/webp/gif/pdf/doc/docx/xls/xlsx/txt/csv, 1 byte - 10 MB), caption (optional, <= 2000).
+ * 409 when the conversation is closed; 403 when not a participant. Returns the new message with `attachment`.
+ */
+export const sendChatAttachment = async (
+  conversationId: string,
+  file: File,
+  caption?: string
+): Promise<ChatMessage> => {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const trimmed = caption?.trim();
+  if (trimmed) form.append("caption", trimmed);
+  const response = await apiClient.post<ChatMessage>(
+    `${BASE}/conversations/${conversationId}/attachments`,
+    form
+  );
+  return response.data;
+};

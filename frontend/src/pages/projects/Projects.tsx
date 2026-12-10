@@ -7,6 +7,7 @@ import {
   deleteProject,
 } from "../../services/projectService";
 import { getBuildings } from "../../services/buildingService";
+import { ProjectSummarySection } from "../../components/realEstate/ProjectSummarySection";
 import type {
   Project,
   ProjectCreate,
@@ -1626,6 +1627,9 @@ export default function Projects() {
                   </div>
                 </div>
               )}
+
+              {/* Live inventory rollup (GET /projects/{id}/summary) */}
+              <ProjectSummarySection projectId={viewingProject.id} canView={userPermissions.canView} />
 
               {/* Constituent Buildings */}
               <div className="view-info-card">

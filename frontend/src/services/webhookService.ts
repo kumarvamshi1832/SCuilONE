@@ -1,5 +1,6 @@
 import { apiClient } from "./authService";
 import type {
+  InboundWebhookConfig,
   InboundWebhookInput,
   InboundWebhookResult,
   WebhookCreateInput,
@@ -13,7 +14,7 @@ import type {
  * Webhooks API (`/api/v1/webhooks`). Every staff route needs `webhook.manage`.
  *
  * The API can create, list, test, rotate the secret of and disable an endpoint, and list its last 100 deliveries.
- * It has no edit, delete or re-enable route, and none to read back an inbound (GitHub/Jira) configuration.
+ * It has no edit, delete or re-enable route. Saved GitHub/Jira integrations can be listed, but not their secrets.
  * The `/inbound/github|jira/{project_id}` receivers are called by those services, never by this app.
  */
 const BASE = "/api/v1/webhooks";
@@ -35,6 +36,9 @@ export const disableWebhookEndpoint = async (endpointId: string): Promise<Webhoo
 
 export const listWebhookDeliveries = async (endpointId: string): Promise<WebhookDelivery[]> =>
   (await apiClient.get<{ items: WebhookDelivery[] }>(`${BASE}/${endpointId}/deliveries`)).data.items;
+
+export const listInboundWebhooks = async (): Promise<InboundWebhookConfig[]> =>
+  (await apiClient.get<{ items: InboundWebhookConfig[] }>(`${BASE}/inbound`)).data.items;
 
 export const configureInboundWebhook = async (
   projectId: string,

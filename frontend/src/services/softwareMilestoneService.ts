@@ -88,8 +88,32 @@ export interface TaskAttachmentCreated {
   is_customer_visible: boolean;
 }
 
-export const listTechnicalMilestones = async (projectId: string): Promise<TechnicalMilestone[]> =>
-  (await apiClient.get<TechnicalMilestone[]>(`${PROJECTS}/${projectId}/technical-milestones`)).data;
+/**
+ * `GET /software-projects/{id}/technical-milestones` exists on the backend. If a server without it answers 404/405,
+ * the list falls back to the "not available" notice automatically.
+ */
+const MILESTONE_LIST_ROUTE_AVAILABLE = true;
+
+/** Set once the server answers that it has no milestone list route, so the screen stops re-requesting it. */
+let milestoneListUnsupported = !MILESTONE_LIST_ROUTE_AVAILABLE;
+
+/**
+ * Returns `null` (instead of throwing) when the server has no list route for technical milestones
+ * (it answers 404/405), so the screen can say so rather than show a failed request.
+ */
+export const listTechnicalMilestones = async (projectId: string): Promise<TechnicalMilestone[] | null> => {
+  if (milestoneListUnsupported) return null;
+  try {
+    return (await apiClient.get<TechnicalMilestone[]>(`${PROJECTS}/${projectId}/technical-milestones`)).data;
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 404 || status === 405) {
+      milestoneListUnsupported = true;
+      return null;
+    }
+    throw err;
+  }
+};
 
 export const createTechnicalMilestone = async (projectId: string, payload: TechnicalMilestoneCreate): Promise<TechnicalMilestoneCreated> =>
   (await apiClient.post<TechnicalMilestoneCreated>(`${PROJECTS}/${projectId}/technical-milestones`, payload)).data;

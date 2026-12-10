@@ -141,6 +141,36 @@
 .btn-icon:hover { text-decoration: underline; }
 .btn-icon svg { width: 16px; height: 16px; }
 
+/* Alignment: the browser's default button padding pushed "Edit" about 7px right of the
+   ACTIONS header, and the pager used 20px side padding against the table's 24px. */
+.users-page .table-actions .btn-icon {
+  padding: 0;
+  margin: 0;
+  line-height: 1.4;
+}
+.users-page .users-table-container .pagination-container {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Role tag: styled here so it looks the same whichever other page stylesheet loaded first. */
+.users-page .role-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--ui-border, #eaeaea);
+  border-radius: 6px;
+  background: var(--ui-surface-2, #f5f6f8);
+  color: var(--ui-text-2, inherit);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
 /* Modal Styles */
 .modal-overlay {
   position: fixed;

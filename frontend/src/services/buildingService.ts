@@ -5,6 +5,11 @@ import type {
   BuildingUpdate,
   BuildingImage,
   BuildingImageUpdate,
+  BuildingSummary,
+  BuildingGenerateUnitsPayload,
+  BuildingGenerateUnitsResult,
+  BuildingReleaseForSalePayload,
+  BuildingReleaseForSaleResult,
 } from "../types/building";
 import { initialBuildings } from "../data/realEstateProtoData";
 
@@ -290,4 +295,36 @@ export const deleteBuildingImage = async (
   try {
     await apiClient.delete(`/api/v1/buildings/${buildingId}/images/${imageId}`);
   } catch {}
+};
+
+/* ─── Inventory summary, unit generation, release for sale (no local fallback: real backend only) ─── */
+
+/** GET /api/v1/buildings/{id}/summary (building.view). */
+export const getBuildingSummary = async (buildingId: string): Promise<BuildingSummary> => {
+  const response = await apiClient.get<BuildingSummary>(`/api/v1/buildings/${buildingId}/summary`);
+  return response.data;
+};
+
+/** POST /api/v1/buildings/{id}/generate-units (building.update). Creates Inactive shell units. */
+export const generateBuildingUnits = async (
+  buildingId: string,
+  payload: BuildingGenerateUnitsPayload
+): Promise<BuildingGenerateUnitsResult> => {
+  const response = await apiClient.post<BuildingGenerateUnitsResult>(
+    `/api/v1/buildings/${buildingId}/generate-units`,
+    payload
+  );
+  return response.data;
+};
+
+/** POST /api/v1/buildings/{id}/release-for-sale (building.update). Releases priced Inactive units as Available. */
+export const releaseBuildingForSale = async (
+  buildingId: string,
+  payload: BuildingReleaseForSalePayload
+): Promise<BuildingReleaseForSaleResult> => {
+  const response = await apiClient.post<BuildingReleaseForSaleResult>(
+    `/api/v1/buildings/${buildingId}/release-for-sale`,
+    payload
+  );
+  return response.data;
 };

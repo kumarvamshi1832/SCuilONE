@@ -37,6 +37,7 @@ import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ExportFormatMenu } from "../../components/common/import-export/ExportFormatMenu";
 import { MODULE_CONFIGS } from "../../config/importExportConfig";
 import { DIRECT_TASK_TIME_NOTE } from "../../utils/softwareTimeTrackingUtils";
+import SoftwareBusinessReports from "../../components/software-delivery/SoftwareBusinessReports";
 import "./SoftwareModules.css";
 
 const COLORS = ["#0ea5e9", "#10b981", "#f59e0b", "#818cf8", "#ec4899", "#14b8a6"];
@@ -61,6 +62,8 @@ export default function SoftwareDeliveryReports() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "tasks" | "sprints" | "team">("overview");
+  // "delivery" = time and task reports for one project; "business" = company-wide sales, contract, invoice and role-summary reports
+  const [reportView, setReportView] = useState<"delivery" | "business">("delivery");
   const [viewMode, setViewMode] = useState<SoftwareViewMode>(
     () => (localStorage.getItem("software_delivery_reports_view_mode") as SoftwareViewMode) || "grid"
   );
@@ -190,6 +193,7 @@ export default function SoftwareDeliveryReports() {
           </h1>
           <p>Time analytics, task breakdowns, sprint velocity summaries, and billable resource allocation.</p>
         </div>
+        {reportView === "delivery" && (
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <SoftwareViewToggle viewMode={viewMode} onViewModeChange={handleViewModeChange} />
           <ExportFormatMenu
@@ -221,8 +225,34 @@ export default function SoftwareDeliveryReports() {
             Refresh Reports
           </button>
         </div>
+        )}
       </div>
 
+      <div className="swl-tabs" role="tablist" aria-label="Report type" style={{ marginBottom: "16px" }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={reportView === "delivery"}
+          className={`swl-tab${reportView === "delivery" ? " active" : ""}`}
+          onClick={() => setReportView("delivery")}
+        >
+          Delivery &amp; time
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={reportView === "business"}
+          className={`swl-tab${reportView === "business" ? " active" : ""}`}
+          onClick={() => setReportView("business")}
+        >
+          Business reports &amp; summaries
+        </button>
+      </div>
+
+      {reportView === "business" && <SoftwareBusinessReports />}
+
+      {reportView === "delivery" && (
+      <>
       {error && (
         <div className="sw-error-banner" style={{ marginBottom: "16px" }}>
           {error}
@@ -707,6 +737,8 @@ export default function SoftwareDeliveryReports() {
             <div style={{ color: "#94a3b8" }}>No logged time for this sprint yet.</div>
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   );

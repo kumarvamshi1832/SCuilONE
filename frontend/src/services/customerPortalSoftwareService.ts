@@ -5,6 +5,7 @@ import { portalApiClient } from "./customerPortalAuthService";
  * Uses the PORTAL client (customer token) - never the staff client. Every route is scoped by the backend to the signed-in
  * customer's own tenant/account/contact, so another customer's id answers 404.
  *
+ *   POST /requirements                                      15/min   customer submits a new requirement (saved as Draft)
  *   GET  /requirements                                      30/min   customer-safe list (no internal notes)
  *   GET  /requirements/{id}/revisions                       30/min   revisions + customer-visible attachments
  *   POST /requirements/{id}/decision                        15/min   {target_status: Approved|Rejected, rejection_reason}
@@ -17,6 +18,7 @@ import { portalApiClient } from "./customerPortalAuthService";
  *   POST /change-requests/{id}/decision                     15/min   409 unless "Awaiting Customer Approval"
  *   POST /contracts/{id}/sign                               10/min   evidence based; 409 unless Sent / Under Review
  *   GET  /warranties                                        30/min
+ *   GET  /amcs                                              30/min   offered and active maintenance contracts (never Draft)
  *   POST /amcs/{id}/accept                                  15/min   409 unless "Pending Customer Acceptance"
  */
 const BASE = "/api/v1/customer-portal/software";
@@ -62,6 +64,38 @@ export interface PortalRequirementDecisionResult {
   approval_status: string;
   approved_at: string | null;
 }
+
+/** Priorities the portal endpoint accepts (differs from the staff list, which has "Critical"). */
+export const PORTAL_REQUIREMENT_PRIORITIES = ["Low", "Medium", "High", "Urgent"] as const;
+export type PortalRequirementPriority = (typeof PORTAL_REQUIREMENT_PRIORITIES)[number];
+
+/** Limits from PortalSoftwareRequirementCreate (backend/app/schemas/software_crm_lifecycle.py). */
+export const PORTAL_REQUIREMENT_LIMITS = {
+  titleMin: 3,
+  titleMax: 200,
+  descriptionMin: 5,
+  descriptionMax: 10000,
+  listMax: 1000,
+  notesMax: 4000,
+} as const;
+
+export interface PortalSoftwareRequirementCreate {
+  title: string;
+  description: string;
+  software_type: string;
+  platforms?: string | null;
+  integrations?: string | null;
+  min_budget?: number | null;
+  max_budget?: number | null;
+  currency: string;
+  target_date?: string | null;
+  priority: PortalRequirementPriority;
+  customer_visible_notes?: string | null;
+}
+
+/** POST /requirements (15/min). Saved as a Draft for the software team; answers 201 with the customer-safe record. */
+export const createPortalSoftwareRequirement = async (payload: PortalSoftwareRequirementCreate): Promise<PortalSoftwareRequirement> =>
+  (await portalApiClient.post<PortalSoftwareRequirement>(`${BASE}/requirements`, payload)).data;
 
 export const listPortalSoftwareRequirements = async (): Promise<PortalSoftwareRequirement[]> => {
   const response = await portalApiClient.get<PortalSoftwareRequirement[]>(`${BASE}/requirements`);
@@ -221,6 +255,29 @@ export interface PortalWarranty {
 
 export const listPortalWarranties = async (): Promise<PortalWarranty[]> => {
   const response = await portalApiClient.get<PortalWarranty[]>(`${BASE}/warranties`);
+  return Array.isArray(response.data) ? response.data : [];
+};
+
+/** Item of GET /api/v1/customer-portal/software/amcs (30/min). Drafts are never returned. */
+export interface PortalAmc {
+  id: string;
+  amc_number: string;
+  project_id: string;
+  project_name: string | null;
+  project_code: string | null;
+  start_date: string;
+  end_date: string;
+  maintenance_frequency: string | null;
+  contract_amount: number;
+  currency: string;
+  covered_services: string | null;
+  /** e.g. "Pending Customer Acceptance" | "Active" | ... (written by the backend) */
+  status: string;
+  customer_accepted_at: string | null;
+}
+
+export const listPortalAmcs = async (): Promise<PortalAmc[]> => {
+  const response = await portalApiClient.get<PortalAmc[]>(`${BASE}/amcs`);
   return Array.isArray(response.data) ? response.data : [];
 };
 

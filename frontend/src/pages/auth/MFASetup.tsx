@@ -105,6 +105,8 @@ export default function MFASetup() {
       }
 
       if (response.onboarding_required) {
+        // Complete Profile authenticates with this onboarding-purpose token (POST /auth/complete-profile).
+        sessionStorage.setItem("onboarding_token", response.access_token);
         sessionStorage.removeItem("mfa_token");
         sessionStorage.removeItem("mfa_temp_token");
         sessionStorage.removeItem("mfa_email");

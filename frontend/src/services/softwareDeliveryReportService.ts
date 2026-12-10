@@ -6,6 +6,17 @@ import type {
   TeamTimeSummary,
   BillingTimeSummary,
   DeliveryReportFilterParams,
+  SoftwarePipelineReport,
+  SoftwareEstimatesConversionReport,
+  SoftwareContractValueReport,
+  SoftwareProjectProfitabilityReport,
+  SoftwareInvoiceAgeingReport,
+  SoftwareManagementDashboard,
+  SoftwareManagementDashboardParams,
+  SoftwareSalesDashboard,
+  SoftwareProjectManagerDashboard,
+  SoftwareFinanceDashboard,
+  SoftwareSupportDashboard,
 } from "../types/softwareDeliveryReport";
 import {
   executeSoftwareRequest,
@@ -140,3 +151,87 @@ export const getBillingTimeSummary = async (
   );
 };
 
+
+/* ----------------------------------------------------------------------------------------------
+ * Business reports under /api/v1/reports/software. No query filters exist on these endpoints, and
+ * each needs its own permission, so they bypass the shared "software_reports" 403 cache: a refusal
+ * on one report must not block the others.
+ * -------------------------------------------------------------------------------------------- */
+const BUSINESS_REPORTS_URL = "/api/v1/reports/software";
+
+/** software_estimate.view */
+export const getSoftwarePipelineReport = async (options?: SoftwareRequestOptions): Promise<SoftwarePipelineReport> => {
+  const response = await apiClient.get<SoftwarePipelineReport>(`${BUSINESS_REPORTS_URL}/pipeline`, { signal: options?.signal });
+  return response.data;
+};
+
+/** software_estimate.view */
+export const getSoftwareEstimatesConversionReport = async (
+  options?: SoftwareRequestOptions
+): Promise<SoftwareEstimatesConversionReport> => {
+  const response = await apiClient.get<SoftwareEstimatesConversionReport>(`${BUSINESS_REPORTS_URL}/estimates-conversion`, {
+    signal: options?.signal,
+  });
+  return response.data;
+};
+
+/** software_contract.view */
+export const getSoftwareContractValueReport = async (options?: SoftwareRequestOptions): Promise<SoftwareContractValueReport> => {
+  const response = await apiClient.get<SoftwareContractValueReport>(`${BUSINESS_REPORTS_URL}/contract-value`, { signal: options?.signal });
+  return response.data;
+};
+
+/** software_project.view */
+export const getSoftwareProjectProfitabilityReport = async (
+  options?: SoftwareRequestOptions
+): Promise<SoftwareProjectProfitabilityReport> => {
+  const response = await apiClient.get<SoftwareProjectProfitabilityReport>(`${BUSINESS_REPORTS_URL}/project-profitability`, {
+    signal: options?.signal,
+  });
+  return response.data;
+};
+
+/** software_invoice.view */
+export const getSoftwareInvoiceAgeingReport = async (options?: SoftwareRequestOptions): Promise<SoftwareInvoiceAgeingReport> => {
+  const response = await apiClient.get<SoftwareInvoiceAgeingReport>(`${BUSINESS_REPORTS_URL}/invoice-ageing`, { signal: options?.signal });
+  return response.data;
+};
+
+/* ----------------------------------------------------------------------------------------------
+ * Role dashboards under /api/v1/software-dashboards. Permissions: management and project-manager need
+ * software_project.view, sales software_estimate.view, finance software_invoice.view, support support_ticket.view.
+ * -------------------------------------------------------------------------------------------- */
+const DASHBOARDS_URL = "/api/v1/software-dashboards";
+
+export const getSoftwareManagementDashboard = async (
+  params?: SoftwareManagementDashboardParams,
+  options?: SoftwareRequestOptions
+): Promise<SoftwareManagementDashboard> => {
+  const response = await apiClient.get<SoftwareManagementDashboard>(`${DASHBOARDS_URL}/management`, {
+    params: { date_from: params?.date_from || undefined, date_to: params?.date_to || undefined },
+    signal: options?.signal,
+  });
+  return response.data;
+};
+
+export const getSoftwareSalesDashboard = async (options?: SoftwareRequestOptions): Promise<SoftwareSalesDashboard> => {
+  const response = await apiClient.get<SoftwareSalesDashboard>(`${DASHBOARDS_URL}/sales`, { signal: options?.signal });
+  return response.data;
+};
+
+export const getSoftwareProjectManagerDashboard = async (
+  options?: SoftwareRequestOptions
+): Promise<SoftwareProjectManagerDashboard> => {
+  const response = await apiClient.get<SoftwareProjectManagerDashboard>(`${DASHBOARDS_URL}/project-manager`, { signal: options?.signal });
+  return response.data;
+};
+
+export const getSoftwareFinanceDashboard = async (options?: SoftwareRequestOptions): Promise<SoftwareFinanceDashboard> => {
+  const response = await apiClient.get<SoftwareFinanceDashboard>(`${DASHBOARDS_URL}/finance`, { signal: options?.signal });
+  return response.data;
+};
+
+export const getSoftwareSupportDashboard = async (options?: SoftwareRequestOptions): Promise<SoftwareSupportDashboard> => {
+  const response = await apiClient.get<SoftwareSupportDashboard>(`${DASHBOARDS_URL}/support`, { signal: options?.signal });
+  return response.data;
+};

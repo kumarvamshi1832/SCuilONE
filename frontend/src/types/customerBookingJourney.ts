@@ -318,3 +318,34 @@ export interface FinalConfirmResult {
   final_confirmed_at: string;
   verified_paid: string;
 }
+
+/** One requirement of the customer's final booking confirmation (GET .../booking-requests/{id}/confirmation-status). */
+export interface PortalConfirmationCheck {
+  key: string;
+  label: string;
+  met: boolean;
+  /** Why the check is not met (null when it is). */
+  message: string | null;
+}
+
+/** Response of GET /api/v1/customer-portal/booking-requests/{id}/confirmation-status. Amounts are decimal strings. */
+export interface PortalConfirmationStatus {
+  can_confirm: boolean;
+  already_confirmed: boolean;
+  /** Only when already_confirmed: "Customer" or "Staff". */
+  confirmed_by?: string | null;
+  final_confirmed_at?: string | null;
+  booking_amount?: string | null;
+  verified_paid?: string;
+  checks: PortalConfirmationCheck[];
+}
+
+/** Response of POST /api/v1/customer-portal/booking-requests/{id}/confirm. */
+export interface PortalConfirmResult {
+  booking_id: string;
+  booking_status: string;
+  request_status: string;
+  final_confirmed_at: string;
+  final_confirmed_by: string;
+  verified_paid: string;
+}

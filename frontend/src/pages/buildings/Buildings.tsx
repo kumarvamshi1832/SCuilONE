@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   getBuildings,
+  getBuilding,
   createBuilding,
   updateBuilding,
   deleteBuilding,
@@ -28,6 +29,7 @@ import {
 import type { Project } from "../../types/project";
 import type { Property } from "../../types/property";
 import { BuildingCard } from "../../components/buildings/BuildingCard";
+import { BuildingInventoryPanel } from "../../components/buildings/BuildingInventoryPanel";
 import { resolveImageUrl, handleImageError } from "../../utils/imageUrl";
 import { resolveModulePermissions } from "../../utils/modulePermissions";
 import "./Buildings.css";
@@ -79,7 +81,7 @@ export default function Buildings() {
   const [loadingExistingImages, setLoadingExistingImages] = useState(false);
 
   // Image Gallery in View Modal
-  const [viewTab, setViewTab] = useState<"overview" | "images">("overview");
+  const [viewTab, setViewTab] = useState<"overview" | "images" | "inventory">("overview");
   const [buildingImages, setBuildingImages] = useState<BuildingImage[]>([]);
   const [loadingImages, setLoadingImages] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("Exterior");
@@ -122,6 +124,7 @@ export default function Buildings() {
       canCreate: perms.create,
       canUpdate: perms.update,
       canDelete: perms.delete,
+      canView: perms.view,
     };
   }, []);
 
@@ -276,7 +279,9 @@ export default function Buildings() {
       setBuildingImages([]);
       setActiveGalleryIndex(0);
     }
-  }, [viewingBuilding, loadImages]);
+    // Keyed on the id so refreshing the record after a mutation does not reset the active tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewingBuilding?.id, loadImages]);
 
   // Modal open/close helpers
   const openAddModal = () => {
@@ -1587,10 +1592,30 @@ export default function Buildings() {
               >
                 Photos & Blueprint Plans ({buildingImages.length})
               </button>
+              <button
+                className={`modal-tab-btn ${viewTab === "inventory" ? "active" : ""}`}
+                onClick={() => setViewTab("inventory")}
+              >
+                Inventory & Release
+              </button>
             </div>
 
             <div className="modal-body">
-              {viewTab === "overview" ? (
+              {viewTab === "inventory" ? (
+                <BuildingInventoryPanel
+                  building={viewingBuilding}
+                  canView={userPermissions.canView}
+                  canUpdate={userPermissions.canUpdate}
+                  onToast={showToast}
+                  onChanged={() => {
+                    const id = viewingBuilding.id;
+                    void fetchBuildingList();
+                    getBuilding(id)
+                      .then((fresh) => setViewingBuilding((cur) => (cur && cur.id === id ? fresh : cur)))
+                      .catch(() => undefined);
+                  }}
+                />
+              ) : viewTab === "overview" ? (
                 <div>
                   {buildingThumbnails[viewingBuilding.id] && (
                     <div className="building-overview-banner">

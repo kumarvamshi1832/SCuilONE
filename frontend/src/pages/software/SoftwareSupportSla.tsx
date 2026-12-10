@@ -53,9 +53,9 @@ import "./SoftwareLifecycle.css";
 
 const TABS = [
   { key: "warranties", label: "Warranties" },
-  { key: "amcs", label: "AMCs" },
-  { key: "sla", label: "SLA Policies" },
-  { key: "tickets", label: "Ticket SLA" },
+  { key: "amcs", label: "AMCs (Annual Maintenance Contracts)" },
+  { key: "sla", label: "SLA Policies (Service Level Agreement)" },
+  { key: "tickets", label: "Ticket SLA (Service Level Agreement)" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 const isTabKey = (value: string | null): value is TabKey => TABS.some((tab) => tab.key === value);
@@ -139,7 +139,7 @@ export default function SoftwareSupportSla() {
     <div className="sw-module-page">
       <div className="sw-module-header">
         <div className="sw-module-title-box">
-          <h1>Support &amp; SLA</h1>
+          <h1>Support &amp; SLA (Service Level Agreement)</h1>
           <p>Warranties, maintenance contracts, response/resolution targets and ticket SLA actions.</p>
         </div>
       </div>

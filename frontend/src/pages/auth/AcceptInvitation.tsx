@@ -1,11 +1,7 @@
-import { useState, useEffect, useMemo, FormEvent } from "react";
+import { useState, useMemo, FormEvent } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useTheme } from "../../context/ThemeContext";
-import {
-  getInvitationDetails,
-  setInvitationPassword,
-  InvitationDetailsResponse,
-} from "../../services/authService";
+import { acceptInvitation } from "../../services/authService";
 import "./AcceptInvitation.css";
 
 export default function AcceptInvitation() {
@@ -15,10 +11,12 @@ export default function AcceptInvitation() {
 
   const token = searchParams.get("token") || "";
 
-  // State
-  const [loadingDetails, setLoadingDetails] = useState(true);
-  const [invitationData, setInvitationData] = useState<InvitationDetailsResponse | null>(null);
-  const [tokenError, setTokenError] = useState<string | null>(null);
+  // The backend has no read-only token check; the one-time token is validated when the
+  // password is submitted (POST /api/v1/auth/accept-invitation). Only a missing token can be
+  // detected up front.
+  const tokenError = token
+    ? null
+    : "Invitation token is missing. Please open the secure setup link sent to your email address.";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -27,44 +25,6 @@ export default function AcceptInvitation() {
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-
-  // Validate token on mount
-  useEffect(() => {
-    if (!token) {
-      setTokenError(
-        "Invitation token is missing. Please open the secure setup link sent to your email address."
-      );
-      setLoadingDetails(false);
-      return;
-    }
-
-    let isMounted = true;
-    setLoadingDetails(true);
-    setTokenError(null);
-
-    getInvitationDetails(token)
-      .then((data) => {
-        if (!isMounted) return;
-        setInvitationData(data);
-      })
-      .catch((err: any) => {
-        if (!isMounted) return;
-        console.error("Token verification failed", err);
-        const msg =
-          err?.message ||
-          "This invitation link is invalid or has expired. Please ask your administrator to send a new invitation.";
-        setTokenError(msg);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setLoadingDetails(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [token]);
 
   // Validation rules matching backend password policy
   const rules = useMemo(() => {
@@ -109,38 +69,36 @@ export default function AcceptInvitation() {
     try {
       setSubmitting(true);
 
-      const response = await setInvitationPassword({
+      const response = await acceptInvitation({
         invitation_token: token,
         password,
         confirm_password: confirmPassword,
       });
 
-      if (!response.access_token) {
-        throw new Error("Unable to obtain onboarding session. Please try again.");
+      if (!response.mfa_token) {
+        throw new Error("Unable to start multi-factor setup. Please try again.");
       }
 
-      // Clear any previous stale session data
+      // Drop any stale session before the onboarding MFA step.
       sessionStorage.removeItem("access_token");
       sessionStorage.removeItem("user");
       sessionStorage.removeItem("tenant");
 
-      // Save onboarding token and pre-fill details for profile step
-      sessionStorage.setItem("onboarding_token", response.access_token);
-      if (response.full_name || invitationData?.full_name) {
-        sessionStorage.setItem(
-          "onboarding_full_name",
-          response.full_name || invitationData?.full_name || ""
-        );
-      }
-      if (response.email || invitationData?.email) {
-        sessionStorage.setItem(
-          "onboarding_email",
-          response.email || invitationData?.email || ""
-        );
-      }
+      // The password is set. The backend now requires MFA (enrollment for new users);
+      // after MFA the existing flow continues to Complete Profile.
+      sessionStorage.setItem("mfa_token", response.mfa_token);
+      sessionStorage.setItem("mfa_temp_token", response.mfa_token);
+      sessionStorage.setItem("mfa_email", response.email);
+      sessionStorage.setItem("onboarding_email", response.email);
+      sessionStorage.setItem("otp_flow", "mfa");
 
-      // Seamlessly transition to Complete Profile
-      navigate("/complete-profile", { replace: true });
+      if (response.mfa_setup_required || response.next_step === "mfa_enrollment") {
+        sessionStorage.setItem("mfa_setup_required", "true");
+        navigate("/mfa-setup", { replace: true });
+      } else {
+        sessionStorage.removeItem("mfa_setup_required");
+        navigate("/mfa", { replace: true });
+      }
     } catch (err: any) {
       console.error("Failed to set password", err);
       const msg =
@@ -190,25 +148,8 @@ export default function AcceptInvitation() {
           <span className="auth-brand-tag">CRM</span>
         </div>
 
-        {/* LOADING STATE */}
-        {loadingDetails && (
-          <div style={{ textAlign: "center", padding: "40px 10px" }}>
-            <svg
-              className="auth-spinner"
-              viewBox="0 0 24 24"
-              fill="none"
-              style={{ width: "32px", height: "32px", color: "var(--auth-color-primary)", margin: "0 auto 16px" }}
-            >
-              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="32" strokeLinecap="round" />
-            </svg>
-            <p style={{ margin: 0, color: "var(--auth-text-muted)", fontSize: "14px" }}>
-              Verifying your invitation link...
-            </p>
-          </div>
-        )}
-
         {/* ERROR STATE: Missing, Invalid, or Expired Token */}
-        {!loadingDetails && tokenError && (
+        {tokenError && (
           <div>
             <div
               className="auth-alert-box error"
@@ -239,27 +180,14 @@ export default function AcceptInvitation() {
         )}
 
         {/* VALID STATE: Set Password Form */}
-        {!loadingDetails && !tokenError && (
+        {!tokenError && (
           <>
             <h2 className="auth-card-title">
-              {invitationData?.full_name
-                ? `Welcome, ${invitationData.full_name}`
-                : "Welcome to SCuilONE"}
+              Welcome to SCuilONE
             </h2>
             <p className="auth-card-subtext">
               Set up your secure password to activate your account.
             </p>
-
-            {/* Invited Account Details (preserves role & email) */}
-            <div className="auth-account-pill">
-              <span className="auth-account-label">Invited Account</span>
-              <div className="auth-account-details">
-                <span className="auth-account-email">{invitationData?.email}</span>
-                {invitationData?.role && (
-                  <span className="auth-account-role">{invitationData.role}</span>
-                )}
-              </div>
-            </div>
 
             {formError && (
               <div className="auth-alert-box error" role="alert">

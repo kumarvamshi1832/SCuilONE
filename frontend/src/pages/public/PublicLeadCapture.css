@@ -1,0 +1,323 @@
+/*
+ * Public lead capture. Self-contained: it reads no app theme tokens, so the logged-in app's light/dark
+ * mode (body.dark) can never turn this anonymous page unreadable. Always light.
+ */
+
+.plc-page {
+  --plc-bg: #f5f7fb;
+  --plc-card: #ffffff;
+  --plc-text: #0f172a;
+  --plc-muted: #64748b;
+  --plc-border: #cbd5e1;
+  --plc-input-bg: #f8fafc;
+  --plc-primary: #2563eb;
+  --plc-primary-hover: #1d4ed8;
+  --plc-focus: rgba(37, 99, 235, 0.35);
+  --plc-error-bg: #fef2f2;
+  --plc-error-text: #b91c1c;
+  --plc-error-border: #fecaca;
+  --plc-ok: #15803d;
+  --plc-ok-bg: #f0fdf4;
+  --plc-info: #1d4ed8;
+  --plc-info-bg: #eff6ff;
+  --plc-warn: #b45309;
+  --plc-warn-bg: #fffbeb;
+
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 16px;
+  background: var(--plc-bg);
+  color: var(--plc-text);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color-scheme: light;
+}
+
+.plc-page *,
+.plc-page *::before,
+.plc-page *::after {
+  box-sizing: border-box;
+}
+
+.plc-card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--plc-card);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 32px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 20px 50px -12px rgba(0, 0, 0, 0.12);
+}
+
+.plc-header {
+  margin-bottom: 24px;
+}
+
+.plc-title {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--plc-text);
+}
+
+.plc-subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--plc-muted);
+}
+
+.plc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.plc-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.plc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plc-field label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--plc-text);
+}
+
+.plc-required {
+  color: var(--plc-error-text);
+}
+
+.plc-field input,
+.plc-field textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--plc-text);
+  background: var(--plc-input-bg);
+  border: 1px solid var(--plc-border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.plc-field textarea {
+  resize: vertical;
+  min-height: 112px;
+}
+
+.plc-field input:focus,
+.plc-field textarea:focus {
+  outline: none;
+  border-color: var(--plc-primary);
+  box-shadow: 0 0 0 3px var(--plc-focus);
+}
+
+.plc-field input[aria-invalid="true"],
+.plc-field textarea[aria-invalid="true"] {
+  border-color: var(--plc-error-text);
+}
+
+.plc-field input:disabled,
+.plc-field textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.plc-field-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.plc-field-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--plc-error-text);
+}
+
+.plc-count {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--plc-muted);
+}
+
+/* Honeypot: off-screen rather than display:none, which some bots skip. */
+.plc-honeypot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.plc-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 18px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--plc-primary);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.plc-submit:hover:not(:disabled) {
+  background: var(--plc-primary-hover);
+}
+
+.plc-submit:focus-visible,
+.plc-link-button:focus-visible {
+  outline: 3px solid var(--plc-focus);
+  outline-offset: 2px;
+}
+
+.plc-submit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.plc-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: plc-spin 0.7s linear infinite;
+}
+
+@keyframes plc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.plc-privacy {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--plc-muted);
+}
+
+.plc-alert {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.plc-alert p {
+  margin: 0;
+}
+
+.plc-alert-note {
+  margin-top: 4px !important;
+  font-weight: 600;
+}
+
+.plc-alert-error {
+  background: var(--plc-error-bg);
+  color: var(--plc-error-text);
+  border: 1px solid var(--plc-error-border);
+}
+
+.plc-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 16px 0 8px;
+}
+
+.plc-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.plc-icon-ok {
+  background: var(--plc-ok-bg);
+  color: var(--plc-ok);
+}
+
+.plc-icon-info {
+  background: var(--plc-info-bg);
+  color: var(--plc-info);
+}
+
+.plc-icon-warn {
+  background: var(--plc-warn-bg);
+  color: var(--plc-warn);
+}
+
+.plc-link-button {
+  margin-top: 20px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--plc-primary);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.plc-link-button:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .plc-page {
+    padding: 16px 12px 32px;
+  }
+
+  .plc-card {
+    padding: 22px 18px;
+    border-radius: 12px;
+  }
+
+  .plc-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plc-spinner {
+    animation-duration: 2s;
+  }
+
+  .plc-field input,
+  .plc-field textarea,
+  .plc-submit {
+    transition: none;
+  }
+}

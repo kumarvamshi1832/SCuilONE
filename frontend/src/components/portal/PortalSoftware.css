@@ -55,7 +55,9 @@
 
 .cps-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .cps-field label { font-size: 0.8125rem; font-weight: 600; color: var(--cp-text, #17243a); }
-.cps-field input, .cps-field textarea, .cps-field select { width: 100%; padding: 9px 11px; border: 1px solid var(--cp-border, #d7e1ef); border-radius: 8px; font: inherit; background: var(--cp-card-bg, #fff); color: var(--cp-text, #17243a); }
+/* background-color, not the `background` shorthand: the shorthand resets no-repeat on the portal's select arrow and tiles it. */
+.cps-field input, .cps-field textarea, .cps-field select { box-sizing: border-box; width: 100%; max-width: 100%; padding: 9px 11px; border: 1px solid var(--cp-border, #d7e1ef); border-radius: 8px; font: inherit; background-color: var(--cp-card-bg, #fff); color: var(--cp-text, #17243a); }
+.cps-field select { padding-right: 36px; }
 .cps-field input:focus-visible, .cps-field textarea:focus-visible, .cps-field select:focus-visible { outline: 2px solid var(--cp-accent, #3285f6); outline-offset: 1px; }
 .cps-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 

@@ -132,6 +132,34 @@ export interface SoftwareEstimateUpdate extends Partial<SoftwareRetainerTerms> {
   items?: SoftwareEstimateItemCreate[];
 }
 
+export type SoftwareDiscountApprovalStatus = "Pending" | "Approved" | "Rejected" | "Invalidated";
+
+/** One discount approval request, as returned by the discount-approvals endpoints (decimals arrive as strings). */
+export interface SoftwareEstimateDiscountApproval {
+  id: string;
+  tenant_id: string;
+  estimate_id: string;
+  revision_number: number;
+  requested_by: string;
+  /** Name of the permission an approver must hold; configured per tenant. */
+  required_level: string;
+  effective_discount_percent: string;
+  status: SoftwareDiscountApprovalStatus | string;
+  decided_by: string | null;
+  decided_at: string | null;
+  comment: string | null;
+  created_at: string | null;
+}
+
+export interface SoftwareDiscountApprovalPendingResponse {
+  items: SoftwareEstimateDiscountApproval[];
+}
+
+/** Optional body of the request / approve / reject calls. */
+export interface SoftwareDiscountApprovalAction {
+  comment?: string | null;
+}
+
 export const SOFTWARE_ESTIMATE_STATUSES: SoftwareEstimateStatus[] = [
   "Draft",
   "Sent",

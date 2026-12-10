@@ -146,6 +146,8 @@ const FEATURE_ROLE_DEFAULTS: Record<string, CrmRoleCategory[]> = {
   "software_contract.update": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],
   "software_invoice.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "SUPPORT_USER", "AUDITOR"],
   "software_invoice.create": ["TENANT_ADMIN", "MANAGER"],
+  // Recording and approving/rejecting customer-submitted payments: Owner/Admin and Manager only (seed_role_permissions.py).
+  "software_invoice.payment.create": ["TENANT_ADMIN", "MANAGER"],
   // Requirement lifecycle (revisions, workflow, attachments), estimates (convert-to-estimate / PDF), sales and audit views.
   "software_requirement.view": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER", "SUPPORT_USER", "AUDITOR"],
   "software_requirement.create": ["TENANT_ADMIN", "MANAGER", "SALES_USER", "OPERATIONS_USER"],

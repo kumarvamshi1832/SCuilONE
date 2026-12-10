@@ -11,6 +11,7 @@ import {
   getEligibleChatStaff,
   markChatConversationRead,
   removeChatParticipant,
+  sendChatAttachment,
   sendChatMessage,
   setChatConversationStatus,
 } from "../../services/customerChatService";
@@ -333,10 +334,14 @@ export default function CustomerChat() {
     return (message.sender_user_id && nameById.get(message.sender_user_id)) || "Team member";
   };
 
-  const handleSend = async (content: string) => {
+  /** Runs a send request and keeps the open conversation and the list in step with the new message. */
+  const sendAndAppend = async (
+    request: (conversationId: string) => Promise<ChatMessage>,
+    fallback: string
+  ) => {
     if (!detail) return;
     try {
-      const sent = await sendChatMessage(detail.id, content);
+      const sent = await request(detail.id);
       detailSeq.current += 1; // discard any refresh that started before this message existed
       setDetail((prev) =>
         prev && prev.id === detail.id && !prev.messages.some((m) => m.id === sent.id)
@@ -356,10 +361,16 @@ export default function CustomerChat() {
           ? getApiErrorMessage(err, "This conversation is closed.")
           : status === 403
           ? getApiErrorMessage(err, "You are not allowed to reply in this conversation.")
-          : getApiErrorMessage(err, "The message could not be sent.")
+          : getApiErrorMessage(err, fallback)
       );
     }
   };
+
+  const handleSend = (content: string) =>
+    sendAndAppend((id) => sendChatMessage(id, content), "The message could not be sent.");
+
+  const handleSendAttachment = (file: File, caption: string) =>
+    sendAndAppend((id) => sendChatAttachment(id, file, caption), "The file could not be sent.");
 
   const runPanelAction = async (key: string, action: () => Promise<string>) => {
     if (!detail || busy) return;
@@ -663,7 +674,7 @@ export default function CustomerChat() {
                 isOwn={(m) => m.sender_type === "Staff" && m.sender_user_id === currentUserId}
                 emptyText="No messages in this conversation yet."
               />
-              <ChatComposer onSend={handleSend} disabledReason={composerLock} />
+              <ChatComposer onSend={handleSend} onSendAttachment={handleSendAttachment} disabledReason={composerLock} />
             </>
           ) : null}
         </section>

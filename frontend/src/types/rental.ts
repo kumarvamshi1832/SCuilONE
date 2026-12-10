@@ -232,6 +232,72 @@ export interface RentalSettlement {
   refunded_at: string | null;
   refund_reference?: string | null;
   notes?: string | null;
+  /** Present on GET /rentals/settlements/{id} and the list: the exact figures the backend stored when it calculated. */
+  tenant_id?: string;
+  approved_by?: string | null;
+  calculation_snapshot?: RentalSettlementSnapshot | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** One unpaid schedule row inside a settlement's rent arrears (all amounts are decimal strings from the backend). */
+export interface RentalArrearsItem {
+  schedule_id: string;
+  sequence: number;
+  charge_type: string;
+  due_date: string;
+  scheduled_amount: string;
+  late_fee_amount: string;
+  verified_paid: string;
+  outstanding: string;
+}
+
+/** calculation_snapshot written by POST /agreements/{id}/settlement/calculate. */
+export interface RentalSettlementSnapshot {
+  calculated_at?: string;
+  exit_date?: string;
+  deposit_ledger_balance?: string;
+  rent_arrears?: string;
+  principal_arrears?: string;
+  late_fee_arrears?: string;
+  arrears_items?: RentalArrearsItem[];
+  damage_charges?: string;
+  early_exit_charge?: string;
+  notice_shortfall_charge?: string;
+  utility_charges?: string;
+  other_charges?: string;
+  deductions_total?: string;
+  refund_amount?: string;
+  amount_due_from_tenant?: string;
+  move_out_inspection_id?: string;
+}
+
+/** Body of POST /agreements/{id}/settlement/preview (same as calculate). Amounts are >= 0 with at most 2 decimals. */
+export interface RentalSettlementPreviewInput {
+  exit_request_id: string;
+  utility_charges?: number;
+  notice_shortfall_charge?: number;
+  other_charges?: number;
+  notes?: string | null;
+}
+
+/** Response of POST /agreements/{id}/settlement/preview: read-only, nothing is saved. Amounts are decimal strings. */
+export interface RentalSettlementPreview {
+  agreement_id: string;
+  exit_request_id: string;
+  deposit_balance: string;
+  rent_arrears: string;
+  principal_arrears: string;
+  late_fee_arrears: string;
+  arrears_items: RentalArrearsItem[];
+  utility_charges: string;
+  damage_charges: string;
+  early_exit_charge: string;
+  notice_shortfall_charge: string;
+  other_charges: string;
+  deductions_total: string;
+  refund_amount: string;
+  amount_due_from_tenant: string;
 }
 
 export interface RentalRenewal {

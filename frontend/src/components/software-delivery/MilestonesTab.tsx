@@ -137,7 +137,9 @@ export default function MilestonesTab({ projectId, canEdit, users, onChanged }: 
 
   // The result carries its project id, so a slow answer is never shown under another project.
   const list = useLoad(async () => ({ projectId, items: await listTechnicalMilestones(projectId) }), [projectId]);
-  const milestones = list.data?.projectId === projectId ? list.data.items.map(toRow) : null;
+  const loaded = list.data?.projectId === projectId ? list.data.items : undefined;
+  const listUnavailable = loaded === null;
+  const milestones = loaded ? loaded.map(toRow) : null;
 
   const [creating, setCreating] = useState<CreateForm | null>(null);
   const [editing, setEditing] = useState<{ item: MilestoneRow; form: EditForm } | null>(null);
@@ -256,8 +258,15 @@ export default function MilestonesTab({ projectId, canEdit, users, onChanged }: 
         </Notice>
       )}
 
+      {listUnavailable && (
+        <Notice tone="warn">
+          This server does not provide a milestone list yet, so milestones cannot be listed or edited here. New
+          milestones are still saved and counted in the statistics above.
+        </Notice>
+      )}
+
       {!milestones ? (
-        list.error ? null : <p className="swl-muted" aria-busy="true">Loading milestones…</p>
+        list.error || listUnavailable ? null : <p className="swl-muted" aria-busy="true">Loading milestones…</p>
       ) : milestones.length === 0 ? (
         <EmptyState title="No milestones yet">Milestones added to this project are listed here.</EmptyState>
       ) : (

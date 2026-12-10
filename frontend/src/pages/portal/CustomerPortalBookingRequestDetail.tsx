@@ -40,6 +40,7 @@ import {
 } from "../../utils/journeyFileUpload";
 import PortalBuyerDetails from "../../components/bookings/PortalBuyerDetails";
 import PortalPaymentDashboard from "../../components/bookings/PortalPaymentDashboard";
+import PortalBookingConfirmation from "../../components/portal/PortalBookingConfirmation";
 import type {
   BookingRequestDetail,
   JourneyFile,
@@ -486,6 +487,8 @@ export default function CustomerPortalBookingRequestDetail() {
             onChanged={refresh}
             notify={showToast}
           />
+
+          <PortalBookingConfirmation detail={detail} onChanged={refresh} notify={showToast} />
 
           <PortalHandoverCard
             eligible={handoverEligible}

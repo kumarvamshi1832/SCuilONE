@@ -82,7 +82,11 @@ function run(): void {
   signInAs("Manager");
   assert.equal(hasFeaturePermission("software_project.update"), true);
   assert.equal(hasFeaturePermission("software_invoice.create"), true);
+  assert.equal(hasFeaturePermission("software_invoice.payment.create"), true, "Manager approves customer payments");
+  signInAs("Tenant Owner");
+  assert.equal(hasFeaturePermission("software_invoice.payment.create"), true, "Owner approves customer payments");
   signInAs("Sales User");
+  assert.equal(hasFeaturePermission("software_invoice.payment.create"), false, "Sales cannot approve customer payments");
   assert.equal(hasFeaturePermission("software_project.update"), true);
   assert.equal(hasFeaturePermission("software_invoice.create"), false, "only Owner/Admin/Manager approve expenses");
   assert.equal(hasFeaturePermission("software_invoice.view"), true);

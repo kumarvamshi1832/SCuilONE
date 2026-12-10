@@ -37,6 +37,8 @@ const VerifyResetOTP = lazy(() => import("../pages/auth/VerifyResetOTP"));
 const ResetPassword = lazy(() => import("../pages/auth/ResetPassword"));
 const CompleteProfile = lazy(() => import("../pages/auth/CompleteProfile"));
 const AcceptInvitation = lazy(() => import("../pages/auth/AcceptInvitation"));
+const PublicLeadCapture = lazy(() => import("../pages/public/PublicLeadCapture"));
+const ChangeTemporaryPassword = lazy(() => import("../pages/auth/ChangeTemporaryPassword"));
 const Workflows = lazy(() => import("../pages/workflows/Workflows"));
 const DashboardLayout = lazy(() => import("../components/layout/DashboardLayout"));
 const MFASetup = lazy(() => import("../pages/auth/MFASetup"));
@@ -427,7 +429,13 @@ export default function AppRoutes() {
         <Route path="/accept-invitation" element={<AcceptInvitation />} />
         <Route path="/set-password" element={<AcceptInvitation />} />
         <Route path="/complete-profile" element={<CompleteProfile />} />
+        <Route path="/change-password" element={<ChangeTemporaryPassword />} />
         <Route path="/unsubscribe" element={<UnsubscribeReminder />} />
+
+        {/* Public lead capture: anonymous, no CRM / portal / agency / owner session. */}
+        <Route path="/public/leads/:tenantSlug" element={<PublicLeadCapture />} />
+        <Route path="/public-url" element={<PublicLeadCapture />} />
+        <Route path="/public-url/:tenantSlug" element={<PublicLeadCapture />} />
 
         {/* Customer Portal Public Auth Routes */}
         <Route path="/portal/login" element={<CustomerPortalLogin />} />

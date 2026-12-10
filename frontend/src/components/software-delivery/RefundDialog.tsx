@@ -6,9 +6,12 @@ import "../../pages/software/SoftwareLifecycle.css";
 
 const METHODS = ["Bank Transfer", "Wire Transfer", "UPI", "Credit Card", "Debit Card", "Cheque", "Direct Debit", "Cash"];
 
-/** What can still be returned from a payment. Reversed payments never reached us, so nothing. */
+/**
+ * What can still be returned from a payment. Only a received payment can be refunded (the backend answers 409 for
+ * reversed, rejected or still-unverified ones), so those show nothing.
+ */
 export const refundableAmount = (payment: SoftwareInvoicePayment): number =>
-  payment.status === "Reversed"
+  (payment.status || "Received") !== "Received"
     ? 0
     : Math.round((Number(payment.amount) - Number(payment.refunded_amount || 0)) * 100) / 100;
 

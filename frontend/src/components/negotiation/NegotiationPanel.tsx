@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { decideOffer, decideOwnerApproval, getOffersForMatch, proposeOffer, recordBuyerOffer } from "../../services/propertyOfferService";
+import { decideOffer, decideOwnerApproval, getOfferThread, getOffersForMatch, proposeOffer, recordBuyerOffer, recordWalkInResponse } from "../../services/propertyOfferService";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { formatBookingDateTime } from "../../utils/bookingJourney";
 import { byCreatedAt, formatOfferMoney, offerStatusSlug, offerStatusText, parseOfferAmount, threadState } from "../../utils/offerDisplay";
 import type { UserNameResolver } from "../../utils/recordHistory";
-import type { PropertyOffer } from "../../types/propertyOffer";
+import type { PropertyOffer, WalkInDecisionKind, WalkInOfferResponse } from "../../types/propertyOffer";
 import "./Negotiation.css";
 
 export interface NegotiationOption {
@@ -36,7 +36,8 @@ const percentDiff = (value: number, base: number): string => {
   return `${Math.abs(pct).toFixed(1)}% ${pct < 0 ? "below" : "above"} the listed price`;
 };
 
-type Mode = "propose" | "record" | "counter" | null;
+type Mode = "propose" | "record" | "counter" | "walkin" | null;
+const WALK_IN_DECISIONS: WalkInDecisionKind[] = ["Accepted", "Rejected", "Countered"];
 type ConfirmKind = "Accepted" | "Rejected" | "OwnerApprove" | "OwnerReject";
 interface ConfirmState {
   kind: ConfirmKind;
@@ -89,19 +90,24 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
   const [confirmNotes, setConfirmNotes] = useState("");
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [walkInDecision, setWalkInDecision] = useState<WalkInDecisionKind>("Accepted");
+  const [walkInTerms, setWalkInTerms] = useState("");
+  const [walkInReview, setWalkInReview] = useState(false);
 
   const option = options.find((o) => o.matchId === matchId) ?? options[0];
   const currency = option?.property?.currency || "INR";
   const listedPrice = Number(option?.property?.price);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (viaOfferId?: string) => {
     if (!canView || !matchId) {
       setOffers([]);
       return;
     }
     setLoadError(null);
     try {
-      setOffers([...(await getOffersForMatch(matchId))].sort(byCreatedAt));
+      // GET /{offer_id}/thread returns the same match thread as the list call; used right after a walk-in response.
+      const fetched = viaOfferId ? await getOfferThread(viaOfferId) : await getOffersForMatch(matchId);
+      setOffers([...fetched].sort(byCreatedAt));
     } catch (err) {
       setLoadError(getApiErrorMessage(err, "Failed to load the negotiation history."));
       setOffers((prev) => prev ?? []);
@@ -123,6 +129,9 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
     setFieldError(null);
     setExpiryError(null);
     setFormError(null);
+    setWalkInDecision("Accepted");
+    setWalkInTerms("");
+    setWalkInReview(false);
   };
 
   const openMode = (next: Exclude<Mode, null>, preset?: PropertyOffer) => {
@@ -133,6 +142,9 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
     setFieldError(null);
     setExpiryError(null);
     setFormError(null);
+    setWalkInDecision("Accepted");
+    setWalkInTerms("");
+    setWalkInReview(false);
   };
 
   /* ─── derived state ─── */
@@ -172,6 +184,10 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
   const submitForm = async (e: FormEvent) => {
     e.preventDefault();
     if (!canManage || !mode) return;
+    if (mode === "walkin") {
+      await submitWalkIn();
+      return;
+    }
     const [value, problem] = parseOfferAmount(amount);
     if (problem || value === null) {
       setFieldError(problem);
@@ -203,6 +219,51 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
       }
     } catch (err) {
       setFormError(getApiErrorMessage(err, "The offer could not be saved."));
+      staleCheck(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Two steps: the first submit validates and asks for confirmation, the second records the response. */
+  const submitWalkIn = async () => {
+    if (!open || open.offer_type !== "Seller") return;
+    if (remarks.length > 5000 || walkInTerms.length > 5000) {
+      setFormError("Notes and terms can be at most 5000 characters.");
+      return;
+    }
+    const body: WalkInOfferResponse = { decision: walkInDecision, response_notes: remarks.trim() || null };
+    if (walkInDecision === "Countered") {
+      const [value, problem] = parseOfferAmount(amount);
+      if (problem || value === null) {
+        setFieldError(problem);
+        return;
+      }
+      body.counter_price = value;
+      body.counter_terms = walkInTerms.trim() || null;
+    }
+    setFieldError(null);
+    setFormError(null);
+    if (!walkInReview) {
+      setWalkInReview(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await recordWalkInResponse(open.id, body);
+      const message =
+        updated.status === "Pending Owner Approval"
+          ? "Walk-in acceptance recorded. The offer now waits for the owner's approval."
+          : walkInDecision === "Countered"
+            ? "Walk-in counteroffer recorded."
+            : `Walk-in customer's response recorded: ${offerStatusText(updated.status).toLowerCase()}.`;
+      resetForm();
+      setConfirm(null);
+      notify(message);
+      await load(open.id);
+    } catch (err) {
+      setWalkInReview(false);
+      setFormError(getApiErrorMessage(err, "The walk-in response could not be recorded."));
       staleCheck(err);
     } finally {
       setBusy(false);
@@ -259,8 +320,15 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
 
   /* ─── render ─── */
 
-  const formTitle = mode === "propose" ? "Propose a price to the customer" : mode === "record" ? "Record the buyer's offer" : "Send counteroffer";
-  const amountLabel = mode === "counter" ? "Counteroffer amount" : mode === "propose" ? "Proposed amount" : "Offered amount";
+  const formTitle =
+    mode === "propose"
+      ? "Propose a price to the customer"
+      : mode === "record"
+        ? "Record the buyer's offer"
+        : mode === "walkin"
+          ? "Record the walk-in customer's response"
+          : "Send counteroffer";
+  const amountLabel = mode === "counter" ? "Counteroffer amount" : mode === "walkin" ? "Customer's counter amount" : mode === "propose" ? "Proposed amount" : "Offered amount";
   const busyOrClosed = busy;
 
   return (
@@ -426,11 +494,17 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
                   )}
 
                   {!pendingOwner && open && open.offer_type === "Seller" && (
-                    <p className="neg-muted" style={{ flexBasis: "100%", margin: 0 }}>
-                      Your {open.parent_offer_id ? "counteroffer" : "proposal"} of <strong>{money(open.offered_price, open.price_frequency)}</strong> is waiting for the
-                      customer to accept, reject or counter it in their portal
-                      {open.expires_at ? ` (valid until ${formatBookingDateTime(open.expires_at)})` : ""}.
-                    </p>
+                    <>
+                      <p className="neg-muted" style={{ flexBasis: "100%", margin: 0 }}>
+                        Your {open.parent_offer_id ? "counteroffer" : "proposal"} of <strong>{money(open.offered_price, open.price_frequency)}</strong> is waiting for the
+                        customer to accept, reject or counter it in their portal
+                        {open.expires_at ? ` (valid until ${formatBookingDateTime(open.expires_at)})` : ""}. If the customer answered in person or by phone, record
+                        their response here instead.
+                      </p>
+                      <button type="button" className="btn-secondary" onClick={() => openMode("walkin")}>
+                        Record walk-in response
+                      </button>
+                    </>
                   )}
                 </div>
               )}
@@ -449,6 +523,31 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
                       The customer is notified and answers in their portal. The price is per {frequency && frequency !== "One-time" ? frequency.toLowerCase().replace("ly", "") : "sale"} as listed on the property.
                     </p>
                   )}
+                  {mode === "walkin" && open && (
+                    <>
+                      <p className="neg-muted" style={{ margin: 0 }}>
+                        The customer is answering our {open.parent_offer_id ? "counteroffer" : "proposal"} of <strong>{money(open.offered_price, open.price_frequency)}</strong>.
+                      </p>
+                      <label className="neg-field">
+                        <span>Customer&rsquo;s response</span>
+                        <select
+                          value={walkInDecision}
+                          onChange={(e) => {
+                            setWalkInDecision(e.target.value as WalkInDecisionKind);
+                            setWalkInReview(false);
+                          }}
+                          disabled={busy}
+                        >
+                          {WALK_IN_DECISIONS.map((d) => (
+                            <option key={d} value={d}>
+                              {d === "Countered" ? "Countered with a new price" : d}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                  {(mode !== "walkin" || walkInDecision === "Countered") && (
                   <label className="neg-field">
                     <span>{amountLabel} ({currency})</span>
                     <input
@@ -466,7 +565,20 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
                       </small>
                     )}
                   </label>
-                  {mode !== "counter" && (
+                  )}
+                  {mode === "walkin" && walkInDecision === "Countered" && (
+                    <label className="neg-field">
+                      <span>Counter terms (optional)</span>
+                      <textarea rows={2} maxLength={5000} value={walkInTerms} onChange={(e) => setWalkInTerms(e.target.value)} />
+                    </label>
+                  )}
+                  {mode === "walkin" && walkInReview && (
+                    <div className="neg-banner neg-banner-pending" role="status">
+                      Recording that the customer <strong>{walkInDecision.toLowerCase()}</strong> this offer
+                      {walkInDecision === "Countered" ? ` at ${money(Number(amount.replace(/,/g, "")))}` : ""}. This cannot be undone. Press the button again to confirm.
+                    </div>
+                  )}
+                  {mode !== "counter" && mode !== "walkin" && (
                     <label className="neg-field">
                       <span>Offer valid until (optional)</span>
                       <input type="datetime-local" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
@@ -487,7 +599,17 @@ export default function NegotiationPanel({ buyerName, options, initialMatchId, c
                       Cancel
                     </button>
                     <button type="submit" className="btn-primary" disabled={busy}>
-                      {busy ? "Saving…" : mode === "counter" ? "Send counteroffer" : mode === "propose" ? "Send proposal" : "Record offer"}
+                      {busy
+                        ? "Saving…"
+                        : mode === "counter"
+                          ? "Send counteroffer"
+                          : mode === "propose"
+                            ? "Send proposal"
+                            : mode === "walkin"
+                              ? walkInReview
+                                ? "Confirm and record response"
+                                : "Review response"
+                              : "Record offer"}
                     </button>
                   </div>
                 </form>

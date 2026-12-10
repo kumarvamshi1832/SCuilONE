@@ -12,6 +12,7 @@ import {
 } from "../../services/customerPortalCommercialService";
 import type { PortalInvoice } from "../../types/customerPortal";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
+import PortalInvoicePaymentForm from "../../components/portal/PortalInvoicePaymentForm";
 import "./CustomerPortalTickets.css";
 
 const INVOICE_STATUSES = ["Sent", "Partially Paid", "Paid", "Credited"];
@@ -246,6 +247,15 @@ export default function CustomerPortalInvoices() {
                 </div>
               </div>
 
+              {/* Customer payment submission (only Sent / Partially Paid invoices) */}
+              <PortalInvoicePaymentForm
+                invoice={selectedInvoice}
+                onSubmitted={(updated) => {
+                  setSelectedInvoice(updated);
+                  setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
+                }}
+              />
+
               {/* Line Items */}
               <h3 style={{ fontSize: "0.95rem", fontWeight: 700, margin: "16px 0 8px 0" }}>
                 Itemized Invoice Charges
@@ -303,8 +313,15 @@ export default function CustomerPortalInvoices() {
                           <td style={{ color: "#64748b", fontSize: "0.8125rem" }}>{p.payment_date}</td>
                           <td>{p.payment_method}</td>
                           <td style={{ fontSize: "0.8125rem", fontFamily: "monospace" }}>{p.transaction_reference || "—"}</td>
-                          <td><span className="badge-status status-resolved">{p.status}</span></td>
-                          <td style={{ textAlign: "right", fontWeight: 700, color: "#16a34a" }}>
+                          <td>
+                            <span
+                              className={`badge-status ${p.status === "Received" ? "status-resolved" : p.status === "Under Verification" ? "status-waiting" : ""}`}
+                              style={p.status === "Rejected" || p.status === "Reversed" ? { background: "rgba(239, 68, 68, 0.12)", color: "#ef4444" } : undefined}
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: "right", fontWeight: 700, color: p.status === "Received" ? "#16a34a" : "var(--cp-text-muted)" }}>
                             {selectedInvoice.currency} {Number(p.amount).toFixed(2)}
                           </td>
                         </tr>

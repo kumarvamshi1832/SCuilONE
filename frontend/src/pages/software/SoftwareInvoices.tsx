@@ -3,6 +3,8 @@ import {
   getSoftwareInvoices,
   getSoftwareInvoice,
   createSoftwareInvoice,
+  generateInvoiceFromTime,
+  previewInvoiceFromTime,
   updateSoftwareInvoiceStatus,
   recordSoftwareInvoicePayment,
   getBillingSummary,
@@ -26,6 +28,7 @@ import type { SoftwareTimeEntry } from "../../types/softwareTimeEntry";
 import type {
   SoftwareInvoice,
   SoftwareInvoiceCreate,
+  GenerateInvoicePreview,
   SoftwareInvoiceItemCreate,
   SoftwareInvoicePaymentCreate,
   SoftwareInvoicePayment,
@@ -39,9 +42,24 @@ import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
 import RefundDialog, { hasRefundablePayment, refundableAmount } from "../../components/software-delivery/RefundDialog";
+import PaymentVerificationPanel from "../../components/software-delivery/PaymentVerificationPanel";
+import PaymentVerifyDialog, { ProofLink, type PaymentUnderReview } from "../../components/software-delivery/PaymentVerifyDialog";
 import InvoiceGstSummary from "../../components/software-tax/InvoiceGstSummary";
 import { getGstBreakdown } from "../../utils/softwareGst";
 import "./SoftwareModules.css";
+
+const toIsoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** The calendar period that has just ended for the contract's billing cycle (previous month/quarter/year). */
+function defaultRetainerPeriod(cycle?: string | null): { start: string; end: string } {
+  const now = new Date();
+  const months = cycle === "Quarterly" ? 3 : cycle === "Annual" ? 12 : 1;
+  const monthsIntoPeriod = months === 12 ? now.getMonth() : now.getMonth() % months;
+  const start = new Date(now.getFullYear(), now.getMonth() - monthsIntoPeriod - months, 1);
+  const end = new Date(start.getFullYear(), start.getMonth() + months, 0);
+  return { start: toIsoDate(start), end: toIsoDate(end) };
+}
 
 function formatCurrency(
   amount: number | string | undefined | null,
@@ -116,6 +134,10 @@ export default function SoftwareInvoices() {
   // Refund Modal
   const [refunding, setRefunding] = useState<{ invoice: SoftwareInvoice; paymentId?: string } | null>(null);
 
+  // Verification of customer-submitted payments (queue panel + per-payment buttons share the dialog)
+  const [verifying, setVerifying] = useState<{ payment: PaymentUnderReview; decision: "Approve" | "Reject" } | null>(null);
+  const [verificationRefresh, setVerificationRefresh] = useState(0);
+
   // Credit Note Modal
   const [creditNoteInvoice, setCreditNoteInvoice] = useState<SoftwareInvoice | null>(null);
   const [creditNoteForm, setCreditNoteForm] = useState<{
@@ -137,6 +159,12 @@ export default function SoftwareInvoices() {
     text: string;
     type: "success" | "error";
   } | null>(null);
+
+  // Monthly Retainer billing period (retainers are invoiced per period, not per line item)
+  const [retainerPeriod, setRetainerPeriod] = useState(() => defaultRetainerPeriod("Monthly"));
+  const [retainerTaxPercent, setRetainerTaxPercent] = useState(0);
+  const [retainerPreview, setRetainerPreview] = useState<GenerateInvoicePreview | null>(null);
+  const [retainerPreviewLoading, setRetainerPreviewLoading] = useState(false);
 
   // Create Form State
   const [formData, setFormData] = useState<{
@@ -393,10 +421,16 @@ export default function SoftwareInvoices() {
       notes: "",
       items: [],
     });
+    setRetainerPeriod(defaultRetainerPeriod(tmContract?.billing_cycle));
+    setRetainerTaxPercent(0);
+    setRetainerPreview(null);
     setIsCreateModalOpen(true);
   };
 
   const handleContractChange = (contractId: string) => {
+    const nextContract = contracts.find((c) => c.id === contractId);
+    setRetainerPeriod(defaultRetainerPeriod(nextContract?.billing_cycle));
+    setRetainerPreview(null);
     const validProjects = projects.filter((p) => p.software_contract_id === contractId);
     const currentMatches = validProjects.some((p) => p.id === formData.project_id);
     const newProjectId = currentMatches ? formData.project_id : validProjects[0]?.id || "";
@@ -413,6 +447,7 @@ export default function SoftwareInvoices() {
     const proj = projects.find((p) => p.id === projectId);
     const matchedContractId = proj?.software_contract_id || formData.software_contract_id;
     const contract = contracts.find((c) => c.id === matchedContractId);
+    setRetainerPreview(null);
 
     setFormData((prev) => ({
       ...prev,
@@ -512,10 +547,72 @@ export default function SoftwareInvoices() {
     };
   }, [formData.items]);
 
+  const retainerRequest = () => ({
+    project_id: formData.project_id,
+    contract_id: formData.software_contract_id,
+    period_start: retainerPeriod.start,
+    period_end: retainerPeriod.end,
+    tax_percent: Number(retainerTaxPercent || 0),
+    issue_date: formData.issue_date || null,
+    due_date: formData.due_date || null,
+    notes: formData.notes.trim() || null,
+  });
+
+  const validateRetainerForm = (): string | null => {
+    if (!formData.software_contract_id) return "Please select the linked software contract.";
+    if (!formData.project_id) return "Please select a project.";
+    if (!retainerPeriod.start || !retainerPeriod.end) return "Please choose the billing period.";
+    if (retainerPeriod.end < retainerPeriod.start) return "The billing period end cannot be before its start.";
+    return null;
+  };
+
+  const handleRetainerPreview = async () => {
+    setFormError(null);
+    const problem = validateRetainerForm();
+    if (problem) {
+      setFormError(problem);
+      return;
+    }
+    setRetainerPreviewLoading(true);
+    try {
+      setRetainerPreview(await previewInvoiceFromTime(retainerRequest()));
+    } catch (err: any) {
+      setRetainerPreview(null);
+      setFormError(err?.response?.data?.detail || err?.message || "Failed to preview the retainer invoice");
+    } finally {
+      setRetainerPreviewLoading(false);
+    }
+  };
+
   // Submit Invoice Creation
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (formSelectedContract?.billing_type === "Monthly Retainer") {
+      const problem = validateRetainerForm();
+      if (problem) {
+        setFormError(problem);
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const created = await generateInvoiceFromTime(retainerRequest());
+        setInvoices((prev) => [created, ...prev]);
+        setIsCreateModalOpen(false);
+        setActionMessage({
+          text: `Invoice ${created.invoice_number} created successfully.`,
+          type: "success",
+        });
+        getBillingSummary(projectFilter || undefined).then((res) => setBillingSummary(res)).catch(() => { });
+        window.dispatchEvent(new CustomEvent("crm-deal-refresh", { detail: { invoiceId: created.id } }));
+      } catch (err: any) {
+        setFormError(err?.response?.data?.detail || err?.message || "Failed to create invoice");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (!formData.software_contract_id) {
       setFormError("Please select the linked software contract.");
@@ -840,8 +937,44 @@ export default function SoftwareInvoices() {
     });
   };
 
+  const handlePaymentDecided = async (updated: SoftwareInvoice, decision: "Approve" | "Reject") => {
+    setVerifying(null);
+    setVerificationRefresh((key) => key + 1);
+    // The decision is already saved; if the re-read fails, show the response we were given.
+    const refreshed = await getSoftwareInvoice(updated.id).catch(() => updated);
+    setInvoices((prev) => prev.map((inv) => (inv.id === refreshed.id ? refreshed : inv)));
+    if (viewingItem?.id === refreshed.id) {
+      setViewingItem(refreshed);
+    }
+    getBillingSummary(projectFilter || undefined).then((res) => setBillingSummary(res)).catch(() => { });
+    window.dispatchEvent(new CustomEvent("crm-deal-refresh", { detail: { invoiceId: refreshed.id } }));
+    setActionMessage({
+      text:
+        decision === "Approve"
+          ? `Payment approved and recorded on ${refreshed.invoice_number}.`
+          : `Payment rejected on ${refreshed.invoice_number}. The customer has been notified.`,
+      type: "success",
+    });
+  };
+
+  const handleOpenInvoiceById = (invoiceId: string) => {
+    const found = invoices.find((inv) => inv.id === invoiceId);
+    if (found) {
+      setViewingItem(found);
+      return;
+    }
+    getSoftwareInvoice(invoiceId)
+      .then((inv) => setViewingItem(inv))
+      .catch((err: unknown) =>
+        setActionMessage({
+          text: err instanceof Error ? err.message : "The invoice could not be opened.",
+          type: "error",
+        })
+      );
+  };
+
   // Open Credit Note Modal
-  const handleOpenCreditNoteModal = (invoice: SoftwareInvoice) => {
+  const handleOpenCreditNoteModal =(invoice: SoftwareInvoice) => {
     setCreditNoteInvoice(invoice);
     setCreditNoteError(null);
     setCreditNoteForm({
@@ -1133,6 +1266,14 @@ export default function SoftwareInvoices() {
           </div>
         </div>
       </div>
+
+      {/* Customer-submitted payments awaiting staff verification */}
+      <PaymentVerificationPanel
+        refreshKey={verificationRefresh}
+        projectNames={projectMap}
+        onDecided={handlePaymentDecided}
+        onOpenInvoice={handleOpenInvoiceById}
+      />
 
       {/* Filter Bar */}
       <div className="sw-filter-bar">
@@ -1813,7 +1954,12 @@ export default function SoftwareInvoices() {
                     <input
                       type="text"
                       className="sw-form-input"
-                      placeholder="Leave blank to auto-generate (or enter custom)"
+                      placeholder={
+                        formSelectedContract?.billing_type === "Monthly Retainer"
+                          ? "Auto-generated for retainer invoices"
+                          : "Leave blank to auto-generate (or enter custom)"
+                      }
+                      disabled={formSelectedContract?.billing_type === "Monthly Retainer"}
                       value={formData.invoice_number}
                       onChange={(e) =>
                         setFormData({ ...formData, invoice_number: e.target.value })
@@ -1894,6 +2040,115 @@ export default function SoftwareInvoices() {
                       <span style={{ fontSize: "0.8rem", color: "#ef4444", fontWeight: 600 }}>
                         ⚠️ Missing contract hourly rate
                       </span>
+                    )}
+                  </div>
+                ) : formSelectedContract?.billing_type === "Monthly Retainer" ? (
+                  <div
+                    className="sw-invoice-items-section"
+                    style={{
+                      margin: "14px 0",
+                      padding: "12px 16px",
+                      background: "rgba(139, 92, 246, 0.08)",
+                      border: "1px solid rgba(139, 92, 246, 0.25)",
+                      borderRadius: "8px",
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, color: "#a78bfa", fontSize: "0.88rem" }}>
+                      🔁 {formSelectedContract.billing_cycle || "Monthly"} Retainer Invoicing
+                    </div>
+                    <div style={{ fontSize: "0.8rem", color: "#94a3b8", marginBottom: "10px" }}>
+                      No line items or milestones are needed. The invoice is generated automatically for the
+                      period below at the retainer fee of{" "}
+                      <strong style={{ color: "#10b981" }}>
+                        {formatCurrency(formSelectedContract.retainer_amount || 0, formSelectedContract.currency)}
+                      </strong>
+                      , plus an overage line if approved hours exceed the included hours.
+                    </div>
+                    <div className="sw-invoice-form-grid">
+                      <div className="sw-form-group">
+                        <label>Billing Period Start *</label>
+                        <input
+                          type="date"
+                          className="sw-form-input"
+                          required
+                          value={retainerPeriod.start}
+                          onChange={(e) => {
+                            setRetainerPeriod((p) => ({ ...p, start: e.target.value }));
+                            setRetainerPreview(null);
+                          }}
+                        />
+                      </div>
+                      <div className="sw-form-group">
+                        <label>Billing Period End *</label>
+                        <input
+                          type="date"
+                          className="sw-form-input"
+                          required
+                          min={retainerPeriod.start}
+                          value={retainerPeriod.end}
+                          onChange={(e) => {
+                            setRetainerPeriod((p) => ({ ...p, end: e.target.value }));
+                            setRetainerPreview(null);
+                          }}
+                        />
+                      </div>
+                      <div className="sw-form-group">
+                        <label>Tax %</label>
+                        <input
+                          type="number"
+                          className="sw-form-input"
+                          min="0"
+                          max="100"
+                          value={retainerTaxPercent}
+                          onChange={(e) => {
+                            setRetainerTaxPercent(parseFloat(e.target.value) || 0);
+                            setRetainerPreview(null);
+                          }}
+                        />
+                      </div>
+                      <div className="sw-form-group" style={{ alignSelf: "end" }}>
+                        <button
+                          type="button"
+                          className="sw-btn-secondary"
+                          onClick={handleRetainerPreview}
+                          disabled={retainerPreviewLoading}
+                        >
+                          {retainerPreviewLoading ? "Calculating..." : "Preview Invoice"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {retainerPreview && (
+                      <div style={{ marginTop: "12px", fontSize: "0.82rem", color: "#cbd5e1" }}>
+                        {retainerPreview.items.map((ln, i) => (
+                          <div
+                            key={i}
+                            style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "4px 0" }}
+                          >
+                            <span>{ln.description}</span>
+                            <strong>{formatCurrency(ln.line_total, retainerPreview.currency || "INR")}</strong>
+                          </div>
+                        ))}
+                        {retainerPreview.retainer_ledger && (
+                          <div style={{ color: "#94a3b8", paddingTop: "4px" }}>
+                            Approved hours used: {retainerPreview.retainer_ledger.used_hours} of{" "}
+                            {retainerPreview.retainer_ledger.available_hours} available
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            borderTop: "1px solid rgba(255,255,255,0.1)",
+                            marginTop: "6px",
+                            paddingTop: "6px",
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span>Total</span>
+                          <span>{formatCurrency(retainerPreview.total_amount, retainerPreview.currency || "INR")}</span>
+                        </div>
+                      </div>
                     )}
                   </div>
                 ) : null}
@@ -2525,6 +2780,24 @@ export default function SoftwareInvoices() {
                     <tbody>
                       {(viewingItem.payments || []).map((pm: SoftwareInvoicePayment) => {
                         const isReversed = pm.status === "Reversed";
+                        const isUnderVerification = pm.status === "Under Verification";
+                        const isRejected = pm.status === "Rejected";
+                        // Staff-recorded payments are "Received"; only those can be reversed or refunded.
+                        const isReceived = !pm.status || pm.status === "Received";
+                        const canVerify = isUnderVerification && perms.canRecordPayment;
+                        const dead = isReversed || isRejected;
+                        const toReview = (): PaymentUnderReview => ({
+                          invoiceId: viewingItem.id,
+                          invoiceNumber: viewingItem.invoice_number,
+                          paymentId: pm.id,
+                          currency: viewingItem.currency,
+                          amount: Number(pm.amount),
+                          paymentMethod: pm.payment_method,
+                          transactionReference: pm.transaction_reference,
+                          paymentDate: pm.payment_date,
+                          proofDocumentUrl: pm.proof_document_url,
+                          customerNotes: pm.notes,
+                        });
                         const refunded = Number(pm.refunded_amount || 0);
                         const canRefund =
                           refundableAmount(pm) > 0 &&
@@ -2532,7 +2805,7 @@ export default function SoftwareInvoices() {
                           viewingItem.status !== "Void" &&
                           perms.canReversePayment;
                         const canReverse =
-                          !isReversed &&
+                          isReceived &&
                           refunded <= 0 &&
                           viewingItem.status !== "Draft" &&
                           viewingItem.status !== "Void" &&
@@ -2564,9 +2837,18 @@ export default function SoftwareInvoices() {
                               )}
                             </td>
                             <td>
-                              <span className={`sw-badge ${isReversed ? "reversed" : "active"}`}>
-                                {refunded <= 0 ? pm.status || "Received" : refundableAmount(pm) > 0 ? "Part refunded" : "Refunded"}
-                              </span>
+                              {isUnderVerification || isRejected ? (
+                                <span
+                                  className={`sw-badge ${isRejected ? "reversed" : "pending"}`}
+                                  style={isUnderVerification ? { background: "rgba(245, 158, 11, 0.15)", color: "#b45309", border: "1px solid rgba(245, 158, 11, 0.3)" } : undefined}
+                                >
+                                  {pm.status}
+                                </span>
+                              ) : (
+                                <span className={`sw-badge ${isReversed ? "reversed" : "active"}`}>
+                                  {refunded <= 0 ? pm.status || "Received" : refundableAmount(pm) > 0 ? "Part refunded" : "Refunded"}
+                                </span>
+                              )}
                             </td>
                             <td style={{ fontSize: "0.82rem", color: "#94a3b8" }}>
                               {isReversed ? (
@@ -2574,16 +2856,36 @@ export default function SoftwareInvoices() {
                                   Reversed: {pm.reversal_reason || "Cancelled receipt"}{" "}
                                   {pm.reversed_at ? `(${pm.reversed_at.slice(0, 10)})` : ""}
                                 </span>
+                              ) : isRejected ? (
+                                <span style={{ color: "#ef4444" }}>
+                                  Rejected: {pm.rejection_reason || "No reason recorded"}{" "}
+                                  {pm.verified_at ? `(${pm.verified_at.slice(0, 10)})` : ""}
+                                  {pm.notes ? <div style={{ color: "#94a3b8" }}>{pm.notes}</div> : null}
+                                </span>
                               ) : (
-                                pm.notes || "—"
+                                <>
+                                  {pm.notes || "—"}
+                                  {isUnderVerification && (
+                                    <div>Awaiting staff verification. Not counted in the amount paid.</div>
+                                  )}
+                                  {pm.verified_at && isReceived && (
+                                    <div>Verified {pm.verified_at.slice(0, 10)}</div>
+                                  )}
+                                </>
                               )}
+                              {pm.proof_document_url ? (
+                                <div>
+                                  Proof: <ProofLink url={pm.proof_document_url} />
+                                </div>
+                              ) : null}
+                              {pm.submitted_by_portal_user_id ? <div>Submitted by the customer via the portal</div> : null}
                             </td>
                             <td
                               style={{
                                 textAlign: "right",
                                 fontWeight: 700,
-                                color: isReversed ? "#94a3b8" : "#10b981",
-                                textDecoration: isReversed ? "line-through" : "none",
+                                color: dead ? "#94a3b8" : isUnderVerification ? "#d97706" : "#10b981",
+                                textDecoration: dead ? "line-through" : "none",
                               }}
                             >
                               {formatCurrency(pm.amount, viewingItem.currency)}
@@ -2594,6 +2896,26 @@ export default function SoftwareInvoices() {
                               )}
                             </td>
                             <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                              {canVerify && (
+                                <>
+                                  <button
+                                    className="sw-btn-primary"
+                                    style={{ padding: "3px 8px", fontSize: "0.7rem", marginRight: "6px" }}
+                                    title="Approve this customer payment"
+                                    onClick={() => setVerifying({ payment: toReview(), decision: "Approve" })}
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    className="sw-btn-secondary"
+                                    style={{ padding: "3px 8px", fontSize: "0.7rem", borderColor: "#ef4444", color: "#ef4444" }}
+                                    title="Reject this customer payment"
+                                    onClick={() => setVerifying({ payment: toReview(), decision: "Reject" })}
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
                               {canRefund && (
                                 <button
                                   className="sw-btn-secondary"
@@ -2928,6 +3250,15 @@ export default function SoftwareInvoices() {
             </form>
           </div>
         </div>
+      )}
+
+      {verifying && (
+        <PaymentVerifyDialog
+          payment={verifying.payment}
+          decision={verifying.decision}
+          onClose={() => setVerifying(null)}
+          onDone={handlePaymentDecided}
+        />
       )}
 
       {refunding && (

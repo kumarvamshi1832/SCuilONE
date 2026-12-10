@@ -16,10 +16,11 @@ import {
   usePortalAction,
   usePortalLoad,
 } from "../../components/portal/portalSoftwareShared";
+import PortalRequirementSubmitDialog from "../../components/portal/PortalRequirementSubmitDialog";
 import "./CustomerPortalTickets.css";
 import "../../components/portal/PortalSoftware.css";
 
-/** Requirements the software team shares with the customer: review revisions, then approve or reject. */
+/** Requirements for the customer's projects: submit a new one, review revisions the team shares, then approve or reject. */
 export default function CustomerPortalSoftwareRequirements() {
   const list = usePortalLoad(listPortalSoftwareRequirements, [], "Unable to load your requirements.");
   const action = usePortalAction();
@@ -27,6 +28,7 @@ export default function CustomerPortalSoftwareRequirements() {
   const [deciding, setDeciding] = useState<{ item: PortalSoftwareRequirement; decision: "Approved" | "Rejected" } | null>(null);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const history = usePortalLoad(
     () => (viewing ? getPortalRequirementRevisionHistory(viewing.id) : Promise.resolve(null)),
@@ -65,9 +67,14 @@ export default function CustomerPortalSoftwareRequirements() {
           <h1>Project Requirements</h1>
           <p>Review the requirements your software team has prepared, see how they changed, and approve them to move forward.</p>
         </div>
-        <button className="btn-secondary" onClick={list.reload} disabled={list.loading}>
-          Refresh
-        </button>
+        <div className="cps-toolbar">
+          <button className="btn-secondary" onClick={list.reload} disabled={list.loading}>
+            Refresh
+          </button>
+          <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+            New requirement
+          </button>
+        </div>
       </div>
 
       {notice && <PortalNotice tone="good">{notice}</PortalNotice>}
@@ -83,7 +90,7 @@ export default function CustomerPortalSoftwareRequirements() {
         ) : list.loading ? (
           <PortalSkeleton rows={4} />
         ) : rows.length === 0 ? (
-          <PortalEmpty title="No requirements shared with you yet">Requirements appear here once your software team prepares them.</PortalEmpty>
+          <PortalEmpty title="No requirements yet">Use "New requirement" to tell your software team what you need, or wait for them to share one with you.</PortalEmpty>
         ) : (
           <div className="cps-table-wrap">
             <table className="cps-table">
@@ -198,6 +205,17 @@ export default function CustomerPortalSoftwareRequirements() {
             </div>
           </div>
         </div>
+      )}
+
+      {creating && (
+        <PortalRequirementSubmitDialog
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCreating(false);
+            setNotice(`"${created.title}" was submitted to your software team. It stays a ${created.approval_status} until they review it.`);
+            list.reload();
+          }}
+        />
       )}
 
       {deciding && (

@@ -93,6 +93,18 @@ export default function MFA() {
           } catch {}
         }
 
+        // An invited user who already has MFA enabled receives an onboarding-purpose token.
+        if (response.onboarding_required && response.access_token) {
+          sessionStorage.setItem("onboarding_token", response.access_token);
+          sessionStorage.removeItem("mfa_email");
+          sessionStorage.removeItem("mfa_temp_token");
+          sessionStorage.removeItem("mfa_token");
+          sessionStorage.removeItem("mfa_setup_required");
+          sessionStorage.removeItem("otp_flow");
+          navigate("/complete-profile", { replace: true });
+          return;
+        }
+
         const authResult = await completeAuthenticatedLogin(response);
         if (!authResult.ok) {
           sessionStorage.removeItem("mfa_email");

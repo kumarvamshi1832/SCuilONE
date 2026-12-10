@@ -7,6 +7,7 @@ import type {
   PortalProject,
   PortalProjectDetailResponse,
   PortalInvoice,
+  PortalInvoicePaymentRequest,
   PortalDocument,
   PortalBooking,
   PortalSiteVisit,
@@ -150,6 +151,24 @@ export const getPortalInvoice = async (
 ): Promise<PortalInvoice> => {
   const response = await portalApiClient.get<PortalInvoice>(
     `/api/v1/customer-portal/invoices/${invoiceId}`
+  );
+  return response.data;
+};
+
+/**
+ * POST /api/v1/customer-portal/invoices/{invoice_id}/payments (portal token).
+ * Records a customer-submitted payment as "Under Verification" until staff verify it. Backend rules: the invoice must be
+ * Sent or Partially Paid (400), the amount cannot exceed the remaining unsubmitted balance (400), the date cannot be in the
+ * future or before the issue date (400), a payment method + transaction reference can only be submitted once (409).
+ * Returns the refreshed invoice.
+ */
+export const submitPortalInvoicePayment = async (
+  invoiceId: string,
+  payload: PortalInvoicePaymentRequest
+): Promise<PortalInvoice> => {
+  const response = await portalApiClient.post<PortalInvoice>(
+    `/api/v1/customer-portal/invoices/${invoiceId}/payments`,
+    payload
   );
   return response.data;
 };

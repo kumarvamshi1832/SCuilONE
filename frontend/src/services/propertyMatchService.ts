@@ -11,6 +11,8 @@ import type { Property } from "../types/property";
  *   GET  /requirements/{id}                      matches of a requirement (property_match.view)
  *   GET  /properties/{id}                        matches of a property    (property_match.view)
  *   GET  /potential/{requirement_id}             near-budget properties   (property_match.view)
+ *   GET  /nearby-budget/{requirement_id}         available properties priced just ABOVE the requirement's max budget, cheapest first
+ *                                                (property_match.view); [] for a Closed requirement or one without max_budget
  *
  * Every function talks to the API only. Errors are propagated so pages can show them;
  * no match is ever simulated, cached or stored locally. Tenant isolation is enforced by
@@ -92,5 +94,16 @@ export const getPotentialMatches = async (
   requirementId: string
 ): Promise<Property[]> => {
   const response = await apiClient.get<Property[]>(`${BASE}/potential/${requirementId}`);
+  return Array.isArray(response.data) ? response.data : [];
+};
+
+/**
+ * Properties priced just above the requirement's maximum budget (the backend applies its own tolerance, type, city,
+ * location, bedroom and area filters and returns them cheapest first). Nothing is filtered or recomputed here.
+ */
+export const getNearbyBudgetProperties = async (
+  requirementId: string
+): Promise<Property[]> => {
+  const response = await apiClient.get<Property[]>(`${BASE}/nearby-budget/${requirementId}`);
   return Array.isArray(response.data) ? response.data : [];
 };

@@ -23,6 +23,10 @@ import type {
   ResetPasswordRequest,
   TokenResponse,
   MessageResponse,
+  AcceptInvitationRequest,
+  AcceptInvitationResponse,
+  ChangeTemporaryPasswordRequest,
+  ChangeTemporaryPasswordResponse,
 } from "../types/auth";
 
 /* ─── Axios Client ─── */
@@ -51,7 +55,8 @@ apiClient.interceptors.request.use(
       requestUrl.includes("/api/v1/auth/mfa") ||
       requestUrl.includes("/api/v1/auth/forgot-password") ||
       requestUrl.includes("/api/v1/auth/verify-reset-otp") ||
-      requestUrl.includes("/api/v1/auth/reset-password");
+      requestUrl.includes("/api/v1/auth/reset-password") ||
+      requestUrl.includes("/api/v1/auth/accept-invitation");
 
     if (!config.headers) {
       config.headers = new axios.AxiosHeaders();
@@ -505,31 +510,6 @@ export async function resetPassword(
   }
 }
 
-export interface InvitationDetailsResponse {
-  valid: boolean;
-  email: string;
-  full_name: string;
-  role: string;
-  tenant_name?: string;
-  expires_at?: string;
-}
-
-export interface SetPasswordRequest {
-  invitation_token: string;
-  password: string;
-  confirm_password: string;
-}
-
-export interface SetPasswordResponse {
-  message: string;
-  access_token: string;
-  token_type: string;
-  email: string;
-  full_name?: string;
-  role?: string;
-  next_step?: string;
-}
-
 export interface CompleteProfileRequest {
   full_name: string;
   phone: string;
@@ -543,10 +523,17 @@ export interface CompleteProfileResponse {
   login_required: boolean;
 }
 
-export async function getInvitationDetails(token: string): Promise<InvitationDetailsResponse> {
+/**
+ * POST /api/v1/auth/accept-invitation (public; the one-time invitation token is the credential).
+ * The backend sets the password and answers with an MFA challenge (enrollment for new users).
+ */
+export async function acceptInvitation(
+  data: AcceptInvitationRequest
+): Promise<AcceptInvitationResponse> {
   try {
-    const response = await apiClient.get<InvitationDetailsResponse>(
-      `/api/v1/auth/invitation-details?token=${encodeURIComponent(token)}`
+    const response = await apiClient.post<AcceptInvitationResponse>(
+      "/api/v1/auth/accept-invitation",
+      data
     );
     return response.data;
   } catch (error) {
@@ -554,10 +541,16 @@ export async function getInvitationDetails(token: string): Promise<InvitationDet
   }
 }
 
-export async function setInvitationPassword(data: SetPasswordRequest): Promise<SetPasswordResponse> {
+/**
+ * POST /api/v1/auth/change-temporary-password. Uses the signed-in CRM user's token and
+ * is only accepted while the account is flagged must_change_password.
+ */
+export async function changeTemporaryPassword(
+  data: ChangeTemporaryPasswordRequest
+): Promise<ChangeTemporaryPasswordResponse> {
   try {
-    const response = await apiClient.post<SetPasswordResponse>(
-      "/api/v1/auth/set-password",
+    const response = await apiClient.post<ChangeTemporaryPasswordResponse>(
+      "/api/v1/auth/change-temporary-password",
       data
     );
     return response.data;

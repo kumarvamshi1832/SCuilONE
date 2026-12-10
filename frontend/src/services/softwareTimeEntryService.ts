@@ -4,6 +4,7 @@ import type {
   ManualTimeEntryCreate,
   TimerStartRequest,
   SoftwareTimeEntryFilterParams,
+  SoftwareTimeEntryUpdate,
 } from "../types/softwareTimeEntry";
 import {
   executeSoftwareRequest,
@@ -112,6 +113,30 @@ export const rejectTimeEntryBilling = async (
     const response = await apiClient.post<any>(`${BASE_URL}/${entryId}/reject-billing`);
     notifySoftwareDataChanged("software_time_entries");
     return response.data?.data || response.data;
+  } catch (err: any) {
+    throw new Error(extractErrorMessage(err));
+  }
+};
+
+/** Needs `activity.update`. The server refuses Invoiced entries with 409 and does not change the billing status. */
+export const updateTimeEntry = async (
+  entryId: string,
+  data: SoftwareTimeEntryUpdate
+): Promise<SoftwareTimeEntry> => {
+  try {
+    const response = await apiClient.patch<any>(`${BASE_URL}/${entryId}`, data);
+    notifySoftwareDataChanged("software_time_entries");
+    return response.data?.data || response.data;
+  } catch (err: any) {
+    throw new Error(extractErrorMessage(err));
+  }
+};
+
+/** Needs `activity.delete`. The server refuses Invoiced entries with 409; success returns 204 with no body. */
+export const deleteTimeEntry = async (entryId: string): Promise<void> => {
+  try {
+    await apiClient.delete(`${BASE_URL}/${entryId}`);
+    notifySoftwareDataChanged("software_time_entries");
   } catch (err: any) {
     throw new Error(extractErrorMessage(err));
   }

@@ -63,3 +63,16 @@ export interface PropertyOfferDecision {
   counter_price?: number | null;
   counter_terms?: string | null;
 }
+
+export type WalkInDecisionKind = "Accepted" | "Rejected" | "Countered";
+
+/**
+ * POST /api/v1/property-offers/{id}/walk-in-response (WalkInOfferResponseIn): staff records what a walk-in / offline
+ * customer said about a SELLER offer. counter_price is required (and > 0) when decision is "Countered".
+ */
+export interface WalkInOfferResponse {
+  decision: WalkInDecisionKind;
+  response_notes?: string | null;
+  counter_price?: number | null;
+  counter_terms?: string | null;
+}

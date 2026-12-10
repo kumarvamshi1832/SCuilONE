@@ -75,6 +75,21 @@ export interface InboundWebhookInput {
   secret?: string;
 }
 
+/** A saved integration as listed by `GET /inbound`. The secret is not returned. */
+export interface InboundWebhookConfig {
+  id: string;
+  project_id: string;
+  project_number: string;
+  project_name: string;
+  provider: InboundProvider;
+  target_status: InboundTargetStatus;
+  is_active: boolean;
+  /** Path on the API host. */
+  webhook_url: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
 export interface InboundWebhookResult {
   id: string;
   project_id: string;

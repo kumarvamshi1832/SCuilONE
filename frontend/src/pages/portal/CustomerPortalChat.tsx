@@ -3,6 +3,7 @@ import { ChatComposer, ChatThread } from "../../components/chat/ChatThread";
 import {
   getPortalChatConversation,
   markPortalChatRead,
+  sendPortalChatAttachment,
   sendPortalChatMessage,
 } from "../../services/customerPortalChatService";
 import { getPortalErrorMessage } from "../../utils/apiError";
@@ -71,9 +72,9 @@ export default function CustomerPortalChat() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const handleSend = async (content: string) => {
+  const sendAndAppend = async (request: () => Promise<ChatMessage>, fallback: string) => {
     try {
-      const sent = await sendPortalChatMessage(content);
+      const sent = await request();
       seq.current += 1; // discard a refresh that started before this message existed
       setConversation((prev) =>
         prev && !prev.messages.some((m) => m.id === sent.id)
@@ -83,9 +84,15 @@ export default function CustomerPortalChat() {
     } catch (err) {
       // 409: the conversation was closed or its contact person is being reassigned. Pick up the new status.
       if (httpStatus(err) === 409) void load("poll");
-      throw new Error(getPortalErrorMessage(err, "Your message could not be sent. Please try again."));
+      throw new Error(getPortalErrorMessage(err, fallback));
     }
   };
+
+  const handleSend = (content: string) =>
+    sendAndAppend(() => sendPortalChatMessage(content), "Your message could not be sent. Please try again.");
+
+  const handleSendAttachment = (file: File, caption: string) =>
+    sendAndAppend(() => sendPortalChatAttachment(file, caption), "Your file could not be sent. Please try again.");
 
   const status = conversation?.status ?? "";
   const lock =
@@ -149,7 +156,12 @@ export default function CustomerPortalChat() {
             isOwn={(m) => m.sender_type === "Customer"}
             emptyText="No messages yet. Say hello to start the conversation."
           />
-          <ChatComposer onSend={handleSend} disabledReason={lock} placeholder="Write a message to the company…" />
+          <ChatComposer
+            onSend={handleSend}
+            onSendAttachment={handleSendAttachment}
+            disabledReason={lock}
+            placeholder="Write a message to the company…"
+          />
         </div>
       ) : null}
     </div>

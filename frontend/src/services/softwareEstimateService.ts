@@ -3,6 +3,9 @@ import type {
   SoftwareEstimate,
   SoftwareEstimateCreate,
   SoftwareEstimateUpdate,
+  SoftwareDiscountApprovalAction,
+  SoftwareDiscountApprovalPendingResponse,
+  SoftwareEstimateDiscountApproval,
 } from "../types/softwareEstimate";
 import {
 
@@ -113,6 +116,48 @@ export const deleteSoftwareEstimate = async (id: string): Promise<void> => {
   } catch (err: any) {
     throw new Error(extractErrorMessage(err));
   }
+};
+
+/**
+ * Pending discount approvals the signed-in user may decide (the server already filters by the approval level the user holds
+ * and leaves out the user's own requests).
+ */
+export const getPendingDiscountApprovals = async (
+  options?: SoftwareRequestOptions
+): Promise<SoftwareEstimateDiscountApproval[]> => {
+  const response = await apiClient.get<SoftwareDiscountApprovalPendingResponse>(
+    `${BASE_URL}/discount-approvals/pending`,
+    { signal: options?.signal }
+  );
+  return Array.isArray(response.data?.items) ? response.data.items : [];
+};
+
+/** Ask for approval of the estimate's current discount (software_estimate.update; Draft estimates only). */
+export const requestEstimateDiscountApproval = async (
+  estimateId: string,
+  data?: SoftwareDiscountApprovalAction
+): Promise<SoftwareEstimateDiscountApproval> => {
+  const response = await apiClient.post<SoftwareEstimateDiscountApproval>(
+    `${BASE_URL}/${estimateId}/discount-approvals/request`,
+    data ?? {}
+  );
+  notifySoftwareDataChanged("software_estimates");
+  return response.data;
+};
+
+/** Approve or reject a pending discount approval. The server checks the approval level and that the user is not the requester. */
+export const decideEstimateDiscountApproval = async (
+  estimateId: string,
+  approvalId: string,
+  decision: "approve" | "reject",
+  data?: SoftwareDiscountApprovalAction
+): Promise<SoftwareEstimateDiscountApproval> => {
+  const response = await apiClient.post<SoftwareEstimateDiscountApproval>(
+    `${BASE_URL}/${estimateId}/discount-approvals/${approvalId}/${decision}`,
+    data ?? {}
+  );
+  notifySoftwareDataChanged("software_estimates");
+  return response.data;
 };
 
 export const createEstimateRevision = async (

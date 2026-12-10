@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import type { Lead, LeadConvertResponse } from "../../types/lead";
 import { User } from "../../types/user";
 import { getLeads } from "../../services/leadService";
+import { buildPublicLeadCaptureUrl } from "../../services/publicLeadCaptureService";
 import { getUsers } from "../../services/userService";
 import { getLeadLeaderboard } from "../../services/leadScoringService";
 import { getIndustryConfig, normalizeIndustrySlug } from "../../config/industryConfig";
@@ -193,6 +194,22 @@ export default function Leads() {
     setTimeout(() => setNotification(null), 3500);
   };
 
+  // The public enquiry form lives at /public/leads/<tenant>. The backend accepts the tenant UUID there,
+  // and the signed-in session already holds it, so no tenant lookup is needed.
+  const sessionTenantId =
+    sessionStorage.getItem("tenant_id") || localStorage.getItem("tenant_id") || "";
+
+  const handleCopyPublicLink = async () => {
+    const url = buildPublicLeadCaptureUrl(sessionTenantId);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Public lead form link copied");
+    } catch {
+      // Clipboard access can be denied (insecure context, permissions); show the link instead.
+      window.prompt("Copy this public lead form link:", url);
+    }
+  };
+
   const getUserDisplay = (userId?: string | null): { name: string; role: string } => {
     if (!userId || typeof userId !== "string" || !userId.trim()) {
       return { name: "—", role: "" };
@@ -368,6 +385,17 @@ export default function Leads() {
             >
               Lead Scoring
             </Link>
+          )}
+          {permissions.canCreate && sessionTenantId && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleCopyPublicLink}
+              title="Copy the link to your public enquiry form. Anyone with the link can submit a lead."
+              id="copy-public-lead-link-btn"
+            >
+              Copy public form link
+            </button>
           )}
           <ImportExportActions
             moduleId="leads"

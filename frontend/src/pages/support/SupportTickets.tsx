@@ -229,8 +229,11 @@ export default function SupportTickets() {
 
         setErrorDetail({ title, message, status: statusCode });
       } finally {
-        isFetchingRef.current = false;
-        setLoading(false);
+        // An aborted request has been replaced by a newer one, which now owns these flags.
+        if (!signal?.aborted) {
+          isFetchingRef.current = false;
+          setLoading(false);
+        }
       }
     },
     [statusFilter, priorityFilter, assignedFilter, debouncedSearch]
@@ -239,7 +242,11 @@ export default function SupportTickets() {
   useEffect(() => {
     const controller = new AbortController();
     fetchTickets(false, controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      // Release the guard so the replacement request is not skipped.
+      isFetchingRef.current = false;
+    };
   }, [fetchTickets]);
 
   // Lookup maps

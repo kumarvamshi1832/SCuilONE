@@ -1,5 +1,5 @@
 import { FormEvent, useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { loginUser } from "../../services/authService";
 import { completeAuthenticatedLogin } from "../../services/authSession";
 import { useTheme } from "../../context/ThemeContext";
@@ -11,7 +11,13 @@ import "./Login.css";
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { theme, toggleTheme } = useTheme();
+  // One-time notice from flows that end at the login page (e.g. password changed).
+  const notice =
+    typeof (location.state as { message?: unknown } | null)?.message === "string"
+      ? String((location.state as { message: string }).message)
+      : "";
 
   const [email, setEmail] = useState("");
   const [isEmailReadOnly, setIsEmailReadOnly] = useState(true);
@@ -395,6 +401,25 @@ export default function Login() {
                       Forgot Password?
                     </button>
                   </div>
+
+                  {notice && !error && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      style={{
+                        margin: "0 0 12px",
+                        padding: "10px 12px",
+                        borderRadius: "8px",
+                        fontSize: "13px",
+                        lineHeight: 1.4,
+                        border: "1px solid rgba(34, 197, 94, 0.4)",
+                        background: "rgba(34, 197, 94, 0.12)",
+                        color: "inherit",
+                      }}
+                    >
+                      {notice}
+                    </div>
+                  )}
 
                   {/* Persistent Error Alert */}
                   {error && (

@@ -39,6 +39,7 @@ import type { Contact } from "../../types/contact";
 import type { User } from "../../types/user";
 import PropertyCard from "../../components/properties/PropertyCard";
 import NegotiationPanel from "../../components/negotiation/NegotiationPanel";
+import { NearBudgetSection } from "../../components/realEstate/NearBudgetSection";
 import RequirementRevisionHistory from "../../components/history/RequirementRevisionHistory";
 import ManualMatchPropertiesModal from "../../components/buyer-requirements/ManualMatchPropertiesModal";
 import type { ManualMatchSaveSummary } from "../../components/buyer-requirements/ManualMatchPropertiesModal";
@@ -2084,6 +2085,38 @@ export default function BuyerRequirements() {
                               </div>
                             )}
                           </div>
+
+                          {/* ─── 3. Just above budget (GET /property-matches/nearby-budget/{id}) ─── */}
+                          <NearBudgetSection
+                            requirementId={viewingRequirement.id}
+                            requirementStatus={viewingRequirement.status}
+                            minBudget={viewingRequirement.min_budget}
+                            maxBudget={viewingRequirement.max_budget}
+                            budgetFrequency={viewingRequirement.budget_frequency}
+                            canView={userPermissions.canViewMatches !== false}
+                            formatPrice={formatPrice}
+                            onLoaded={(list) => void resolvePropertyDetailsAndImages(activeMatches, list)}
+                            renderProperty={(prop) => {
+                              const alreadyMatched = activeMatches.some((m) => m.property_id === prop.id);
+                              return (
+                                <PropertyCard
+                                  property={prop}
+                                  images={propertyImagesMap[prop.id] || []}
+                                  matchType={alreadyMatched ? "exact" : "potential"}
+                                  matchLabel={alreadyMatched ? "Matched" : "Above Budget"}
+                                  formatPrice={formatPrice}
+                                  onView={setViewingPropertyDetail}
+                                  onMatch={
+                                    userPermissions.canMatch && viewingRequirement.status !== "Closed" && !alreadyMatched
+                                      ? handleManualMatch
+                                      : undefined
+                                  }
+                                  isMatched={alreadyMatched}
+                                  isMatching={matchingActionLoading === prop.id}
+                                />
+                              );
+                            }}
+                          />
 
                           </>
                       )}

@@ -132,8 +132,10 @@ function run(): void {
   html = inRouter(<CustomerPortalChangeRequests />);
   assert.includes(html, "Change Requests");
   html = inRouter(<CustomerPortalWarranties />);
-  assert.includes(html, "Accept a maintenance contract");
-  assert.includes(html, "cannot list maintenance offers", "the discovery limitation is stated");
+  // The portal now lists offered/active maintenance contracts (GET /customer-portal/software/amcs),
+  // so the old "cannot list maintenance offers" limitation no longer applies. Accepting by reference ID stays.
+  assert.includes(html, "Maintenance contracts (AMC)", "the maintenance contract list is shown");
+  assert.includes(html, "Accept with a reference ID", "accepting by reference ID is still available");
   html = inRouter(<CustomerPortalAiAssistant />);
   assert.includes(html, "written automatically by an AI assistant", "AI replies are labelled as automated");
   assert.includes(html, "/portal/chat", "and the human chat is linked separately");

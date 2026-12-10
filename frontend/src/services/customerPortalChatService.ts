@@ -25,3 +25,19 @@ export const sendPortalChatMessage = async (content: string): Promise<ChatMessag
 export const markPortalChatRead = async (): Promise<void> => {
   await portalApiClient.post(`${BASE}/read`);
 };
+
+/**
+ * POST /api/v1/customer-portal/chat/attachments (multipart). Fields: file (required), caption (optional, <= 2000).
+ * Same file rules as staff (10 MB, images and documents). 409 when closed or being reassigned.
+ */
+export const sendPortalChatAttachment = async (file: File, caption?: string): Promise<ChatMessage> => {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const trimmed = caption?.trim();
+  if (trimmed) form.append("caption", trimmed);
+  const response = await portalApiClient.post<ChatMessage>(`${BASE}/attachments`, form, {
+    // Drop the client's default JSON Content-Type so the multipart boundary is generated for FormData.
+    headers: { "Content-Type": undefined },
+  });
+  return response.data;
+};

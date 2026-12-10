@@ -1,0 +1,385 @@
+/* Shared styles for the real-estate panels (inventory, offers thread, settlement, nearby budget, confirmation).
+   Tokens only (src/styles/tokens.css) so light and dark both work. */
+
+.re-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-sp-4);
+  color: var(--ui-text);
+  font-family: var(--ui-font);
+}
+
+.re-section {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  padding: var(--ui-sp-4);
+}
+
+.re-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--ui-sp-3);
+}
+
+.re-section-title {
+  margin: 0;
+  font-size: var(--ui-fs-14);
+  font-weight: 700;
+  color: var(--ui-text);
+}
+
+.re-muted {
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-13);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.re-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--ui-sp-3);
+}
+
+.re-stat {
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  padding: var(--ui-sp-3);
+  min-width: 0;
+}
+
+.re-stat-label {
+  font-size: var(--ui-fs-11);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-text-3);
+  font-weight: 600;
+}
+
+.re-stat-value {
+  margin-top: 2px;
+  font-size: var(--ui-fs-16);
+  font-weight: 700;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+.re-stat.is-accent .re-stat-value {
+  color: var(--ui-primary-text);
+}
+
+.re-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--ui-sp-3);
+}
+
+.re-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.re-field label,
+.re-field .re-label {
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  color: var(--ui-text-2);
+}
+
+.re-field input,
+.re-field select,
+.re-field textarea {
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-sp-3);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+  background: var(--ui-input-bg);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--ui-fs-13);
+  min-width: 0;
+}
+
+.re-field textarea {
+  height: auto;
+  min-height: 72px;
+  padding: var(--ui-sp-2) var(--ui-sp-3);
+  resize: vertical;
+}
+
+.re-field input:disabled,
+.re-field select:disabled,
+.re-field textarea:disabled {
+  background: var(--ui-input-disabled-bg);
+  cursor: not-allowed;
+}
+
+.re-field input:focus-visible,
+.re-field select:focus-visible,
+.re-field textarea:focus-visible,
+.re-btn:focus-visible {
+  outline: 2px solid var(--ui-primary-ring);
+  outline-offset: 1px;
+}
+
+.re-field-error {
+  font-size: var(--ui-fs-12);
+  color: var(--ui-danger);
+}
+
+.re-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-sp-2);
+  font-size: var(--ui-fs-13);
+  color: var(--ui-text-2);
+}
+
+.re-actions {
+  display: flex;
+  gap: var(--ui-sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.re-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ui-control-h);
+  padding: 0 var(--ui-sp-4);
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--ui-border-strong);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-family: inherit;
+  font-size: var(--ui-fs-13);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ui-dur) var(--ui-ease);
+}
+
+.re-btn:hover:not(:disabled) {
+  background: var(--ui-surface-hover);
+}
+
+.re-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.re-btn.is-primary {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--ui-on-primary);
+}
+
+.re-btn.is-primary:hover:not(:disabled) {
+  background: var(--ui-primary-hover);
+}
+
+.re-btn.is-danger {
+  background: var(--ui-danger-fill);
+  border-color: var(--ui-danger-fill);
+  color: #ffffff;
+}
+
+.re-btn.is-sm {
+  height: var(--ui-control-h-sm);
+  padding: 0 var(--ui-sp-3);
+  font-size: var(--ui-fs-12);
+}
+
+.re-banner {
+  border-radius: var(--ui-radius);
+  padding: var(--ui-sp-3);
+  font-size: var(--ui-fs-13);
+  line-height: 1.5;
+  border: 1px solid var(--ui-neutral-border);
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+}
+
+.re-banner.is-error {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+  color: var(--ui-danger);
+}
+
+.re-banner.is-success {
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+  color: var(--ui-success);
+}
+
+.re-banner.is-warning {
+  background: var(--ui-warning-bg);
+  border-color: var(--ui-warning-border);
+  color: var(--ui-warning);
+}
+
+.re-banner.is-info {
+  background: var(--ui-info-bg);
+  border-color: var(--ui-info-border);
+  color: var(--ui-info);
+}
+
+.re-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+}
+
+.re-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-fs-13);
+}
+
+.re-table th {
+  text-align: left;
+  padding: var(--ui-sp-2) var(--ui-sp-3);
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  font-size: var(--ui-fs-11);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.re-table td {
+  padding: var(--ui-sp-2) var(--ui-sp-3);
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text);
+  vertical-align: top;
+}
+
+.re-table td.is-num,
+.re-table th.is-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.re-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-fs-12);
+  font-weight: 600;
+  background: var(--ui-neutral-bg);
+  color: var(--ui-neutral);
+  border: 1px solid var(--ui-neutral-border);
+}
+
+.re-pill.is-success {
+  background: var(--ui-success-bg);
+  color: var(--ui-success);
+  border-color: var(--ui-success-border);
+}
+
+.re-pill.is-warning {
+  background: var(--ui-warning-bg);
+  color: var(--ui-warning);
+  border-color: var(--ui-warning-border);
+}
+
+.re-pill.is-danger {
+  background: var(--ui-danger-bg);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger-border);
+}
+
+.re-pill.is-info {
+  background: var(--ui-info-bg);
+  color: var(--ui-info);
+  border-color: var(--ui-info-border);
+}
+
+.re-kv {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  gap: 6px var(--ui-sp-4);
+  font-size: var(--ui-fs-13);
+  margin: 0;
+}
+
+.re-kv dt {
+  color: var(--ui-text-3);
+}
+
+.re-kv dd {
+  margin: 0;
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+
+.re-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-sp-3);
+}
+
+.re-timeline-item {
+  border-left: 3px solid var(--ui-border-strong);
+  padding: 0 0 0 var(--ui-sp-3);
+}
+
+.re-timeline-item.is-current {
+  border-left-color: var(--ui-primary);
+}
+
+.re-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: var(--ui-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-sp-4);
+}
+
+.re-confirm-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow-overlay);
+  padding: var(--ui-sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-sp-3);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.re-confirm-card h3 {
+  margin: 0;
+  font-size: var(--ui-fs-16);
+}
+
+.re-confirm-card.is-wide {
+  max-width: 640px;
+}
+
+@media (max-width: 560px) {
+  .re-kv {
+    grid-template-columns: 1fr;
+  }
+  .re-actions .re-btn {
+    flex: 1 1 auto;
+  }
+}

@@ -14,6 +14,8 @@ import type {
   JourneyFilePurpose,
   JourneyFileUploadResult,
   JourneyPayment,
+  PortalConfirmationStatus,
+  PortalConfirmResult,
   PortalHandover,
   VisitFeedbackInput,
   VisitFeedbackResult,
@@ -32,6 +34,8 @@ import type {
  *   POST /api/v1/customer-portal/booking-requests/{id}/payments
  *   POST /api/v1/customer-portal/booking-requests/{id}/files            (multipart)
  *   GET  /api/v1/customer-portal/booking-requests/{id}/files/{file}/download
+ *   GET  /api/v1/customer-portal/booking-requests/{id}/confirmation-status   (what is still missing before final confirmation)
+ *   POST /api/v1/customer-portal/booking-requests/{id}/confirm              (customer final confirmation; 409 with the first unmet requirement)
  */
 
 const SITE_VISITS = "/api/v1/customer-portal/site-visits";
@@ -203,5 +207,17 @@ export const acknowledgeHandover = async (
     `/api/v1/customer-portal/handovers/${handoverId}/acknowledge`,
     data
   );
+  return response.data;
+};
+
+/** Read-only readiness of the final confirmation: every requirement and whether it is met. */
+export const getConfirmationStatus = async (requestId: string): Promise<PortalConfirmationStatus> => {
+  const response = await portalApiClient.get<PortalConfirmationStatus>(`${REQUESTS}/${requestId}/confirmation-status`);
+  return response.data;
+};
+
+/** The customer's final confirmation. The backend re-checks every requirement and answers 409 with the first unmet one. */
+export const confirmBookingRequest = async (requestId: string): Promise<PortalConfirmResult> => {
+  const response = await portalApiClient.post<PortalConfirmResult>(`${REQUESTS}/${requestId}/confirm`);
   return response.data;
 };

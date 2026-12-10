@@ -369,8 +369,26 @@ export interface PortalInvoicePayment {
   payment_method: string;
   transaction_reference: string | null;
   payment_date: string;
+  /** Under Verification | Received | Rejected | Reversed */
   status: string;
+  notes?: string | null;
   created_at: string;
+}
+
+/** Body of POST /api/v1/customer-portal/invoices/{invoice_id}/payments. */
+export interface PortalInvoicePaymentRequest {
+  /** > 0, at most 2 decimals */
+  amount: number;
+  /** 1-30 characters */
+  payment_method: string;
+  /** <= 150 characters; a method + reference pair can only be submitted once */
+  transaction_reference?: string | null;
+  /** YYYY-MM-DD; not in the future, not before the invoice issue date (defaults to today) */
+  payment_date?: string | null;
+  /** <= 2000 characters */
+  notes?: string | null;
+  /** http(s) link to the proof, <= 500 characters */
+  proof_document_url?: string | null;
 }
 
 export interface PortalCreditNote {

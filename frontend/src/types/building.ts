@@ -100,3 +100,95 @@ export interface BuildingImageUpdate {
   is_primary?: boolean;
   sort_order?: number;
 }
+
+/* ─── Inventory summary / unit generation / release (backend/app/routes/buildings.py) ─── */
+
+/** GET /api/v1/buildings/{id}/summary. Money values are decimal strings exactly as the backend returns them. */
+export interface BuildingSummary {
+  building_id: string;
+  project_id: string;
+  building_name: string;
+  building_code?: string | null;
+  construction_status: string;
+  total_floors: number;
+  total_units: number;
+  available: number;
+  reserved: number;
+  booked: number;
+  sold: number;
+  rented_or_leased: number;
+  inactive: number;
+  total_agreed_value: string;
+  verified_sale_collected: string;
+  verified_rental_collected: string;
+  total_earned: string;
+}
+
+/** GET /api/v1/projects/{id}/summary: project-wide rollup plus one BuildingSummary per building. */
+export interface ProjectSummary {
+  project_id: string;
+  project_name: string;
+  construction_status: string;
+  status: string;
+  actual_buildings: number;
+  actual_units: number;
+  available: number;
+  reserved: number;
+  booked: number;
+  sold: number;
+  rented_or_leased: number;
+  inactive: number;
+  total_agreed_value: string;
+  verified_sale_collected: string;
+  verified_rental_collected: string;
+  total_earned: string;
+  buildings: BuildingSummary[];
+}
+
+/** POST /api/v1/buildings/{id}/generate-units body (BuildingGenerateUnitsIn). */
+export interface BuildingGenerateUnitsPayload {
+  start_floor?: number;
+  end_floor?: number | null;
+  units_per_floor?: number;
+  prefix?: string | null;
+  property_type?: string;
+  listing_type?: string;
+}
+
+export interface BuildingGeneratedUnit {
+  id: string;
+  unit_number: string | null;
+  name: string;
+  status: string;
+}
+
+export interface BuildingGenerateUnitsResult {
+  building_id: string;
+  building_name: string;
+  created_count: number;
+  skipped_existing_count: number;
+  total_building_units: number;
+  created_units: BuildingGeneratedUnit[];
+}
+
+/** POST /api/v1/buildings/{id}/release-for-sale body (BuildingReleaseForSaleIn). */
+export interface BuildingReleaseForSalePayload {
+  mark_building_completed?: boolean;
+}
+
+export interface BuildingReleasedUnit {
+  id: string;
+  unit_number: string | null;
+  name: string;
+  price?: string;
+}
+
+export interface BuildingReleaseForSaleResult {
+  building_id: string;
+  building_name: string;
+  construction_status: string;
+  released_count: number;
+  skipped_unpriced_count: number;
+  released_units: BuildingReleasedUnit[];
+  skipped_unpriced_units: BuildingReleasedUnit[];
+}

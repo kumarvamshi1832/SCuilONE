@@ -7,6 +7,8 @@ import {
   type ChangeRequestNotice,
 } from "../../services/customerPortalChangeRequestService";
 import { emitPortalNotificationsChanged } from "../../services/customerPortalNotificationService";
+import { getPortalProjects } from "../../services/customerPortalCommercialService";
+import { PORTAL_CR_PRIORITIES, createPortalChangeRequest, type PortalCrPriority } from "../../services/customerPortalSoftwareService";
 import { describeDecisionFailure } from "../../utils/portalDecisionErrors";
 import {
   PortalDialog,
@@ -14,6 +16,7 @@ import {
   PortalNotice,
   PortalSkeleton,
   formatPortalDateTime,
+  usePortalAction,
   usePortalLoad,
 } from "../../components/portal/portalSoftwareShared";
 import "./CustomerPortalTickets.css";
@@ -37,6 +40,47 @@ export default function CustomerPortalChangeRequests() {
   /** Notification ids that can no longer be decided (decided here, or refused by the server as already decided / missing). */
   const [settled, setSettled] = useState<Record<string, string>>({});
   const [showEarlier, setShowEarlier] = useState(false);
+
+  // "Request a change": the customer raises a new change request against one of their projects.
+  const projects = usePortalLoad(getPortalProjects, [], "Unable to load your projects.");
+  const createAction = usePortalAction();
+  const emptyChange = { projectId: "", title: "", description: "", reason: "", priority: "Medium" as PortalCrPriority };
+  const [createOpen, setCreateOpen] = useState(false);
+  const [change, setChange] = useState(emptyChange);
+  const projectList = projects.data ?? [];
+  const selectedProjectId = change.projectId || (projectList.length === 1 ? projectList[0]?.id ?? "" : "");
+  const changeInvalid = !selectedProjectId || change.title.trim().length < 3 || change.description.trim().length < 5;
+
+  const openCreate = () => {
+    createAction.setError(null);
+    setChange(emptyChange);
+    setCreateOpen(true);
+  };
+  const closeCreate = () => {
+    if (createAction.busy) return;
+    setCreateOpen(false);
+    createAction.setError(null);
+  };
+  const submitCreate = () =>
+    createAction.run(
+      () =>
+        createPortalChangeRequest({
+          project_id: selectedProjectId,
+          title: change.title.trim(),
+          description: change.description.trim(),
+          reason: change.reason.trim() || null,
+          priority: change.priority,
+        }),
+      (created) => {
+        setCreateOpen(false);
+        setChange(emptyChange);
+        setResult({
+          tone: "good",
+          text: `Change request ${created.request_number} submitted. Your project team will assess the cost and timeline impact, then send it here for your approval.`,
+        });
+      },
+      "The change request could not be submitted."
+    );
 
   const all = notices.data?.items ?? [];
   const awaiting = all.filter((n) => !n.isRead && !settled[n.notificationId]);
@@ -135,9 +179,14 @@ export default function CustomerPortalChangeRequests() {
           <h1>Change Requests</h1>
           <p>Review the cost and timeline impact of requested changes, then approve or reject them.</p>
         </div>
-        <button className="btn-secondary" onClick={notices.reload} disabled={notices.loading}>
-          Refresh
-        </button>
+        <div className="cps-toolbar">
+          <button type="button" className="btn-primary" onClick={openCreate}>
+            Request a change
+          </button>
+          <button className="btn-secondary" onClick={notices.reload} disabled={notices.loading}>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {result && <PortalNotice tone={result.tone}>{result.text}</PortalNotice>}
@@ -181,6 +230,69 @@ export default function CustomerPortalChangeRequests() {
           </div>
           {showEarlier && <ul className="cps-list">{earlier.map((notice) => card(notice, !settled[notice.notificationId]))}</ul>}
         </div>
+      )}
+
+      {createOpen && (
+        <PortalDialog
+          title="Request a change"
+          submitLabel="Submit request"
+          onClose={closeCreate}
+          onSubmit={() => void submitCreate()}
+          busy={createAction.busy}
+          error={createAction.error}
+          submitDisabled={changeInvalid}
+        >
+          <PortalNotice>
+            Describe the change you need. Your project team will assess the cost and timeline impact and ask for your approval before anything is changed.
+          </PortalNotice>
+          {projects.error ? (
+            <PortalNotice tone="warn">{projects.error}</PortalNotice>
+          ) : projects.loading ? (
+            <PortalSkeleton rows={1} />
+          ) : projectList.length === 0 ? (
+            <PortalNotice tone="warn">You have no projects yet, so there is nothing to attach a change request to.</PortalNotice>
+          ) : (
+            <div className="cps-field">
+              <label htmlFor="ncr-project">Project *</label>
+              <select
+                id="ncr-project"
+                value={selectedProjectId}
+                onChange={(e) => setChange({ ...change, projectId: e.target.value })}
+                required
+              >
+                {projectList.length > 1 && <option value="">Select a project…</option>}
+                {projectList.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.project_number ? `${project.project_number} · ` : ""}
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="cps-field">
+            <label htmlFor="ncr-title">Title *</label>
+            <input id="ncr-title" minLength={3} maxLength={255} value={change.title} onChange={(e) => setChange({ ...change, title: e.target.value })} required />
+          </div>
+          <div className="cps-field">
+            <label htmlFor="ncr-desc">What should change? *</label>
+            <textarea id="ncr-desc" rows={4} value={change.description} onChange={(e) => setChange({ ...change, description: e.target.value })} required />
+          </div>
+          <div className="cps-field">
+            <label htmlFor="ncr-reason">Why is it needed?</label>
+            <textarea id="ncr-reason" rows={2} value={change.reason} onChange={(e) => setChange({ ...change, reason: e.target.value })} />
+          </div>
+          <div className="cps-field">
+            <label htmlFor="ncr-priority">Priority</label>
+            <select id="ncr-priority" value={change.priority} onChange={(e) => setChange({ ...change, priority: e.target.value as PortalCrPriority })}>
+              {PORTAL_CR_PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </div>
+        </PortalDialog>
       )}
 
       {review && (

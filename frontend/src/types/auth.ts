@@ -69,6 +69,18 @@ export interface ResetPasswordRequest {
   confirm_password: string;
 }
 
+export interface ChangeTemporaryPasswordRequest {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface AcceptInvitationRequest {
+  invitation_token: string;
+  password: string;
+  confirm_password: string;
+}
+
 /* ─── Response Types ─── */
 
 export interface User {
@@ -145,6 +157,22 @@ export interface TokenResponse {
 
   onboarding_required?: boolean;
   message: string;
+}
+
+export interface ChangeTemporaryPasswordResponse {
+  message: string;
+  profile_completed?: boolean;
+  status?: string;
+}
+
+/** Response of POST /api/v1/auth/accept-invitation: always an MFA challenge. */
+export interface AcceptInvitationResponse {
+  message: string;
+  mfa_required: boolean;
+  mfa_setup_required: boolean;
+  mfa_token: string;
+  next_step: "mfa_enrollment" | "mfa_verification";
+  email: string;
 }
 
 export interface MFAEnrollmentVerifyResponse extends TokenResponse {

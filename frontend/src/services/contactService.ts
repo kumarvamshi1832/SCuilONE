@@ -61,9 +61,20 @@ export const deleteContact = async (id: string): Promise<void> => {
 
 /** Agency origin, linked bookings and customer portal status for contacts that have any. */
 export const getContactRelationships = async (): Promise<ContactRelationship[]> => {
-  const response = await apiClient.get<{ items: ContactRelationship[] }>(
-    "/api/v1/contacts/relationships",
-    getHeaders()
-  );
-  return Array.isArray(response.data?.items) ? response.data.items : [];
+  // The server has no such route (it answers 404/405, or 422 when "relationships" is read as a contact id).
+  // After the first answer like that, fail without another request; callers already treat a failure as "no extra details".
+  if (relationshipsUnsupported) throw new Error("Contact relationship details are not available on this server.");
+  try {
+    const response = await apiClient.get<{ items: ContactRelationship[] }>(
+      "/api/v1/contacts/relationships",
+      getHeaders()
+    );
+    return Array.isArray(response.data?.items) ? response.data.items : [];
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 404 || status === 405 || status === 422) relationshipsUnsupported = true;
+    throw err;
+  }
 };
+
+let relationshipsUnsupported = false;

@@ -1,5 +1,6 @@
 import { apiClient } from "./authService";
 import type { Project, ProjectCreate, ProjectUpdate } from "../types/project";
+import type { ProjectSummary } from "../types/building";
 import { initialProjects } from "../data/realEstateProtoData";
 
 export interface ProjectFilterParams {
@@ -199,4 +200,10 @@ export const deleteProject = async (id: string): Promise<void> => {
 
   const list = getLocalProjects().filter((p) => p.id !== id);
   saveLocalProjects(list);
+};
+
+/** GET /api/v1/projects/{id}/summary (project.view): live inventory rollup and verified earnings across the project's buildings. */
+export const getProjectSummary = async (id: string): Promise<ProjectSummary> => {
+  const response = await apiClient.get<ProjectSummary>(`/api/v1/projects/${id}/summary`);
+  return response.data;
 };

@@ -43,6 +43,7 @@ import type { Activity } from "../../types/activity";
 import type { SoftwareProject } from "../../types/softwareProject";
 import type { SoftwareSprint } from "../../types/softwareSprint";
 import type { User } from "../../types/user";
+import { TimeEntryDeleteDialog, TimeEntryEditDialog } from "../../components/software-delivery/TimeEntryManageDialogs";
 
 import "./SoftwareModules.css";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
@@ -195,6 +196,7 @@ export default function SoftwareTimeTracking() {
   // Display gating only; the server re-checks every request.
   const canLogTime = useMemo(() => hasExtraPermission("activity.update"), []);
   const canReviewBilling = useMemo(() => hasFeaturePermission("software_contract.update"), []);
+  const canDeleteTime = useMemo(() => hasFeaturePermission("activity.delete"), []);
 
   // Retrieve current logged in user ID to accurately map team vs personal active timers
   const currentUserId = useMemo(() => {
@@ -286,6 +288,10 @@ export default function SoftwareTimeTracking() {
 
   // View Time Entry Modal State
   const [viewingEntry, setViewingEntry] = useState<SoftwareTimeEntry | null>(null);
+
+  // Edit / delete a logged entry (PATCH / DELETE /software-time-entries/{id})
+  const [editingEntry, setEditingEntry] = useState<SoftwareTimeEntry | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState<SoftwareTimeEntry | null>(null);
 
   // Time entries are re-read after every change; only the newest response is applied.
   const entriesRequest = useRef(0);
@@ -1770,6 +1776,40 @@ export default function SoftwareTimeTracking() {
                   </button>
                 )}
 
+                {/* Edit / delete a logged entry. Running timers must be stopped first; invoiced entries are locked. */}
+                {canLogTime && currentStatus !== "Invoiced" && !isEntryActiveTimer(activeEntry) && (
+                  <button
+                    type="button"
+                    className="sw-action-dropdown-item"
+                    onClick={() => {
+                      setEditingEntry(activeEntry);
+                      closeActionMenu();
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                    <span>Edit Time Entry</span>
+                  </button>
+                )}
+                {canDeleteTime && currentStatus !== "Invoiced" && !isEntryActiveTimer(activeEntry) && (
+                  <button
+                    type="button"
+                    className="sw-action-dropdown-item stop-item"
+                    onClick={() => {
+                      setDeletingEntry(activeEntry);
+                      closeActionMenu();
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                    <span>Delete Time Entry</span>
+                  </button>
+                )}
+
                 {/* 2. Stop Live Timer (if active and owned by authenticated user) */}
                 {eligibility.canStopTimer && (
                   <button
@@ -1964,6 +2004,34 @@ export default function SoftwareTimeTracking() {
             </div>
           </div>
         </div>
+      )}
+
+      {editingEntry && (
+        <TimeEntryEditDialog
+          entry={editingEntry}
+          targetLabel={describeEntryTarget(editingEntry, targetLookups).title}
+          onClose={() => setEditingEntry(null)}
+          onSaved={(updated) => {
+            setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+            setEditingEntry(null);
+            setActionMessage({ text: "Time entry updated.", type: "success" });
+            void loadEntries(true);
+          }}
+        />
+      )}
+
+      {deletingEntry && (
+        <TimeEntryDeleteDialog
+          entry={deletingEntry}
+          targetLabel={describeEntryTarget(deletingEntry, targetLookups).title}
+          onClose={() => setDeletingEntry(null)}
+          onDeleted={(removed) => {
+            setEntries((prev) => prev.filter((e) => e.id !== removed.id));
+            setDeletingEntry(null);
+            setActionMessage({ text: "Time entry deleted.", type: "success" });
+            void loadEntries(true);
+          }}
+        />
       )}
 
       {/* View Time Entry Details Modal */}

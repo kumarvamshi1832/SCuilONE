@@ -2,9 +2,13 @@ import { apiClient } from "./authService";
 import type {
   SoftwareInvoice,
   SoftwareInvoiceCreate,
+  GenerateInvoiceFromTimeRequest,
+  GenerateInvoicePreview,
   SoftwareInvoiceStatusUpdate,
   SoftwareInvoicePaymentCreate,
   SoftwareInvoicePaymentReverse,
+  SoftwareInvoicePaymentVerify,
+  SoftwarePendingPaymentVerification,
   SoftwareInvoiceRefundCreate,
   SoftwareCreditNoteCreate,
   SoftwareInvoiceFilterParams,
@@ -62,6 +66,29 @@ export const createSoftwareInvoice = async (
   return response.data;
 };
 
+/** Preview a Monthly Retainer / T&M period invoice without saving it. */
+export const previewInvoiceFromTime = async (
+  data: GenerateInvoiceFromTimeRequest
+): Promise<GenerateInvoicePreview> => {
+  const response = await apiClient.post<GenerateInvoicePreview>(
+    `${BASE_URL}/generate-from-time`,
+    { ...data, dry_run: true }
+  );
+  return response.data;
+};
+
+/** Create a Monthly Retainer / T&M invoice for a billing period. */
+export const generateInvoiceFromTime = async (
+  data: GenerateInvoiceFromTimeRequest
+): Promise<SoftwareInvoice> => {
+  const response = await apiClient.post<SoftwareInvoice>(
+    `${BASE_URL}/generate-from-time`,
+    { ...data, dry_run: false }
+  );
+  notifySoftwareDataChanged("software_invoices");
+  return response.data;
+};
+
 export const updateSoftwareInvoiceStatus = async (
   invoiceId: string,
   data: SoftwareInvoiceStatusUpdate
@@ -93,6 +120,31 @@ export const reverseSoftwareInvoicePayment = async (
 ): Promise<SoftwareInvoice> => {
   const response = await apiClient.post<SoftwareInvoice>(
     `${BASE_URL}/${invoiceId}/payments/${paymentId}/reverse`,
+    data
+  );
+  notifySoftwareDataChanged("software_invoices");
+  return response.data;
+};
+
+/** Customer-submitted payments waiting for staff review (software_invoice.view). */
+export const getPendingSoftwarePaymentVerifications = async (
+  options?: SoftwareRequestOptions
+): Promise<SoftwarePendingPaymentVerification[]> => {
+  const response = await apiClient.get<SoftwarePendingPaymentVerification[]>(
+    `${BASE_URL}/payments/pending-verification`,
+    { signal: options?.signal }
+  );
+  return Array.isArray(response.data) ? response.data : [];
+};
+
+/** Approve or reject a customer-submitted payment (software_invoice.payment.create). Returns the updated invoice. */
+export const verifySoftwareInvoicePayment = async (
+  invoiceId: string,
+  paymentId: string,
+  data: SoftwareInvoicePaymentVerify
+): Promise<SoftwareInvoice> => {
+  const response = await apiClient.post<SoftwareInvoice>(
+    `${BASE_URL}/${invoiceId}/payments/${paymentId}/verify`,
     data
   );
   notifySoftwareDataChanged("software_invoices");

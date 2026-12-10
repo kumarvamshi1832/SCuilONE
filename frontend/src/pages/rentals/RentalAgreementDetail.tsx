@@ -5,6 +5,7 @@ import RentalFormModal from "../../components/rentals/RentalFormModal";
 import { StaffAgreementUploadModal } from "../../components/rentals/StaffAgreementUploadModal";
 import { PortalAgreementViewerModal } from "../../components/portal/PortalAgreementViewerModal";
 import { RentalStatusBadge } from "../../components/rentals/RentalWidgets";
+import { RentalSettlementDetailsDialog, RentalSettlementPreviewDialog } from "../../components/rentals/RentalSettlementDialogs";
 import { DownloadIcon } from "../../components/common/SupportPortalIcons";
 import * as rentals from "../../services/rentalService";
 import { getPropertyNameMap } from "../../services/customerBookingWorkflowService";
@@ -56,6 +57,8 @@ type Modal =
   | { kind: "exit-decision"; exit: RentalExitRequest }
   | { kind: "inspection"; exit?: RentalExitRequest }
   | { kind: "settlement"; exit: RentalExitRequest }
+  | { kind: "settlement-preview"; exit: RentalExitRequest }
+  | { kind: "settlement-details"; settlement: RentalSettlement }
   | { kind: "refund"; settlement: RentalSettlement }
   | { kind: "collect"; settlement: RentalSettlement }
   | { kind: "renewal" }
@@ -504,6 +507,10 @@ export default function RentalAgreementDetail() {
           />
         );
       }
+      case "settlement-preview":
+        return <RentalSettlementPreviewDialog agreementId={a.id} exitRequestId={modal.exit.id} onClose={close} />;
+      case "settlement-details":
+        return <RentalSettlementDetailsDialog settlementId={modal.settlement.id} onClose={close} />;
       case "settlement":
         return (
           <RentalFormModal
@@ -972,6 +979,13 @@ export default function RentalAgreementDetail() {
                             { label: "Due from tenant", value: formatRent(settlement.amount_due_from_tenant) },
                           ]}
                         />
+                      )}
+                      {(settlement || (x.status === "Settlement Pending" && perms.view)) && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          {x.status === "Settlement Pending" && (!settlement || settlement.status === "Draft" || settlement.status === "Under Review") &&
+                            act("Preview settlement", () => setModal({ kind: "settlement-preview", exit: x }))}
+                          {settlement && act("View settlement details", () => setModal({ kind: "settlement-details", settlement }))}
+                        </div>
                       )}
                       {perms.update && (
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>

@@ -11,12 +11,33 @@ export type ChatConversationStatus = ChatStatusFilter | "Needs Reassignment" | s
 
 export type ChatSenderType = "Customer" | "Staff" | string;
 
+/** `image` and `file` messages carry an `attachment`; `location` messages carry a `location`. */
+export type ChatMessageType = "text" | "location" | "image" | "file" | string;
+
+/** Stored attachment (uploaded by the backend to storage). `url` is a ready-to-open link. */
+export interface ChatAttachment {
+  url: string;
+  name: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+}
+
+export interface ChatLocation {
+  latitude: number;
+  longitude: number;
+  label: string | null;
+  maps_url: string;
+}
+
 export interface ChatMessage {
   id: string;
   sender_type: ChatSenderType;
   sender_user_id: string | null;
   sender_portal_user_id: string | null;
+  message_type?: ChatMessageType;
   content: string;
+  attachment?: ChatAttachment | null;
+  location?: ChatLocation | null;
   created_at: string;
   edited_at: string | null;
 }
@@ -83,3 +104,7 @@ export interface ChatListParams {
 
 export const CHAT_MESSAGE_MAX_LENGTH = 10000;
 export const CHAT_ASSIGNMENT_REASON_MAX_LENGTH = 500;
+
+/** Attachment rules enforced by the backend (customer_chat.py): 10 MB, listed extensions and MIME types. */
+export const CHAT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+export const CHAT_ATTACHMENT_CAPTION_MAX_LENGTH = 2000;

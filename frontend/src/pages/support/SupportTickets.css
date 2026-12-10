@@ -163,6 +163,7 @@
 }
 
 .support-search-box input {
+  box-sizing: border-box;
   width: 100%;
   padding: 9px 12px 9px 36px;
   font-size: 0.875rem;

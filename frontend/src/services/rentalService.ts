@@ -14,6 +14,8 @@ import type {
   RentalRenewal,
   RentalScheduleItem,
   RentalSettlement,
+  RentalSettlementPreview,
+  RentalSettlementPreviewInput,
 } from "../types/rental";
 import type { RentalBookingRequest, RentalBookingRequestDecision, RentalBookingRequestWalkInCreate } from "../types/rentalBookingRequest";
 
@@ -166,6 +168,14 @@ export const calculateRentalSettlement = async (
   id: string,
   data: { exit_request_id: string; utility_charges?: number; notice_shortfall_charge?: number; other_charges?: number; notes?: string | null }
 ): Promise<RentalSettlement> => (await apiClient.post<RentalSettlement>(`${BASE}/agreements/${id}/settlement/calculate`, data)).data;
+
+/** GET /rentals/settlements/{id} (booking.view): one settlement with the figures and calculation snapshot the backend stored. */
+export const getRentalSettlement = async (settlementId: string): Promise<RentalSettlement> =>
+  (await apiClient.get<RentalSettlement>(`${BASE}/settlements/${settlementId}`)).data;
+
+/** POST /rentals/agreements/{id}/settlement/preview (booking.view): read-only calculation, nothing is saved. */
+export const previewRentalSettlement = async (id: string, data: RentalSettlementPreviewInput): Promise<RentalSettlementPreview> =>
+  (await apiClient.post<RentalSettlementPreview>(`${BASE}/agreements/${id}/settlement/preview`, data)).data;
 
 export const approveRentalSettlement = async (settlementId: string): Promise<RentalSettlement> =>
   (await apiClient.post<RentalSettlement>(`${BASE}/settlements/${settlementId}/approve`)).data;
