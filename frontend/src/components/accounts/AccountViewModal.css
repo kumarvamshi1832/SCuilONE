@@ -5,14 +5,17 @@
   max-height: calc(100dvh - 40px);
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
+  border-radius: var(--ui-radius-lg, 16px);
+  border: 1px solid var(--ui-border, #e2e8f0);
+  background: var(--ui-surface, #ffffff);
+  box-shadow: var(--ui-shadow-overlay);
   overflow: hidden;
   box-sizing: border-box;
 }
 
 .account-modal-wide .modal-header {
   padding: 18px 24px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ui-border, #e2e8f0);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -23,7 +26,7 @@
 .dashboard-wrapper.dark .account-modal-wide .modal-header,
 .dark .account-modal-wide .modal-header,
 body.dark .account-modal-wide .modal-header {
-  border-bottom-color: #333333;
+  border-bottom-color: var(--ui-border);
 }
 
 .account-modal-wide .modal-body {
@@ -48,7 +51,7 @@ body.dark .account-modal-wide .modal-header {
 .dashboard-wrapper.dark .account-modal-wide .modal-footer,
 .dark .account-modal-wide .modal-footer,
 body.dark .account-modal-wide .modal-footer {
-  border-top-color: #333333;
+  border-top-color: var(--ui-border);
 }
 
 /* ─── Section Styling & Subtle Dividers ─── */

@@ -10,6 +10,7 @@ import type {
   BuildingGenerateUnitsResult,
   BuildingReleaseForSalePayload,
   BuildingReleaseForSaleResult,
+  BuildingUnitsResponse,
 } from "../types/building";
 import { initialBuildings } from "../data/realEstateProtoData";
 
@@ -325,6 +326,16 @@ export const releaseBuildingForSale = async (
   const response = await apiClient.post<BuildingReleaseForSaleResult>(
     `/api/v1/buildings/${buildingId}/release-for-sale`,
     payload
+  );
+  return response.data;
+};
+
+/** GET /api/v1/buildings/{id}/units (building.view). Returns units grouped/sorted by floor plus booking/rental ledgers. */
+export const getBuildingUnits = async (
+  buildingId: string
+): Promise<BuildingUnitsResponse> => {
+  const response = await apiClient.get<BuildingUnitsResponse>(
+    `/api/v1/buildings/${buildingId}/units`
   );
   return response.data;
 };

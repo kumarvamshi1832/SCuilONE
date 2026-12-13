@@ -338,7 +338,7 @@ export default function SalesDashboard() {
                         <tr key={lead.id}>
                           <td style={{ padding: '10px 12px' }}>{lead.full_name || "Unknown"}</td>
                           <td style={{ padding: '10px 12px' }}>-</td>
-                          <td style={{ padding: '10px 12px', maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lead.email}>
+                          <td style={{ padding: '10px 12px', maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={lead.email ?? undefined}>
                             {lead.email}
                           </td>
                           <td style={{ padding: '10px 12px' }}>

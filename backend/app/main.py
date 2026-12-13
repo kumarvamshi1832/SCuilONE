@@ -3,7 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.auth import router as auth_router
 from app.routes.users import router as user_router
-from app.routes.tenants import router as tenants_router
+from app.routes.tenants import router as tenants_router, company_router as tenant_company_router
+from app.models.tenant import ensure_tenant_company_columns
+from app.models.site_visit import ensure_site_visit_images_table
 from app.routes.leads import router as lead_router, public_router as public_lead_router
 from app.routes.contacts import router as contact_router
 from app.routes.accounts import router as account_router
@@ -64,8 +66,8 @@ from app.routes.customer_portal import router as customer_portal_router
 from app.routes.customer_chat import staff_router as customer_chat_staff_router, portal_router as customer_chat_portal_router
 from app.routes.customer_booking_journey import router as customer_booking_journey_router
 from app.routes.customer_portal_lifecycle import router as customer_portal_lifecycle_router
-from app.routes.agency_collaboration import router as agency_collaboration_router
-from app.routes.agency_workflow import router as agency_workflow_router
+from app.routes.agency_collaboration import router as agency_collaboration_router, extensions_router as agency_collaboration_extensions_router
+from app.routes.agency_workflow import router as agency_workflow_router, extensions_router as agency_workflow_extensions_router
 from app.routes.finance_portals import router as finance_portals_router
 from app.routes.tasks import router as tasks_router
 from app.routes.trash import router as trash_router
@@ -142,7 +144,9 @@ app.add_exception_handler(
 
 import logging as _logging
 import os as _os
-from app.database.connection import settings as _settings
+from app.database.connection import settings as _settings, engine as _engine
+ensure_tenant_company_columns(_engine)
+ensure_site_visit_images_table(_engine)
 
 _cors_logger = _logging.getLogger("scuilone.startup")
 origins = [o.strip() for o in _settings.CORS_ORIGINS.split(",") if o.strip()]
@@ -171,6 +175,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(tenants_router)
+app.include_router(tenant_company_router)
 app.include_router(subscription_router)
 app.include_router(subscription_alias_router)
 app.include_router(billing_alias_router)
@@ -226,12 +231,12 @@ app.include_router(software_portal_pdf_router)
 app.include_router(software_dashboards_router)
 
 app.include_router(support_tickets_router)
-# app.include_router(tasks_router)
-# app.include_router(trash_router)
-# app.include_router(forecast_router)
-# app.include_router(email_logs_router)
-# app.include_router(email_webhook_router)
-# app.include_router(custom_fields_router)
+app.include_router(tasks_router)
+app.include_router(trash_router)
+app.include_router(forecast_router)
+app.include_router(email_logs_router)
+app.include_router(email_webhook_router)
+app.include_router(custom_fields_router)
 app.include_router(lead_scoring_router)
 app.include_router(customer_portal_router)
 app.include_router(customer_chat_staff_router)
@@ -239,7 +244,9 @@ app.include_router(customer_chat_portal_router)
 app.include_router(customer_booking_journey_router)
 app.include_router(customer_portal_lifecycle_router)
 app.include_router(agency_collaboration_router)
+app.include_router(agency_collaboration_extensions_router)
 app.include_router(agency_workflow_router)
+app.include_router(agency_workflow_extensions_router)
 app.include_router(finance_portals_router)
 # app.include_router(platform_admin_router)
 # app.include_router(platform_operations_router)

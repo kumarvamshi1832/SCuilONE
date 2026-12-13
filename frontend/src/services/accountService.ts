@@ -18,6 +18,7 @@ const getHeaders = () => {
 
 const ACCOUNTS_ENDPOINTS = {
   LIST: "/api/v1/accounts/",
+  MY_ACCOUNTS: "/api/v1/accounts/my-accounts",
   DETAIL: (id: string) => `/api/v1/accounts/${id}`,
   LINK_LEAD: (accountId: string, leadId: string) => `/api/v1/accounts/${accountId}/leads/${leadId}`,
 } as const;
@@ -38,6 +39,14 @@ export const getAccounts = async (): Promise<Account[]> => {
   if (response.data && Array.isArray(response.data.results)) {
     return response.data.results;
   }
+  return [];
+};
+
+export const getMyAccounts = async (): Promise<Account[]> => {
+  const response = await apiClient.get<any>(ACCOUNTS_ENDPOINTS.MY_ACCOUNTS, getHeaders());
+  if (Array.isArray(response.data)) return response.data;
+  if (response.data && Array.isArray(response.data.data)) return response.data.data;
+  if (response.data && Array.isArray(response.data.items)) return response.data.items;
   return [];
 };
 

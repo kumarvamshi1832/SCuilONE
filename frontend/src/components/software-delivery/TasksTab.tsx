@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { apiClient } from "../../services/authService";
 import TaskDetailDialog from "./TaskDetailDialog";
 import type { SubmittedAttachment } from "./AttachmentForm";
+import { KanbanBoard, ViewModeToggle, type KanbanCardItem, type KanbanColumnConfig } from "../common/KanbanBoard";
 import {
   createProjectTask,
   listProjectPhases,
@@ -38,6 +39,24 @@ interface Props {
 
 const PAGE_SIZE = 50;
 
+function isSafeHttpUrl(url?: string | null): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function externalLabel(system?: string | null): string {
+  if (!system) return "Link";
+  const lower = system.toLowerCase();
+  if (lower === "github") return "GitHub";
+  if (lower === "jira") return "Jira";
+  return system;
+}
+
 interface TaskForm {
   title: string;
   description: string;
@@ -63,11 +82,31 @@ const emptyForm: TaskForm = {
 };
 
 export default function TasksTab({ projectId, canEdit, users, onChanged }: Props) {
+  const [displayMode, setDisplayMode] = useState<"table" | "board">(() => {
+    try {
+      return localStorage.getItem("scuilone_view_software_delivery_tasks") === "board" ? "board" : "table";
+    } catch {
+      return "table";
+    }
+  });
+  const handleDisplayModeChange = (next: "table" | "board") => {
+    setDisplayMode(next);
+    try {
+      localStorage.setItem("scuilone_view_software_delivery_tasks", next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const tasks = useLoad(
-    () => listProjectTasks(projectId, { status: statusFilter || undefined, limit: PAGE_SIZE, offset }),
-    [projectId, statusFilter, offset]
+    () =>
+      listProjectTasks(projectId, {
+        status: statusFilter || undefined,
+        limit: displayMode === "board" ? 200 : PAGE_SIZE,
+        offset: displayMode === "board" ? 0 : offset,
+      }),
+    [projectId, statusFilter, offset, displayMode]
   );
   const phases = useLoad(() => listProjectPhases(projectId), [projectId]);
 
@@ -87,6 +126,44 @@ export default function TasksTab({ projectId, canEdit, users, onChanged }: Props
 
   const rows = tasks.data ?? [];
   const phaseName = (id: string | null) => phases.data?.find((p) => p.id === id)?.name ?? (id ? "Unknown phase" : "—");
+
+  const kanbanColumns: KanbanColumnConfig[] = useMemo(() => {
+    const colors: Record<ProjectTaskStatus, string> = {
+      Todo: "#64748b",
+      "In Progress": "#3b82f6",
+      Blocked: "#ef4444",
+      "In Review": "#8b5cf6",
+      Completed: "#16a34a",
+      Cancelled: "#94a3b8",
+    };
+    return PROJECT_TASK_STATUSES.map((st) => ({
+      key: st,
+      label: st,
+      color: colors[st],
+    }));
+  }, []);
+
+  const kanbanItems: KanbanCardItem[] = useMemo(() => {
+    return rows.map((task) => {
+      const pr = (task.priority || "Medium").toLowerCase();
+      return {
+        id: task.id,
+        columnKey: (PROJECT_TASK_STATUSES as readonly string[]).includes(task.status) ? task.status : "Todo",
+        title: task.title,
+        subtitle: [
+          task.phase_id ? phaseName(task.phase_id) : "",
+          task.is_billable ? "Billable" : "Non-billable",
+          task.external_id ? `${externalLabel(task.external_system)} ${task.external_id}` : task.external_url ? externalLabel(task.external_system) : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        badgeText: task.priority,
+        badgeTone: pr === "urgent" || pr === "high" ? "high" : pr === "low" ? "low" : "medium",
+        valueText: `${task.actual_hours.toFixed(1)}h / ${task.estimated_hours.toFixed(1)}h`,
+        dateText: task.due_date ? `Due ${formatDate(task.due_date)}` : undefined,
+      };
+    });
+  }, [rows, phases.data]);
 
   const closeDialogs = () => {
     setCreating(null);
@@ -180,11 +257,14 @@ export default function TasksTab({ projectId, canEdit, users, onChanged }: Props
           <h3 id="tasks-heading">Tasks</h3>
           <p>Work items tracked against this project. Actual hours include all recorded time, whatever its billing status.</p>
         </div>
-        {canEdit && (
-          <button type="button" className="sw-btn-primary" onClick={() => { action.setError(null); setCreating(emptyForm); }}>
-            + Add Task
-          </button>
-        )}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <ViewModeToggle mode={displayMode} onChange={handleDisplayModeChange} />
+          {canEdit && (
+            <button type="button" className="sw-btn-primary" onClick={() => { action.setError(null); setCreating(emptyForm); }}>
+              + Add Task
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="swl-toolbar">
@@ -207,6 +287,21 @@ export default function TasksTab({ projectId, canEdit, users, onChanged }: Props
         <EmptyState title={statusFilter ? `No ${statusFilter} tasks` : "No tasks yet"}>
           {canEdit ? "Add the first task to start tracking delivery work." : "Tasks will appear here once the team adds them."}
         </EmptyState>
+      ) : displayMode === "board" ? (
+        <KanbanBoard
+          columns={kanbanColumns}
+          items={kanbanItems}
+          canMove={canEdit && rowBusy === null}
+          onMoveCard={async (taskId, nextStatus) => {
+            const found = rows.find((t) => t.id === taskId);
+            if (found) await changeStatus(found, nextStatus as ProjectTaskStatus);
+          }}
+          onCardClick={(taskId) => {
+            const found = rows.find((t) => t.id === taskId);
+            if (found) setDetailFor(found);
+          }}
+          emptyColumnText="Drop task here"
+        />
       ) : (
         <>
           <div className="swl-table-scroll">
@@ -231,6 +326,21 @@ export default function TasksTab({ projectId, canEdit, users, onChanged }: Props
                         {task.is_billable ? "Billable" : "Non-billable"}
                         {task.is_customer_visible ? " · Customer visible" : ""}
                         {task.change_request_id ? " · From change request" : ""}
+                        {isSafeHttpUrl(task.external_url) && (
+                          <>
+                            {" · "}
+                            <a
+                              href={task.external_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="ui-link"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {externalLabel(task.external_system)}
+                              {task.external_id ? ` (${task.external_id})` : ""} ↗
+                            </a>
+                          </>
+                        )}
                       </div>
                     </td>
                     <td>{phaseName(task.phase_id)}</td>

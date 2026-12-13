@@ -18,9 +18,13 @@ export type TicketCategory =
   | "General"
   | "Bug"
   | "Technical Support"
+  | "Technical Issue"
   | "Billing"
   | "Feature Request"
   | "Account Access"
+  | "Configuration Request"
+  | "General Query"
+  | "Maintenance Request"
   | "Other";
 
 export interface SupportTicketComment {

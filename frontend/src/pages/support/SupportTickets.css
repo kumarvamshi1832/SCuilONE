@@ -64,21 +64,21 @@
 }
 
 .support-kpi-card {
-  background: var(--card-bg, #ffffff);
-  border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: 12px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-border, #e2e8f0);
+  border-radius: var(--ui-radius, 12px);
   padding: 18px 20px;
   display: flex;
   align-items: center;
   gap: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: var(--ui-shadow-raised, 0 1px 3px rgba(0, 0, 0, 0.05));
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
 }
 
 .dashboard-wrapper.dark .support-kpi-card {
-  background: #1e293b;
-  border-color: #334155;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  box-shadow: var(--ui-shadow-raised);
 }
 
 .support-kpi-icon {
@@ -140,10 +140,11 @@
 
 /* Filter Bar */
 .support-filter-bar {
-  background: var(--card-bg, #ffffff);
-  border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: 12px;
-  padding: 16px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-border, #e2e8f0);
+  border-radius: var(--ui-radius, 12px);
+  padding: 14px 16px;
+  box-shadow: var(--ui-shadow-raised);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -152,8 +153,8 @@
 }
 
 .dashboard-wrapper.dark .support-filter-bar {
-  background: #1e293b;
-  border-color: #334155;
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
 }
 
 .support-search-box {
@@ -176,13 +177,13 @@
 }
 
 .dashboard-wrapper.dark .support-search-box input {
-  background: #0f172a;
-  border-color: #334155;
-  color: #f8fafc;
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 .support-search-box input:focus {
-  border-color: #3b82f6;
+  border-color: var(--ui-primary, #3b82f6);
 }
 
 .support-search-icon {
@@ -197,18 +198,18 @@
 .support-select {
   padding: 9px 12px;
   font-size: 0.875rem;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #0f172a;
+  border-radius: var(--ui-radius-sm, 8px);
+  border: 1px solid var(--ui-border-strong, #cbd5e1);
+  background: var(--ui-input-bg, #f8fafc);
+  color: var(--ui-text, #0f172a);
   cursor: pointer;
   outline: none;
 }
 
 .dashboard-wrapper.dark .support-select {
-  background: #0f172a;
-  border-color: #334155;
-  color: #f8fafc;
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 /* Primary and Outline Buttons */
@@ -261,18 +262,18 @@
 
 /* Table Area */
 .support-table-container {
-  background: var(--card-bg, #ffffff);
-  border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: 12px;
+  background: var(--ui-surface, #ffffff);
+  border: 1px solid var(--ui-border, #e2e8f0);
+  border-radius: var(--ui-radius, 12px);
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--ui-shadow-raised, 0 1px 3px rgba(0, 0, 0, 0.05));
   margin-bottom: 20px;
 }
 
 .dashboard-wrapper.dark .support-table-container {
-  background: #1e293b;
-  border-color: #334155;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  box-shadow: var(--ui-shadow-raised);
 }
 
 .support-table {
@@ -283,28 +284,28 @@
 }
 
 .support-table th {
-  background: #f8fafc;
+  background: var(--ui-surface-2, #f8fafc);
   padding: 12px 16px;
   font-weight: 600;
-  color: #475569;
-  border-bottom: 1px solid #e2e8f0;
+  color: var(--ui-text-2, #475569);
+  border-bottom: 1px solid var(--ui-border, #e2e8f0);
   white-space: nowrap;
 }
 
 .dashboard-wrapper.dark .support-table th {
-  background: #0f172a;
-  color: #94a3b8;
-  border-bottom-color: #334155;
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  border-bottom-color: var(--ui-border);
 }
 
 .support-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--ui-border, #f1f5f9);
   vertical-align: middle;
 }
 
 .dashboard-wrapper.dark .support-table td {
-  border-bottom-color: #334155;
+  border-bottom-color: var(--ui-border);
 }
 
 .support-table tr:hover td {

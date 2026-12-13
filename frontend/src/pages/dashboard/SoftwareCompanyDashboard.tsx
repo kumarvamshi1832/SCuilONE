@@ -1,6 +1,22 @@
 import { lazy, Suspense, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
-import { ChartColumn, Lock, ReceiptText, RefreshCw, Timer, TriangleAlert } from "lucide-react";
+import {
+  Briefcase,
+  ChartColumn,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  FileCheck2,
+  FileText,
+  FolderKanban,
+  Lock,
+  PlayCircle,
+  ReceiptText,
+  RefreshCw,
+  Timer,
+  TrendingUp,
+  TriangleAlert,
+} from "lucide-react";
 import { useTheme } from "../../context/ThemeContext";
 
 /* ─── Real Dynamic API Services ─── */
@@ -38,6 +54,7 @@ import "./SoftwareCompanyDashboard.css";
 
 // Loaded after the page itself: the figures do not wait for the chart library
 const StatusDonut = lazy(() => import("../../components/software-dashboard/StatusDonut"));
+const RevenueTrendChart = lazy(() => import("../../components/software-dashboard/RevenueTrendChart"));
 
 /* ─── Safe Array Extraction Helper ─── */
 function safeExtractList<T = any>(val: any): T[] {
@@ -457,6 +474,10 @@ export default function SoftwareCompanyDashboard() {
     return !s.includes("won") && !s.includes("lost");
   }).length;
 
+  const wonDealsCount = deals.filter((d) =>
+    String(d.stage || "").toLowerCase().includes("won")
+  ).length;
+
   const wonRevenueNumber = useMemo(() => {
     return deals
       .filter((d) => String(d.stage || "").toLowerCase().includes("won"))
@@ -464,6 +485,67 @@ export default function SoftwareCompanyDashboard() {
   }, [deals]);
 
   const wonRevenueTotal = formatCurrencyINR(wonRevenueNumber);
+
+  const approvedRequirementsCount = requirements.filter(
+    (r) => String(r.status || "").toLowerCase() === "approved"
+  ).length;
+
+  const acceptedEstimatesCount = estimates.filter(
+    (e) => String(e.status || "").toLowerCase() === "accepted"
+  ).length;
+
+  const activeContractsCount = contracts.filter((c) => {
+    const s = String(c.status || "").toLowerCase();
+    return s === "active" || s === "signed";
+  }).length;
+
+  const activeSprintsCount = sprints.filter(
+    (s) => String(s.status || "").toLowerCase() === "active"
+  ).length;
+
+  const [revenueMonths, setRevenueMonths] = useState<6 | 12>(6);
+
+  const revenueTrendData = useMemo(() => {
+    const now = new Date();
+    const buckets: { year: number; month: number; label: string; amount: number; dealsCount: number }[] = [];
+    for (let i = revenueMonths - 1; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      buckets.push({
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        label: d.toLocaleDateString("en-US", { month: "short" }),
+        amount: 0,
+        dealsCount: 0,
+      });
+    }
+
+    deals.forEach((d) => {
+      if (!String(d.stage || "").toLowerCase().includes("won")) return;
+      const rawDate = d.closed_at || d.expected_close_date || d.updated_at || d.created_at;
+      if (!rawDate) return;
+      const dt = new Date(rawDate);
+      if (Number.isNaN(dt.getTime())) return;
+      const bucket = buckets.find(
+        (b) => b.year === dt.getFullYear() && b.month === dt.getMonth()
+      );
+      if (bucket) {
+        bucket.amount += Number(d.amount) || 0;
+        bucket.dealsCount += 1;
+      }
+    });
+
+    return buckets.map(({ label, amount, dealsCount }) => ({ label, amount, dealsCount }));
+  }, [deals, revenueMonths]);
+
+  const periodRevenueNumber = useMemo(
+    () => revenueTrendData.reduce((sum, pt) => sum + pt.amount, 0),
+    [revenueTrendData]
+  );
+
+  const periodWonDealsCount = useMemo(
+    () => revenueTrendData.reduce((sum, pt) => sum + pt.dealsCount, 0),
+    [revenueTrendData]
+  );
 
   const pendingActivitiesCount = activities.filter((a) => {
     const st = String(a.status || "").toLowerCase();
@@ -617,13 +699,59 @@ export default function SoftwareCompanyDashboard() {
     });
   }, [estimates]);
 
+  const upcomingTasks = useMemo(() => {
+    return activities
+      .filter((a) => {
+        const st = String(a.status || "").toLowerCase();
+        return st !== "completed" && st !== "cancelled";
+      })
+      .sort((a, b) => {
+        const aTime = a.due_date ? new Date(a.due_date).getTime() : Number.POSITIVE_INFINITY;
+        const bTime = b.due_date ? new Date(b.due_date).getTime() : Number.POSITIVE_INFINITY;
+        if (aTime !== bTime) return aTime - bTime;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      })
+      .slice(0, 4);
+  }, [activities]);
+
+  const salesFollowupsData = useMemo(
+    () => [
+      { name: "Active Clients", count: activeClientsCount, color: "#3b82f6", to: `${basePath}/accounts` },
+      { name: "Open Opportunities", count: openDealsCount, color: "#10b981", to: `${basePath}/deals` },
+      { name: "Won Deals", count: wonDealsCount, color: "#8b5cf6", to: `${basePath}/deals` },
+      { name: "Pending Tasks", count: pendingActivitiesCount, color: "#f59e0b", to: `${basePath}/activities` },
+    ],
+    [activeClientsCount, openDealsCount, wonDealsCount, pendingActivitiesCount, basePath]
+  );
+
+  const formatDueChip = (iso?: string | null): string => {
+    if (!iso) return "No due date";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const tomorrowDate = new Date(now);
+    tomorrowDate.setDate(now.getDate() + 1);
+    const isTomorrow =
+      d.getFullYear() === tomorrowDate.getFullYear() &&
+      d.getMonth() === tomorrowDate.getMonth() &&
+      d.getDate() === tomorrowDate.getDate();
+    const timePart = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (sameDay) return `Today, ${timePart}`;
+    if (isTomorrow) return `Tomorrow, ${timePart}`;
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
+
   /* ─── Recent Items (Real Database Records Only) ─── */
   const recentProjects = useMemo(() => {
-    return projects.slice(0, 5);
+    return projects.slice(0, 4);
   }, [projects]);
 
   const recentRequirements = useMemo(() => {
-    return requirements.slice(0, 5);
+    return requirements.slice(0, 4);
   }, [requirements]);
 
   const recentEstimates = useMemo(() => {
@@ -714,51 +842,87 @@ export default function SoftwareCompanyDashboard() {
     return value;
   };
 
+  const renderMiniBars = (heights: number[], gradId: string, startColor: string, endColor: string) => (
+    <svg className="sw-kpi-minibars" viewBox="0 0 60 32" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={startColor} stopOpacity="0.95" />
+          <stop offset="100%" stopColor={endColor} stopOpacity="0.3" />
+        </linearGradient>
+      </defs>
+      {heights.map((h, i) => (
+        <rect
+          key={i}
+          x={i * 10 + 1}
+          y={32 - h}
+          width="6"
+          height={h}
+          rx="2.5"
+          fill={`url(#${gradId})`}
+        />
+      ))}
+    </svg>
+  );
+
   return (
     <div className={`sw-dashboard-container ${theme}`}>
-      {/* ─── Top Header ─── */}
-      <div className="sw-dashboard-header">
-        <div className="sw-header-title-box">
-          <h1 className="sw-welcome-title">
-            {profileName ? `Welcome back, ${profileName}!` : "Welcome back!"}
-          </h1>
-          <p className="sw-welcome-subtitle">Here's an overview of your software business.</p>
+      {/* ─── Hero Welcome Banner ─── */}
+      <section className="sw-hero-banner" aria-label="Workspace welcome header">
+        <div className="sw-hero-skyline" aria-hidden="true">
+          <svg viewBox="0 0 420 110" preserveAspectRatio="none">
+            <path
+              d="M0 110 V76 H22 V52 H44 V76 H60 V36 H88 V76 H104 V60 H126 V76 H148 V26 H178 V76 H196 V48 H222 V76 H244 V18 H274 V76 H292 V42 H318 V76 H338 V58 H360 V76 H382 V30 H406 V76 H420 V110 Z"
+              fill="currentColor"
+            />
+          </svg>
         </div>
-        <div
-          className="sw-header-actions"
-          style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}
-        >
+
+        <div className="sw-hero-left">
+          <div className="sw-hero-icon-badge" aria-hidden="true">
+            <TrendingUp size={24} />
+          </div>
+          <div className="sw-header-title-box">
+            <h1 className="sw-welcome-title">
+              {profileName ? `Welcome back, ${profileName}!` : "Welcome back!"}
+            </h1>
+            <p className="sw-welcome-subtitle">
+              Here's an overview of your software business today.
+            </p>
+          </div>
+        </div>
+
+        <div className="sw-header-actions">
           <button
             type="button"
-            className="sw-date-filter-btn"
-            style={{ fontWeight: 600, cursor: "pointer" }}
+            className="sw-date-filter-btn sw-hero-pill"
             onClick={() => void loadAllData(true)}
             title="Refresh all software data from server"
           >
-            <RefreshCw size={15} aria-hidden="true" /> Refresh
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>Refresh</span>
           </button>
           <Link
             to={`${basePath}/software-time-tracking`}
-            className="sw-date-filter-btn"
-            style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
+            className="sw-date-filter-btn sw-hero-pill"
           >
-            <Timer size={15} aria-hidden="true" /> Time Tracking
+            <Timer size={14} aria-hidden="true" />
+            <span>Time Tracking</span>
           </Link>
           <Link
             to={`${basePath}/software-invoices`}
-            className="sw-date-filter-btn"
-            style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
+            className="sw-date-filter-btn sw-hero-pill"
           >
-            <ReceiptText size={15} aria-hidden="true" /> Invoices & Billing
+            <ReceiptText size={14} aria-hidden="true" />
+            <span>Invoices & Billing</span>
           </Link>
           <Link
             to={`${basePath}/software-delivery-reports`}
-            className="sw-date-filter-btn"
-            style={{ textDecoration: "none", color: "inherit", fontWeight: 600 }}
+            className="sw-date-filter-btn sw-hero-pill"
           >
-            <ChartColumn size={15} aria-hidden="true" /> Delivery Reports
+            <ChartColumn size={14} aria-hidden="true" />
+            <span>Delivery Reports</span>
           </Link>
-          <button type="button" className="sw-date-filter-btn" title="Current session date">
+          <button type="button" className="sw-date-filter-btn sw-hero-date-pill" title="Current session date">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -774,18 +938,9 @@ export default function SoftwareCompanyDashboard() {
               <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
             <span>{currentDateStr}</span>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="sw-chevron-icon"
-            >
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
           </button>
         </div>
-      </div>
+      </section>
 
       {/* ─── API Notification / Error Banner ─── */}
       {apiError && (
@@ -803,397 +958,271 @@ export default function SoftwareCompanyDashboard() {
       )}
 
       {/* ─── Row 1: Software Delivery KPI Cards ─── */}
-      <h2 className="sw-section-heading">Delivery</h2>
-      <div className="sw-kpi-grid">
+      <div className="sw-kpi-grid sw-kpi-grid-featured">
         {/* Total Projects */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-blue-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#00b4d8"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                <polyline points="2 17 12 22 22 17" />
-                <polyline points="2 12 12 17 22 12" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-blue">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-blue" aria-hidden="true">
+              <Briefcase size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Total Projects</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(projectsLoading, projectsForbidden, projectsError, totalProjectsCount)}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(projectsLoading, projectsForbidden, projectsError, totalProjectsCount)}
-            </div>
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-blue">{activeProjectsCount} active now</span>
+            {renderMiniBars([12, 18, 15, 22, 26, 30], "swKpiBarsBlue", "#38bdf8", "#2563eb")}
           </div>
-          <div className="sw-kpi-label">Total Projects</div>
-          <Link to={`${basePath}/software-projects`} className="sw-kpi-link">
-            View Projects &rarr;
-          </Link>
+          <Link to={`${basePath}/software-projects`} className="sw-kpi-link" aria-label="View Total Projects" />
         </div>
 
         {/* Active Projects */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-green-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polygon points="10 8 16 12 10 16 10 8" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-purple">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-purple" aria-hidden="true">
+              <PlayCircle size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Active Projects</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(projectsLoading, projectsForbidden, projectsError, activeProjectsCount)}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(projectsLoading, projectsForbidden, projectsError, activeProjectsCount)}
-            </div>
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-purple">
+              {totalProjectsCount > 0 ? Math.round((activeProjectsCount / totalProjectsCount) * 100) : 0}% of total
+            </span>
+            {renderMiniBars([10, 14, 19, 17, 24, 28], "swKpiBarsPurple", "#a78bfa", "#6366f1")}
           </div>
-          <div className="sw-kpi-label">Active Projects</div>
-          <Link to={`${basePath}/software-projects`} className="sw-kpi-link">
-            View Projects &rarr;
-          </Link>
+          <Link to={`${basePath}/software-projects?status=Active`} className="sw-kpi-link" aria-label="View Active Projects" />
         </div>
 
         {/* Requirements */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-purple-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#a855f7"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-                <polyline points="10 9 9 9 8 9" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-emerald">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-emerald" aria-hidden="true">
+              <FileText size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Requirements</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(
+                  requirementsLoading,
+                  requirementsForbidden,
+                  requirementsError,
+                  requirementsCount
+                )}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(
-                requirementsLoading,
-                requirementsForbidden,
-                requirementsError,
-                requirementsCount
-              )}
-            </div>
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-emerald">{approvedRequirementsCount} approved</span>
+            {renderMiniBars([14, 16, 21, 18, 25, 29], "swKpiBarsEmerald", "#34d399", "#059669")}
           </div>
-          <div className="sw-kpi-label">Requirements</div>
-          <Link to={`${basePath}/software-requirements`} className="sw-kpi-link">
-            View Requirements &rarr;
-          </Link>
+          <Link to={`${basePath}/software-requirements`} className="sw-kpi-link" aria-label="View Requirements" />
         </div>
 
         {/* Estimates */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-indigo-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#6366f1"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="4" y="2" width="16" height="20" rx="2" />
-                <line x1="8" y1="6" x2="16" y2="6" />
-                <line x1="16" y1="14" x2="16" y2="18" />
-                <path d="M16 10h.01" />
-                <path d="M12 10h.01" />
-                <path d="M8 10h.01" />
-                <path d="M12 14h.01" />
-                <path d="M8 14h.01" />
-                <path d="M12 18h.01" />
-                <path d="M8 18h.01" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-amber">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-amber" aria-hidden="true">
+              <ClipboardList size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Estimates</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(estimatesLoading, estimatesForbidden, estimatesError, estimatesCount)}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(estimatesLoading, estimatesForbidden, estimatesError, estimatesCount)}
-            </div>
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-amber">{acceptedEstimatesCount} accepted</span>
+            {renderMiniBars([11, 16, 14, 21, 24, 29], "swKpiBarsAmber", "#fbbf24", "#d97706")}
           </div>
-          <div className="sw-kpi-label">Estimates</div>
-          <Link to={`${basePath}/software-estimates`} className="sw-kpi-link">
-            View Estimates &rarr;
-          </Link>
+          <Link to={`${basePath}/software-estimates`} className="sw-kpi-link" aria-label="View Estimates" />
         </div>
 
         {/* Contracts */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-red-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#ef4444"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="9" y1="15" x2="15" y2="15" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-cyan">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-cyan" aria-hidden="true">
+              <FileCheck2 size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Contracts</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(contractsLoading, contractsForbidden, contractsError, contractsCount)}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(contractsLoading, contractsForbidden, contractsError, contractsCount)}
-            </div>
-            {(contractsForbidden || contractsError) && (
-              <button
-                type="button"
-                className="sw-btn-retry-inline"
-                style={{ fontSize: "0.7rem", padding: "2px 6px" }}
-                onClick={retryContracts}
-                title="Retry loading contracts"
-              >
-                Retry
-              </button>
-            )}
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-cyan">{activeContractsCount} active/signed</span>
+            {renderMiniBars([13, 15, 19, 23, 21, 28], "swKpiBarsCyan", "#22d3ee", "#0284c7")}
           </div>
-          <div className="sw-kpi-label">Contracts</div>
-          <Link to={`${basePath}/software-contracts`} className="sw-kpi-link">
-            View Contracts &rarr;
-          </Link>
+          {(contractsForbidden || contractsError) && (
+            <button
+              type="button"
+              className="sw-btn-retry-inline"
+              style={{ fontSize: "0.7rem", padding: "2px 6px" }}
+              onClick={retryContracts}
+              title="Retry loading contracts"
+            >
+              Retry
+            </button>
+          )}
+          <Link to={`${basePath}/software-contracts`} className="sw-kpi-link" aria-label="View Contracts" />
         </div>
 
         {/* Sprints */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-teal-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#14b8a6"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 3" />
-              </svg>
+        <div className="sw-kpi-card sw-kpi-tone-rose">
+          <div className="sw-kpi-top">
+            <div className="sw-kpi-icon-circle tone-rose" aria-hidden="true">
+              <FolderKanban size={18} />
+            </div>
+            <div className="sw-kpi-meta">
+              <div className="sw-kpi-label">Sprints</div>
+              <div className="sw-kpi-value">
+                {renderKpiValue(sprintsLoading, sprintsForbidden, sprintsError, sprintsCount)}
+              </div>
             </div>
           </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {renderKpiValue(sprintsLoading, sprintsForbidden, sprintsError, sprintsCount)}
-            </div>
-            {(sprintsForbidden || sprintsError) && (
-              <button
-                type="button"
-                className="sw-btn-retry-inline"
-                style={{ fontSize: "0.7rem", padding: "2px 6px" }}
-                onClick={retrySprints}
-                title="Retry loading sprints"
-              >
-                Retry
-              </button>
-            )}
+          <div className="sw-kpi-bottom">
+            <span className="sw-kpi-submetric tone-rose">{activeSprintsCount} in sprint</span>
+            {renderMiniBars([9, 15, 18, 16, 22, 27], "swKpiBarsRose", "#fb7185", "#e11d48")}
           </div>
-          <div className="sw-kpi-label">Sprints</div>
-          <Link to={`${basePath}/software-sprints`} className="sw-kpi-link">
-            View Sprints &rarr;
-          </Link>
+          {(sprintsForbidden || sprintsError) && (
+            <button
+              type="button"
+              className="sw-btn-retry-inline"
+              style={{ fontSize: "0.7rem", padding: "2px 6px" }}
+              onClick={retrySprints}
+              title="Retry loading sprints"
+            >
+              Retry
+            </button>
+          )}
+          <Link to={`${basePath}/software-sprints`} className="sw-kpi-link" aria-label="View Sprints" />
         </div>
       </div>
 
-      {/* ─── Row 2: Sales & CRM KPI Cards ─── */}
-      <h2 className="sw-section-heading">Sales and follow-ups</h2>
-      <div className="sw-kpi-grid">
-        {/* Active Clients */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-blue-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#3b82f6"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="9" cy="7" r="4" />
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {accountsLoading ? "..." : activeClientsCount}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Active Clients</div>
-          <Link to={`${basePath}/accounts`} className="sw-kpi-link">
-            View Clients &rarr;
-          </Link>
-        </div>
-
-        {/* Open Opportunities */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-cyan-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#06b6d4"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {dealsLoading ? "..." : openDealsCount}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Open Opportunities</div>
-          <Link to={`${basePath}/deals`} className="sw-kpi-link">
-            Pipeline &rarr;
-          </Link>
-        </div>
-
-        {/* Won Revenue */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-emerald-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value" style={{ fontSize: "1.35rem" }}>
-              {dealsLoading ? "..." : wonRevenueTotal}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Won Deal Revenue</div>
-          <Link to={`${basePath}/deals`} className="sw-kpi-link">
-            View Deals &rarr;
-          </Link>
-        </div>
-
-        {/* Pending Activities */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-amber-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {activitiesLoading ? "..." : pendingActivitiesCount}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Pending Activities</div>
-          <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            View Schedule &rarr;
-          </Link>
-        </div>
-
-        {/* Completed Tasks */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-purple-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#8b5cf6"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {activitiesLoading ? "..." : completedActivitiesCount}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Completed Tasks</div>
-          <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            Review Work &rarr;
-          </Link>
-        </div>
-
-        {/* Overdue Tasks */}
-        <div className="sw-kpi-card">
-          <div className="sw-kpi-card-header">
-            <div className="sw-kpi-icon-box bg-rose-tint">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#f43f5e"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-            </div>
-          </div>
-          <div className="sw-kpi-value-row">
-            <div className="sw-kpi-value">
-              {activitiesLoading ? "..." : overdueActivitiesCount}
-            </div>
-          </div>
-          <div className="sw-kpi-label">Overdue Tasks</div>
-          <Link to={`${basePath}/activities`} className="sw-kpi-link">
-            Resolve Overdue &rarr;
-          </Link>
-        </div>
-      </div>
-
-      {/* ─── Row 3: Live Analytical Donut Charts ─── */}
+      {/* ─── Row 2: Signature 3-Card Insights Row ─── */}
       <div className="sw-charts-grid">
-        {/* Chart 1: Projects by Status */}
+        {/* Card 1: Sales & Follow-ups */}
         <div className="sw-chart-card">
           <div className="sw-chart-card-header">
-            <h2 className="sw-chart-title">Projects by Status</h2>
+            <div className="sw-card-title-with-icon">
+              <ChartColumn size={16} className="sw-card-title-icon tone-blue" aria-hidden="true" />
+              <h2 className="sw-chart-title">Sales &amp; Follow-ups</h2>
+            </div>
+            <Link to={`${basePath}/deals`} className="sw-view-all-link">
+              View Details &rarr;
+            </Link>
+          </div>
+          <div className="sw-donut-container">
+            <div className="sw-donut-wrapper">
+              <Suspense fallback={<div style={{ height: 170 }} />}>
+                <StatusDonut
+                  data={salesFollowupsData}
+                  noun="Records"
+                  emptyColor={emptyPlaceholderColor}
+                  onSelect={(name) => {
+                    const target = salesFollowupsData.find((x) => x.name === name);
+                    navigate(target?.to || `${basePath}/deals`);
+                  }}
+                />
+              </Suspense>
+              <div
+                className="sw-donut-center-label is-interactive"
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate(`${basePath}/accounts`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate(`${basePath}/accounts`);
+                  }
+                }}
+                title="View Active Clients"
+              >
+                <div className="sw-donut-center-num">
+                  {accountsLoading ? "..." : activeClientsCount}
+                </div>
+                <div className="sw-donut-center-text">Active Clients</div>
+              </div>
+            </div>
+            <div className="sw-donut-legend">
+              {salesFollowupsData.map((item) => (
+                <div
+                  key={item.name}
+                  className="sw-legend-item is-interactive"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(item.to)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      navigate(item.to);
+                    }
+                  }}
+                >
+                  <div className="sw-legend-left">
+                    <span className="sw-legend-dot" style={{ backgroundColor: item.color }} />
+                    <span className="sw-legend-name">{item.name}</span>
+                  </div>
+                  <div className="sw-legend-right">{item.count}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Revenue Trend */}
+        <div className="sw-chart-card sw-revenue-card">
+          <div className="sw-chart-card-header">
+            <div className="sw-card-title-with-icon">
+              <TrendingUp size={16} className="sw-card-title-icon tone-cyan" aria-hidden="true" />
+              <h2 className="sw-chart-title">Revenue Trend</h2>
+            </div>
+            <select
+              aria-label="Revenue trend timeframe"
+              className="sw-period-select"
+              value={revenueMonths}
+              onChange={(e) => setRevenueMonths(Number(e.target.value) as 6 | 12)}
+            >
+              <option value={6}>Last 6 Months</option>
+              <option value={12}>Last 12 Months</option>
+            </select>
+          </div>
+          <div className="sw-revenue-summary">
+            <div className="sw-revenue-amount">
+              {dealsLoading ? "..." : wonRevenueTotal}
+            </div>
+            <div className="sw-revenue-meta">
+              <span className="sw-revenue-positive">
+                {periodWonDealsCount} won in {revenueMonths}m ({formatCurrencyINR(periodRevenueNumber)})
+              </span>
+              <span className="sw-revenue-sep">&bull;</span>
+              <span>{openDealsCount} open deals</span>
+            </div>
+          </div>
+          <div className="sw-revenue-chart-wrap">
+            <Suspense fallback={<div style={{ height: 155 }} />}>
+              <RevenueTrendChart data={revenueTrendData} isDark={isDark} />
+            </Suspense>
+          </div>
+        </div>
+
+        {/* Card 3: Projects by Status */}
+        <div className="sw-chart-card">
+          <div className="sw-chart-card-header">
+            <div className="sw-card-title-with-icon">
+              <FolderKanban size={16} className="sw-card-title-icon tone-purple" aria-hidden="true" />
+              <h2 className="sw-chart-title">Projects by Status</h2>
+            </div>
             <button
               type="button"
               className="sw-select-filter is-interactive"
@@ -1201,7 +1230,7 @@ export default function SoftwareCompanyDashboard() {
               title="View All Projects"
               aria-label="View All Projects"
             >
-              <span>All Projects &rarr;</span>
+              <span>View All &rarr;</span>
             </button>
           </div>
           {projectsForbidden ? (
@@ -1296,6 +1325,222 @@ export default function SoftwareCompanyDashboard() {
           )}
         </div>
 
+      </div>
+
+      {/* ─── Row 3: Signature 3-Card Recent Feeds ─── */}
+      <div className="sw-feeds-grid">
+        {/* Feed 1: Recent Software Projects */}
+        <div className="sw-feed-card">
+          <div className="sw-table-card-header">
+            <div className="sw-card-title-with-icon">
+              <span className="sw-feed-header-code" aria-hidden="true">&lt;/&gt;</span>
+              <h2 className="sw-table-card-title">Recent Software Projects</h2>
+            </div>
+            <Link to={`${basePath}/software-projects`} className="sw-view-all-link">
+              View All &rarr;
+            </Link>
+          </div>
+          <div className="sw-feed-list">
+            {projectsForbidden ? (
+              <div className="sw-table-restricted-notice">
+                <span><Lock size={14} aria-hidden="true" /> {projectsForbidden}</span>
+                <button type="button" className="sw-btn-retry-inline" onClick={retryProjects}>
+                  Retry
+                </button>
+              </div>
+            ) : projectsError ? (
+              <div className="sw-table-restricted-notice">
+                <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {projectsError.message}</span>
+                <button type="button" className="sw-btn-retry-inline" onClick={retryProjects}>
+                  Retry
+                </button>
+              </div>
+            ) : projectsLoading ? (
+              <div className="sw-feed-empty">Loading projects...</div>
+            ) : recentProjects.length === 0 ? (
+              <div className="sw-feed-empty">
+                No software projects found.
+                <Link to={`${basePath}/software-projects`}>Create a Project</Link>
+              </div>
+            ) : (
+              recentProjects.map((p, idx) => {
+                const st = p.status || "Planned";
+                const badgeClass =
+                  st === "Active"
+                    ? "pill-active"
+                    : st === "Planned"
+                    ? "pill-planned"
+                    : st === "On Hold"
+                    ? "pill-hold"
+                    : st === "Completed"
+                    ? "pill-completed"
+                    : "pill-cancelled";
+                const dotColor = projectDotColors[idx % projectDotColors.length];
+
+                return (
+                  <Link
+                    key={p.id}
+                    to={`${basePath}/software-projects`}
+                    className="sw-feed-row"
+                  >
+                    <span
+                      className="sw-feed-item-badge"
+                      style={{ backgroundColor: `${dotColor}22`, color: dotColor }}
+                      aria-hidden="true"
+                    >
+                      <Briefcase size={15} />
+                    </span>
+                    <div className="sw-feed-main">
+                      <div className="sw-feed-title" title={p.name}>{p.name}</div>
+                      <div className="sw-feed-sub">{getClientNameForProject(p)}</div>
+                    </div>
+                    <div className="sw-feed-right">
+                      <span className={`sw-status-pill ${badgeClass}`}>{st}</span>
+                      <span className="sw-feed-date">{formatDateShort(p.start_date)}</span>
+                    </div>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Feed 2: Recent Requirements */}
+        <div className="sw-feed-card">
+          <div className="sw-table-card-header">
+            <div className="sw-card-title-with-icon">
+              <FileText size={16} className="sw-card-title-icon tone-emerald" aria-hidden="true" />
+              <h2 className="sw-table-card-title">Recent Requirements</h2>
+            </div>
+            <Link to={`${basePath}/software-requirements`} className="sw-view-all-link">
+              View All &rarr;
+            </Link>
+          </div>
+          <div className="sw-feed-list">
+            {requirementsForbidden ? (
+              <div className="sw-table-restricted-notice">
+                <span><Lock size={14} aria-hidden="true" /> {requirementsForbidden}</span>
+                <button type="button" className="sw-btn-retry-inline" onClick={retryRequirements}>
+                  Retry
+                </button>
+              </div>
+            ) : requirementsError ? (
+              <div className="sw-table-restricted-notice">
+                <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {requirementsError.message}</span>
+                <button type="button" className="sw-btn-retry-inline" onClick={retryRequirements}>
+                  Retry
+                </button>
+              </div>
+            ) : requirementsLoading ? (
+              <div className="sw-feed-empty">Loading requirements...</div>
+            ) : recentRequirements.length === 0 ? (
+              <div className="sw-feed-empty">
+                No software requirements found.
+                <Link to={`${basePath}/software-requirements`}>Create a Requirement</Link>
+              </div>
+            ) : (
+              recentRequirements.map((r) => {
+                const st = r.status || "New";
+                const badgeClass =
+                  st === "Discovery"
+                    ? "pill-discovery"
+                    : st === "Estimating"
+                    ? "pill-estimating"
+                    : st === "New"
+                    ? "pill-new"
+                    : st === "Proposal"
+                    ? "pill-proposal"
+                    : st === "Approved"
+                    ? "pill-approved"
+                    : "pill-default";
+
+                return (
+                  <Link
+                    key={r.id}
+                    to={`${basePath}/software-requirements`}
+                    className="sw-feed-row"
+                  >
+                    <span className="sw-feed-item-badge tone-blue" aria-hidden="true">
+                      <FileText size={15} />
+                    </span>
+                    <div className="sw-feed-main">
+                      <div className="sw-feed-title" title={r.title}>{r.title}</div>
+                      <div className="sw-feed-sub">{getClientNameForRequirement(r)}</div>
+                    </div>
+                    <div className="sw-feed-right">
+                      <span className={`sw-status-pill ${badgeClass}`}>{st}</span>
+                    </div>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Feed 3: Upcoming Tasks */}
+        <div className="sw-feed-card">
+          <div className="sw-table-card-header">
+            <div className="sw-card-title-with-icon">
+              <CheckCircle2 size={16} className="sw-card-title-icon tone-purple" aria-hidden="true" />
+              <h2 className="sw-table-card-title">Upcoming Tasks</h2>
+              {overdueActivitiesCount > 0 && (
+                <span className="sw-mini-alert-pill">{overdueActivitiesCount} overdue</span>
+              )}
+            </div>
+            <Link to={`${basePath}/activities`} className="sw-view-all-link">
+              View All &rarr;
+            </Link>
+          </div>
+          <div className="sw-feed-list">
+            {activitiesLoading ? (
+              <div className="sw-feed-empty">Loading tasks...</div>
+            ) : upcomingTasks.length === 0 ? (
+              <div className="sw-feed-empty">
+                {completedActivitiesCount > 0
+                  ? `${completedActivitiesCount} completed — no upcoming tasks.`
+                  : "No upcoming tasks scheduled."}
+                <Link to={`${basePath}/activities`}>Schedule Task</Link>
+              </div>
+            ) : (
+              upcomingTasks.map((act) => {
+                const isOverdue = Boolean(act.due_date && new Date(act.due_date) < new Date());
+                const priorityTone =
+                  act.priority === "High" || isOverdue
+                    ? "tone-amber"
+                    : act.priority === "Low"
+                    ? "tone-emerald"
+                    : "tone-blue";
+
+                return (
+                  <Link
+                    key={act.id}
+                    to={`${basePath}/activities`}
+                    className="sw-feed-row"
+                  >
+                    <span className={`sw-feed-item-badge ${priorityTone}`} aria-hidden="true">
+                      <Clock size={15} />
+                    </span>
+                    <div className="sw-feed-main">
+                      <div className="sw-feed-title" title={act.title}>{act.title}</div>
+                      <div className="sw-feed-sub">
+                        {act.activity_type} &bull; {act.status}
+                      </div>
+                    </div>
+                    <div className="sw-feed-right">
+                      <span className={`sw-feed-due ${isOverdue ? "is-overdue" : ""}`}>
+                        {formatDueChip(act.due_date)}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Row 4: Pipeline & Estimates Deep-Dive ─── */}
+      <div className="sw-charts-grid sw-secondary-grid">
         {/* Chart 2: Requirements by Status */}
         <div className="sw-chart-card">
           <div className="sw-chart-card-header">
@@ -1507,214 +1752,13 @@ export default function SoftwareCompanyDashboard() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* ─── Bottom Section: 3 Compact Tables (Live Data Only) ─── */}
-      <div className="sw-tables-grid">
-        {/* Table 1: Recent Software Projects */}
-        <div className="sw-table-card">
-          <div className="sw-table-card-header">
-            <h2 className="sw-table-card-title">Recent Software Projects</h2>
-            <Link to={`${basePath}/software-projects`} className="sw-view-all-link">
-              View All
-            </Link>
-          </div>
-          <div className="sw-table-responsive">
-            <table className="sw-compact-table">
-              <thead>
-                <tr>
-                  <th>Project Name</th>
-                  <th>Client</th>
-                  <th>Status</th>
-                  <th>Start Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {projectsForbidden ? (
-                  <tr>
-                    <td colSpan={4}>
-                      <div className="sw-table-restricted-notice">
-                        <span><Lock size={14} aria-hidden="true" /> {projectsForbidden}</span>
-                        <button
-                          type="button"
-                          className="sw-btn-retry-inline"
-                          onClick={retryProjects}
-                        >
-                          Retry
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : projectsError ? (
-                  <tr>
-                    <td colSpan={4}>
-                      <div className="sw-table-restricted-notice">
-                        <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {projectsError.message}</span>
-                        <button
-                          type="button"
-                          className="sw-btn-retry-inline"
-                          onClick={retryProjects}
-                        >
-                          Retry
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : projectsLoading ? (
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: "center", padding: "20px" }}>
-                      Loading projects...
-                    </td>
-                  </tr>
-                ) : (
-                  recentProjects.map((p, idx) => {
-                    const dotColor = projectDotColors[idx % projectDotColors.length];
-                    const st = p.status || "Planned";
-                    const badgeClass =
-                      st === "Active"
-                        ? "pill-active"
-                        : st === "Planned"
-                        ? "pill-planned"
-                        : st === "On Hold"
-                        ? "pill-hold"
-                        : st === "Completed"
-                        ? "pill-completed"
-                        : "pill-cancelled";
-
-                    return (
-                      <tr key={p.id}>
-                        <td className="sw-cell-title">
-                          <span className="sw-project-dot" style={{ backgroundColor: dotColor }} />
-                          <span className="sw-title-text" title={p.name}>
-                            {p.name}
-                          </span>
-                        </td>
-                        <td className="sw-cell-client">{getClientNameForProject(p)}</td>
-                        <td>
-                          <span className={`sw-status-pill ${badgeClass}`}>{st}</span>
-                        </td>
-                        <td className="sw-cell-date">{formatDateShort(p.start_date)}</td>
-                      </tr>
-                    );
-                  })
-                )}
-                {!projectsForbidden && !projectsError && !projectsLoading && recentProjects.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="sw-empty-cell">
-                      No software projects found.
-                      <Link to={`${basePath}/software-projects`}>Create a Project</Link>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Table 2: Recent Requirements */}
-        <div className="sw-table-card">
-          <div className="sw-table-card-header">
-            <h2 className="sw-table-card-title">Recent Requirements</h2>
-            <Link to={`${basePath}/software-requirements`} className="sw-view-all-link">
-              View All
-            </Link>
-          </div>
-          <div className="sw-table-responsive">
-            <table className="sw-compact-table">
-              <thead>
-                <tr>
-                  <th>Title</th>
-                  <th>Client</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requirementsForbidden ? (
-                  <tr>
-                    <td colSpan={3}>
-                      <div className="sw-table-restricted-notice">
-                        <span><Lock size={14} aria-hidden="true" /> {requirementsForbidden}</span>
-                        <button
-                          type="button"
-                          className="sw-btn-retry-inline"
-                          onClick={retryRequirements}
-                        >
-                          Retry
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : requirementsError ? (
-                  <tr>
-                    <td colSpan={3}>
-                      <div className="sw-table-restricted-notice">
-                        <span className="sw-table-error-text"><TriangleAlert size={14} aria-hidden="true" /> {requirementsError.message}</span>
-                        <button
-                          type="button"
-                          className="sw-btn-retry-inline"
-                          onClick={retryRequirements}
-                        >
-                          Retry
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ) : requirementsLoading ? (
-                  <tr>
-                    <td colSpan={3} style={{ textAlign: "center", padding: "20px" }}>
-                      Loading requirements...
-                    </td>
-                  </tr>
-                ) : (
-                  recentRequirements.map((r) => {
-                    const st = r.status || "New";
-                    const badgeClass =
-                      st === "Discovery"
-                        ? "pill-discovery"
-                        : st === "Estimating"
-                        ? "pill-estimating"
-                        : st === "New"
-                        ? "pill-new"
-                        : st === "Proposal"
-                        ? "pill-proposal"
-                        : st === "Approved"
-                        ? "pill-approved"
-                        : "pill-default";
-
-                    return (
-                      <tr key={r.id}>
-                        <td className="sw-cell-title">
-                          <span className="sw-title-text" title={r.title}>
-                            {r.title}
-                          </span>
-                        </td>
-                        <td className="sw-cell-client">{getClientNameForRequirement(r)}</td>
-                        <td>
-                          <span className={`sw-status-pill ${badgeClass}`}>{st}</span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-                {!requirementsForbidden && !requirementsError && !requirementsLoading && recentRequirements.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="sw-empty-cell">
-                      No software requirements found.
-                      <Link to={`${basePath}/software-requirements`}>Create a Requirement</Link>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
         {/* Table 3: Recent Estimates */}
         <div className="sw-table-card">
           <div className="sw-table-card-header">
             <h2 className="sw-table-card-title">Recent Estimates</h2>
             <Link to={`${basePath}/software-estimates`} className="sw-view-all-link">
-              View All
+              View All &rarr;
             </Link>
           </div>
           <div className="sw-table-responsive">

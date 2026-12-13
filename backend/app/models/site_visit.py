@@ -74,3 +74,13 @@ class SiteVisit(Base):
         default=utcnow_naive,
         onupdate=utcnow_naive,
     )
+
+
+def ensure_site_visit_images_table(engine) -> None:
+    """Idempotently create site_visit_images table if missing in an existing database."""
+    try:
+        from app.models.site_visit_image import SiteVisitImage
+
+        SiteVisitImage.__table__.create(bind=engine, checkfirst=True)
+    except Exception:
+        pass

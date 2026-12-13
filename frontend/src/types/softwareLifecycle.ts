@@ -49,6 +49,7 @@ export interface ProjectPhaseUpdate {
   description?: string | null;
   planned_start_date?: string | null;
   planned_end_date?: string | null;
+  planned_duration_days?: number | null;
   actual_start_date?: string | null;
   actual_completion_date?: string | null;
   status?: ProjectPhaseStatus;
@@ -78,10 +79,17 @@ export interface ProjectTask {
   actual_hours: number;
   is_billable: boolean;
   is_customer_visible: boolean;
+  external_system?: string | null;
+  external_id?: string | null;
+  external_url?: string | null;
 }
 
 export interface ProjectTaskCreate {
   phase_id?: string | null;
+  sprint_id?: string | null;
+  parent_task_id?: string | null;
+  change_request_id?: string | null;
+  activity_id?: string | null;
   title: string;
   description?: string | null;
   priority?: LifecyclePriority;
@@ -95,9 +103,13 @@ export interface ProjectTaskCreate {
 
 export interface ProjectTaskUpdate {
   phase_id?: string | null;
+  sprint_id?: string | null;
   title?: string;
+  description?: string | null;
   priority?: LifecyclePriority;
   status?: ProjectTaskStatus;
+  assigned_user_id?: string | null;
+  start_date?: string | null;
   due_date?: string | null;
   estimated_hours?: number;
   is_billable?: boolean;
@@ -192,6 +204,7 @@ export interface ChangeRequestCreate {
   description: string;
   reason?: string | null;
   priority?: LifecyclePriority;
+  attachments?: string[] | null;
 }
 
 export interface ChangeRequestImpactUpdate {
@@ -383,6 +396,7 @@ export interface SlaPolicyCreate {
   business_hours_start?: number;
   business_hours_end?: number;
   business_days?: number[];
+  escalation_user_id?: string | null;
 }
 
 export const SOFTWARE_TICKET_TYPES = [
@@ -401,9 +415,12 @@ export interface SoftwareSupportTicketCreate {
   ticket_type?: SoftwareTicketType;
   priority?: LifecyclePriority;
   severity?: SlaSeverity;
+  software_contract_id?: string | null;
   software_project_id?: string | null;
   warranty_id?: string | null;
   amc_id?: string | null;
+  account_id?: string | null;
+  contact_id?: string | null;
 }
 
 export interface SoftwareSupportTicketCreated {

@@ -867,7 +867,7 @@ export default function Bookings() {
     try {
       const data = await getOverdueCollections();
       if (data && Array.isArray(data.installments)) {
-        setOverdueInstallments(data.installments as any);
+        setOverdueInstallments(data.installments);
       } else {
         setOverdueInstallments([]);
       }

@@ -119,7 +119,7 @@ export interface PortalProfileResponse {
   contact: {
     id: string;
     full_name: string;
-    email?: string;
+    email?: string | null;
     phone?: string | null;
     job_title?: string | null;
     address?: string | null;
@@ -264,6 +264,7 @@ export interface PortalEstimate {
   total_amount: number | string;
   status: string;
   terms_and_conditions: string | null;
+  notes?: string | null;
   created_at: string;
   updated_at: string;
   items: PortalEstimateItem[];
@@ -308,6 +309,7 @@ export interface PortalContract {
   payment_terms: string | null;
   milestone_billing_mode: string;
   terms_and_conditions: string | null;
+  notes?: string | null;
   created_at: string;
   updated_at: string;
   payment_milestones: PortalContractMilestone[];
@@ -339,6 +341,7 @@ export interface PortalProject {
   deliverables: string;
   status: string;
   priority: string;
+  budget?: number | string;
   currency: string;
   start_date: string | null;
   target_end_date: string | null;

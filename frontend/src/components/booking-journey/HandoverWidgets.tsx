@@ -5,7 +5,6 @@ import {
   updateStaffHandover,
 } from "../../services/customerBookingWorkflowService";
 import { acknowledgeHandover } from "../../services/customerPortalJourneyService";
-import { getUsers } from "../../services/userService";
 import { getApiErrorMessage } from "../../utils/apiError";
 import { formatBookingDateTime, parseBackendDate } from "../../utils/bookingJourney";
 import {
@@ -21,7 +20,6 @@ import type {
   PortalHandover,
   StaffHandover,
 } from "../../types/customerBookingJourney";
-import type { User } from "../../types/user";
 import "../../pages/insights/CrmInsights.css";
 import "./BookingJourney.css";
 
@@ -47,11 +45,11 @@ const formatTime = (value: string | null): string => {
 };
 
 /** Staff may only edit an open handover. */
-const isOpen = (status: string) => status !== "Completed" && status !== "Cancelled";
+const isOpen = (status: string) => status !== "Completed";
 
 /* ─── Staff section ─── */
 
-type StaffModal = "schedule" | "reschedule" | "cancel" | "complete" | null;
+type StaffModal = "schedule" | "reschedule" | "complete" | null;
 
 export function StaffHandoverSection({
   detail,
@@ -180,11 +178,8 @@ export function StaffHandoverSection({
             items={[
               { label: "Date", value: formatDate(handover.scheduled_at) },
               { label: "Time", value: formatTime(handover.scheduled_at) },
-              { label: "Location", value: handover.location ?? "—" },
-              {
-                label: "Assigned staff",
-                value: handover.assigned_to_name ? `${handover.assigned_to_name}${handover.assigned_to_phone ? ` · ${handover.assigned_to_phone}` : ""}` : "—",
-              },
+              { label: "Condition", value: handover.property_condition ?? "—" },
+              { label: "Keys", value: handover.keys_handed_over ?? "—" },
               {
                 label: "Customer acknowledgement",
                 value: handover.customer_acknowledged_at ? `Acknowledged ${formatBookingDateTime(handover.customer_acknowledged_at)}` : "Not yet",
@@ -194,24 +189,14 @@ export function StaffHandoverSection({
           />
 
           <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-            {handover.instructions && (
+            {handover.handover_remarks && (
               <div className="bj-note" style={{ whiteSpace: "pre-wrap" }}>
-                <strong>Instructions shown to the customer:</strong> {handover.instructions}
+                <strong>Handover remarks:</strong> {handover.handover_remarks}
               </div>
             )}
             {handover.staff_notes && (
               <div className="bj-note bj-warn" style={{ whiteSpace: "pre-wrap" }}>
                 <strong>Internal notes:</strong> {handover.staff_notes}
-              </div>
-            )}
-            {handover.cancellation_reason && handover.status === "Cancelled" && (
-              <div className="bj-note bj-warn" style={{ whiteSpace: "pre-wrap" }}>
-                <strong>Cancellation reason:</strong> {handover.cancellation_reason}
-              </div>
-            )}
-            {handover.completion_remarks && (
-              <div className="bj-note" style={{ whiteSpace: "pre-wrap" }}>
-                <strong>Completion remarks:</strong> {handover.completion_remarks}
               </div>
             )}
           </div>
@@ -241,7 +226,7 @@ export function StaffHandoverSection({
 
           {canManage && handover.status !== "Completed" && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
-              {(handover.status === "Scheduled" || handover.status === "Rescheduled" || handover.status === "On Hold") && (
+              {(handover.status === "Scheduled" || handover.status === "On Hold") && (
                 <button className="btn-primary" disabled={busy} onClick={() => void act({ status: "In Progress" }, "Handover started.")}>
                   Start handover
                 </button>
@@ -261,19 +246,14 @@ export function StaffHandoverSection({
                   </button>
                 </>
               )}
-              {(handover.status === "Scheduled" || handover.status === "Rescheduled") && (
+              {handover.status === "Scheduled" && (
                 <button className="btn-secondary" disabled={busy} onClick={() => void act({ status: "On Hold" }, "Handover put on hold.")}>
                   Put on hold
                 </button>
               )}
               <button className="btn-secondary" disabled={busy} onClick={() => setModal("reschedule")}>
-                {handover.status === "Cancelled" ? "Schedule again" : "Reschedule"}
+                Reschedule
               </button>
-              {handover.status !== "Cancelled" && (
-                <button className="btn-secondary" disabled={busy} onClick={() => setModal("cancel")}>
-                  Cancel handover
-                </button>
-              )}
             </div>
           )}
         </>
@@ -285,7 +265,6 @@ export function StaffHandoverSection({
       {modal === "reschedule" && handover && bookingId && (
         <ScheduleModal mode="reschedule" bookingId={bookingId} handover={handover} onClose={() => setModal(null)} onDone={done} />
       )}
-      {modal === "cancel" && handover && <CancelModal handover={handover} onClose={() => setModal(null)} onDone={done} />}
       {modal === "complete" && handover && eligibility && (
         <CompleteModal handover={handover} eligibility={eligibility} onClose={() => setModal(null)} onDone={done} />
       )}
@@ -310,25 +289,13 @@ function ScheduleModal({
   const tomorrow = new Date(Date.now() + 24 * 3_600_000);
   const [date, setDate] = useState(existing && existing.getTime() > Date.now() ? toDateInput(existing) : toDateInput(tomorrow));
   const [time, setTime] = useState(existing ? toTimeInput(existing) : "11:00");
-  const [location, setLocation] = useState(handover?.location ?? "");
-  const [assignedTo, setAssignedTo] = useState(handover?.assigned_to ?? "");
-  const [instructions, setInstructions] = useState(handover?.instructions ?? "");
+  const [propertyCondition, setPropertyCondition] = useState(handover?.property_condition ?? "");
+  const [keysHandedOver, setKeysHandedOver] = useState(handover?.keys_handed_over ?? "");
+  const [remarks, setRemarks] = useState(handover?.handover_remarks ?? "");
   const [notes, setNotes] = useState(handover?.staff_notes ?? "");
-  const [staff, setStaff] = useState<User[] | null>(null);
-  const [staffError, setStaffError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getUsers()
-      .then((users) => !cancelled && setStaff(users.filter((u) => !u.status || u.status.toLowerCase() === "active")))
-      .catch((err) => !cancelled && setStaffError(getApiErrorMessage(err, "Could not load staff members.")));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -337,8 +304,6 @@ function ScheduleModal({
     if (!date) next.date = "Choose the handover date.";
     if (!time) next.time = "Choose the handover time.";
     if (iso && new Date(iso).getTime() <= Date.now()) next.date = "The handover must be scheduled in the future.";
-    if (location.trim().length < 3) next.location = "Enter the handover location.";
-    if (!assignedTo) next.assignedTo = "Assign a responsible staff member.";
     setErrors(next);
     if (Object.keys(next).length > 0 || !iso) return;
 
@@ -348,19 +313,19 @@ function ScheduleModal({
       if (mode === "schedule") {
         await scheduleStaffHandover(bookingId, {
           scheduled_at: iso,
-          location: location.trim(),
-          assigned_to: assignedTo,
-          instructions: instructions.trim() || null,
+          property_condition: propertyCondition.trim() || null,
+          keys_handed_over: keysHandedOver.trim() || null,
+          handover_remarks: remarks.trim() || null,
           staff_notes: notes.trim() || null,
         });
         await onDone("Handover scheduled. The customer can now see it in their portal.");
       } else if (handover) {
         await updateStaffHandover(handover.id, {
-          status: "Rescheduled",
+          status: "Scheduled",
           scheduled_at: iso,
-          location: location.trim(),
-          assigned_to: assignedTo,
-          instructions: instructions.trim() || null,
+          property_condition: propertyCondition.trim() || null,
+          keys_handed_over: keysHandedOver.trim() || null,
+          handover_remarks: remarks.trim() || null,
           staff_notes: notes.trim() || null,
         });
         await onDone("Handover rescheduled. The customer has been notified.");
@@ -389,65 +354,17 @@ function ScheduleModal({
           <input id="ho-time" type="time" className="ins-prob-input" style={inputStyle} value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
       </div>
-      <Field id="ho-location" label="Location" error={errors.location}>
-        <input id="ho-location" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} maxLength={300} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Site office, Tower B, ground floor" />
+      <Field id="ho-condition" label="Property condition">
+        <input id="ho-condition" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} maxLength={50} value={propertyCondition} onChange={(e) => setPropertyCondition(e.target.value)} placeholder="e.g. Ready / Verified" />
       </Field>
-      <Field id="ho-staff" label="Responsible staff member" error={errors.assignedTo || staffError || undefined}>
-        <select id="ho-staff" className="filter-select" style={inputStyle} value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} disabled={staff === null && !staffError}>
-          <option value="">{staff === null && !staffError ? "Loading staff…" : "Select staff member"}</option>
-          {(staff ?? []).map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.full_name}
-              {u.role ? ` (${u.role})` : ""}
-            </option>
-          ))}
-        </select>
+      <Field id="ho-keys" label="Keys / access cards">
+        <input id="ho-keys" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} maxLength={2000} value={keysHandedOver} onChange={(e) => setKeysHandedOver(e.target.value)} placeholder="e.g. 2 main keys, 2 access fobs" />
       </Field>
-      <Field id="ho-instructions" label="Instructions for the customer" hint="Shown to the customer in their portal (what to bring, parking, who to ask for).">
-        <textarea id="ho-instructions" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} rows={3} maxLength={5000} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+      <Field id="ho-instructions" label="Handover remarks" hint="Visible to the customer on the handover record.">
+        <textarea id="ho-instructions" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} rows={3} maxLength={5000} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
       </Field>
       <Field id="ho-notes" label="Internal notes" hint="Never shown to the customer.">
         <textarea id="ho-notes" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-    </ActionDialog>
-  );
-}
-
-function CancelModal({
-  handover,
-  onClose,
-  onDone,
-}: {
-  handover: StaffHandover;
-  onClose: () => void;
-  onDone: (message: string) => void | Promise<void>;
-}) {
-  const [reason, setReason] = useState("");
-  const [fieldError, setFieldError] = useState<string | undefined>();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (reason.trim().length < 3) {
-      setFieldError("Enter the reason for cancelling.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await updateStaffHandover(handover.id, { status: "Cancelled", cancellation_reason: reason.trim() });
-      await onDone("Handover cancelled. The customer has been notified.");
-    } catch (err) {
-      setError(getApiErrorMessage(err, "The handover could not be cancelled."));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <ActionDialog title="Cancel handover" titleId="handover-cancel-title" error={error} busy={busy} submitLabel="Cancel handover" submitClass="btn-primary" onClose={onClose} onSubmit={submit}>
-      <Field id="ho-cancel" label="Reason" error={fieldError} hint="The customer sees this reason.">
-        <textarea id="ho-cancel" className="ins-prob-input" style={{ ...inputStyle, textAlign: "left" }} rows={3} maxLength={5000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </ActionDialog>
   );
@@ -487,7 +404,7 @@ function CompleteModal({
   onClose: () => void;
   onDone: (message: string) => void | Promise<void>;
 }) {
-  const [remarks, setRemarks] = useState(handover.completion_remarks ?? "");
+  const [remarks, setRemarks] = useState(handover.handover_remarks ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -501,7 +418,7 @@ function CompleteModal({
     setBusy(true);
     setError(null);
     try {
-      await updateStaffHandover(handover.id, { status: "Completed", completion_remarks: remarks.trim() || null });
+      await updateStaffHandover(handover.id, { status: "Completed", handover_remarks: remarks.trim() || null });
       await onDone("Handover completed. The booking journey now shows Property handover as completed.");
     } catch (err) {
       setError(explainHandoverCompletionError(getApiErrorMessage(err, "The handover could not be completed."), eligibility));
@@ -600,30 +517,16 @@ export function PortalHandoverCard({
             items={[
               { label: "Date", value: formatDate(handover.scheduled_at) },
               { label: "Time", value: formatTime(handover.scheduled_at) },
-              { label: "Location", value: handover.location ?? "To be confirmed" },
-              {
-                label: "Your contact",
-                value: handover.assigned_to_name ? `${handover.assigned_to_name}${handover.assigned_to_phone ? ` · ${handover.assigned_to_phone}` : ""}` : "To be confirmed",
-              },
+              { label: "Property condition", value: handover.property_condition ?? "To be confirmed" },
+              { label: "Keys / access", value: handover.keys_handed_over ?? "To be confirmed" },
               ...(handover.completed_at ? [{ label: "Completed on", value: formatBookingDateTime(handover.completed_at) }] : []),
               ...(handover.customer_acknowledged_at ? [{ label: "You acknowledged", value: formatBookingDateTime(handover.customer_acknowledged_at) }] : []),
             ]}
           />
 
-          {handover.status === "Cancelled" && (
-            <div className="bj-note bj-warn" style={{ marginTop: 12, whiteSpace: "pre-wrap" }}>
-              <strong>This handover was cancelled.</strong>
-              {handover.cancellation_reason ? ` ${handover.cancellation_reason}` : ""} We will share a new date soon.
-            </div>
-          )}
-          {handover.instructions && handover.status !== "Cancelled" && (
+          {handover.handover_remarks && (
             <div className="bj-note" style={{ marginTop: 12, whiteSpace: "pre-wrap" }}>
-              <strong>Instructions:</strong> {handover.instructions}
-            </div>
-          )}
-          {handover.completion_remarks && (
-            <div className="bj-note" style={{ marginTop: 12, whiteSpace: "pre-wrap" }}>
-              <strong>Notes from our team:</strong> {handover.completion_remarks}
+              <strong>Notes from our team:</strong> {handover.handover_remarks}
             </div>
           )}
 

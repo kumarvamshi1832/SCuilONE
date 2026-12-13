@@ -97,16 +97,20 @@ def notify_software_customer(
             )
         if send_email:
             for em in emails:
-                enqueue_outbox_event(
-                    db,
-                    channel="email",
-                    event_type=event_type[:80],
-                    title=title[:200],
-                    message=message,
-                    tenant_id=tenant_id,
-                    recipient_email=em[:255],
-                    idempotency_key=f"{event_type}:{related_record_id}:{em}:{uuid.uuid4().hex[:8]}",
-                )
+                try:
+                    with db.begin_nested():
+                        enqueue_outbox_event(
+                            db,
+                            channel="email",
+                            event_type=event_type[:80],
+                            title=title[:200],
+                            message=message,
+                            tenant_id=tenant_id,
+                            recipient_email=em[:255],
+                            idempotency_key=f"{event_type}:{related_record_id}:{em}:{uuid.uuid4().hex[:8]}",
+                        )
+                except Exception:
+                    logger.exception("Outbox enqueue failed for %s (%s)", event_type, em)
                 if os.getenv("SCUILONE_DISABLE_LIVE_SMTP", "0") != "1":
                     try:
                         send_notification_email(em, title, message)
@@ -131,10 +135,23 @@ def notify_software_staff(
     if not user_id:
         return
     try:
+        from app.models.user import User
+
+        recipient = (
+            db.query(User)
+            .filter(
+                User.id == user_id,
+                User.tenant_id == tenant_id,
+                User.status == "Active",
+            )
+            .first()
+        )
+        if not recipient:
+            return
         db.add(
             Notification(
                 tenant_id=tenant_id,
-                recipient_user_id=user_id,
+                recipient_user_id=recipient.id,
                 workflow_id=None,
                 title=title[:200],
                 message=message,
@@ -146,3 +163,53 @@ def notify_software_staff(
         )
     except Exception:
         logger.exception("Non-blocking staff notification failed for %s (%s)", event_type, related_record_id)
+
+
+def notify_software_staff_with_fallback(
+    db: Session,
+    *,
+    tenant_id: UUID,
+    candidate_user_ids: list[UUID | None],
+    title: str,
+    message: str,
+    event_type: str,
+    related_module: str,
+    related_record_id: UUID,
+) -> None:
+    """Notify the first active candidate staff member, or fall back to active tenant staff if none match."""
+    from app.models.user import User
+
+    seen: set[UUID] = set()
+    active_ids: list[UUID] = []
+    for uid in candidate_user_ids:
+        if uid and uid not in seen:
+            seen.add(uid)
+            user_row = (
+                db.query(User.id)
+                .filter(User.id == uid, User.tenant_id == tenant_id, User.status == "Active")
+                .first()
+            )
+            if user_row:
+                active_ids.append(user_row[0])
+
+    if not active_ids:
+        fallback = (
+            db.query(User.id)
+            .filter(User.tenant_id == tenant_id, User.status == "Active")
+            .order_by(User.created_at.asc())
+            .first()
+        )
+        if fallback:
+            active_ids.append(fallback[0])
+
+    for uid in active_ids:
+        notify_software_staff(
+            db,
+            tenant_id=tenant_id,
+            user_id=uid,
+            title=title,
+            message=message,
+            event_type=event_type,
+            related_module=related_module,
+            related_record_id=related_record_id,
+        )

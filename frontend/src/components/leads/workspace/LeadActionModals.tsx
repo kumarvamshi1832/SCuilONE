@@ -2,9 +2,11 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import CrmFormModal from "../../common/CrmFormModal";
 import { createActivity } from "../../../services/activityService";
 import { getLead, updateLead } from "../../../services/leadService";
+import { completeMeeting, createMeeting, logQuickCall } from "../../../services/softwareMeetingService";
 import type { Lead } from "../../../types/lead";
 import type { User } from "../../../types/user";
 import type { ActivityPriority } from "../../../types/activity";
+import { MEETING_TYPES as SOFTWARE_MEETING_TYPES, type MeetingType, type SoftwareMeeting } from "../../../types/softwareMeeting";
 import { getApiErrorMessage } from "../../../utils/apiError";
 import {
   appendNote,
@@ -13,11 +15,9 @@ import {
   CALL_STATUSES,
   encodeDetails,
   FOLLOW_UP_TYPES,
-  MEETING_TYPES,
   NOTE_CATEGORIES,
   toDateInput,
   toNaiveUtc,
-  toTimeInput,
 } from "../../../utils/leadWorkspace";
 
 export interface WorkspaceUser {
@@ -171,51 +171,50 @@ const options = (values: readonly string[]) =>
 /* ───────────── Log call ───────────── */
 
 export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
-  const now = new Date();
   const [form, setForm] = useState({
     phone: lead.phone || "",
     direction: "Outgoing",
-    date: toDateInput(now),
-    time: toTimeInput(now),
-    duration: "",
+    duration: "5",
     status: "Connected",
     outcome: "",
     summary: "",
+    nextStep: "",
+    createFollowUp: false,
     followUp: "",
     notes: "",
   });
   const { busy, error, setError, run } = useSubmit();
-  const set = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
+  const set = (key: keyof typeof form, value: string | boolean) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
 
   const submit = () => {
-    const when = local(form.date, form.time);
-    if (Number.isNaN(when.getTime())) return setError("Enter the date and time of the call.");
-    if (when.getTime() > Date.now() + 60000) return setError("A logged call cannot be in the future.");
     if (!form.outcome) return setError("Select the call outcome.");
+    const parsedDuration = form.duration.trim() ? Number(form.duration) : 1;
+    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 480) {
+      return setError("Duration must be a whole number between 1 and 480 minutes.");
+    }
     const followUpAt = form.followUp ? new Date(form.followUp) : null;
-    if (followUpAt && followUpAt.getTime() <= Date.now()) return setError("The next follow-up must be in the future.");
+    if (followUpAt && followUpAt.getTime() <= Date.now()) {
+      return setError("The next follow-up must be in the future.");
+    }
+
+    const metaParts = [
+      form.phone.trim() ? `Phone: ${form.phone.trim()}` : "",
+      form.status ? `Call status: ${form.status}` : "",
+    ].filter(Boolean);
+    const combinedNotes = [metaParts.join(" | "), form.summary.trim(), form.notes.trim()]
+      .filter(Boolean)
+      .join("\n\n");
 
     void run(async () => {
-      await createActivity({
-        title: `${form.direction} call - ${form.outcome}`,
-        activity_type: "Call",
-        status: "Completed",
-        due_date: toNaiveUtc(when),
-        assigned_to: me.userId || null,
+      await logQuickCall({
+        subject: `${form.direction} call - ${form.outcome}`.slice(0, 255),
+        outcome: form.outcome,
+        actual_duration_minutes: parsedDuration,
+        notes: combinedNotes || null,
+        next_step: form.nextStep.trim() || null,
+        create_follow_up_task: !followUpAt && form.createFollowUp && Boolean(form.nextStep.trim()),
         lead_id: lead.id,
-        description: encodeDetails(
-          [
-            ["Direction", form.direction],
-            ["Phone", form.phone],
-            ["Call status", form.status],
-            ["Outcome", form.outcome],
-            ["Duration", form.duration ? `${form.duration} min` : ""],
-          ],
-          [
-            ["Summary", form.summary],
-            ["Notes", form.notes],
-          ]
-        ),
       });
 
       // The call is saved at this point, so a follow-up failure must not invite a second submit.
@@ -223,7 +222,7 @@ export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
       if (followUpAt) {
         try {
           await createActivity({
-            title: `Follow up with ${lead.full_name}`.slice(0, 200),
+            title: (form.nextStep.trim() || `Follow up with ${lead.full_name}`).slice(0, 200),
             activity_type: "Task",
             due_date: toNaiveUtc(followUpAt),
             assigned_to: me.userId || lead.assigned_to || null,
@@ -244,7 +243,7 @@ export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
   return (
     <ModalFrame
       title="Log Call"
-      description="Records a call that already happened. No call is placed from here."
+      description="Records a quick call log on this lead and marks first contact."
       formId="lead-call-form"
       submitLabel="Save call"
       busy={busy}
@@ -268,14 +267,8 @@ export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
           {options(CALL_STATUSES)}
         </select>
       </Field>
-      <Field id="call-date" label="Call date" required>
-        <input id="call-date" type="date" value={form.date} max={toDateInput(now)} onChange={(e) => set("date", e.target.value)} required />
-      </Field>
-      <Field id="call-time" label="Call time" required>
-        <input id="call-time" type="time" value={form.time} onChange={(e) => set("time", e.target.value)} required />
-      </Field>
-      <Field id="call-duration" label="Duration (minutes)">
-        <input id="call-duration" type="number" min={0} max={1440} step={1} value={form.duration} onChange={(e) => set("duration", e.target.value)} />
+      <Field id="call-duration" label="Duration (minutes)" required>
+        <input id="call-duration" type="number" min={1} max={480} step={1} value={form.duration} onChange={(e) => set("duration", e.target.value)} required />
       </Field>
       <Field id="call-outcome" label="Outcome" required>
         <select id="call-outcome" value={form.outcome} onChange={(e) => set("outcome", e.target.value)} required>
@@ -286,9 +279,25 @@ export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
       <Field id="call-summary" label="Discussion summary" full>
         <textarea id="call-summary" rows={3} value={form.summary} onChange={(e) => set("summary", e.target.value)} maxLength={4000} />
       </Field>
-      <Field id="call-follow-up" label="Next follow-up" help="Creates a follow-up task assigned to you.">
+      <Field id="call-next-step" label="Next step" full>
+        <input id="call-next-step" value={form.nextStep} onChange={(e) => set("nextStep", e.target.value)} placeholder="e.g., Send brochure & cost sheet" maxLength={500} />
+      </Field>
+      <Field id="call-follow-up" label="Follow-up due date (optional)" help="Creates a follow-up task assigned to you at this exact date/time.">
         <input id="call-follow-up" type="datetime-local" value={form.followUp} onChange={(e) => set("followUp", e.target.value)} />
       </Field>
+      {!form.followUp && form.nextStep.trim() && (
+        <Field id="call-auto-followup" label="Quick follow-up task">
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.88rem", cursor: "pointer", paddingTop: 8 }}>
+            <input
+              id="call-auto-followup"
+              type="checkbox"
+              checked={form.createFollowUp}
+              onChange={(e) => set("createFollowUp", e.target.checked)}
+            />
+            Create follow-up task from Next step (due in 2 days)
+          </label>
+        </Field>
+      )}
       <Field id="call-notes" label="Additional notes" full>
         <textarea id="call-notes" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} maxLength={4000} />
       </Field>
@@ -299,17 +308,18 @@ export function CallLogModal({ lead, me, onClose, onSaved }: ActionModalProps) {
 /* ───────────── Meeting ───────────── */
 
 export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalProps) {
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const [form, setForm] = useState({
     title: `Meeting with ${lead.full_name}`.slice(0, 200),
-    type: "Office Meeting",
+    type: "Meeting" as MeetingType,
     record: "Scheduled",
-    date: "",
-    start: "",
-    end: "",
+    date: toDateInput(tomorrow),
+    start: "10:00",
+    end: "11:00",
     location: "",
     assignedTo: lead.assigned_to || me.userId,
     agenda: "",
-    description: "",
+    nextStep: "",
     outcome: "",
   });
   const { busy, error, setError, run } = useSubmit();
@@ -317,7 +327,7 @@ export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalP
   const held = form.record === "Completed";
 
   const submit = () => {
-    if (!form.title.trim()) return setError("Enter a meeting title.");
+    if (form.title.trim().length < 2) return setError("Enter a meeting title (at least 2 characters).");
     const start = local(form.date, form.start);
     const end = local(form.date, form.end);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return setError("Enter the date, start time and end time.");
@@ -326,26 +336,28 @@ export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalP
     if (held && start.getTime() > Date.now()) return setError("A completed meeting cannot be in the future.");
 
     void run(async () => {
-      await createActivity({
-        title: form.title.trim(),
-        activity_type: "Meeting",
-        status: held ? "Completed" : "Pending",
-        due_date: toNaiveUtc(start),
-        assigned_to: form.assignedTo || null,
+      const created = await createMeeting({
+        meeting_type: form.type,
+        subject: form.title.trim(),
+        scheduled_start: toNaiveUtc(start),
+        scheduled_end: toNaiveUtc(end),
+        location_or_link: form.location.trim() || null,
+        notes: form.agenda.trim() || null,
+        next_step: form.nextStep.trim() || null,
+        visible_to_customer: false,
+        owner_id: form.assignedTo || null,
         lead_id: lead.id,
-        description: encodeDetails(
-          [
-            ["Meeting type", form.type],
-            ["Location", form.location],
-            ["Ends", form.end],
-          ],
-          [
-            ["Agenda", form.agenda],
-            ["Description", form.description],
-            ["Outcome notes", held ? form.outcome : ""],
-          ]
-        ),
       });
+      if (held) {
+        const durationMins = Math.max(1, Math.min(1440, Math.round((end.getTime() - start.getTime()) / 60000)));
+        await completeMeeting(created.id, {
+          outcome: form.outcome.trim() || "Completed",
+          actual_duration_minutes: durationMins,
+          notes: form.agenda.trim() || null,
+          next_step: form.nextStep.trim() || null,
+          create_follow_up_task: false,
+        });
+      }
       onSaved(held ? "Meeting recorded" : "Meeting scheduled");
     }, "The meeting could not be saved.");
   };
@@ -353,7 +365,7 @@ export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalP
   return (
     <ModalFrame
       title="Schedule Meeting"
-      description={`Meeting with ${lead.full_name}. Site visits are booked separately.`}
+      description={`Meeting with ${lead.full_name}.`}
       formId="lead-meeting-form"
       submitLabel={held ? "Save meeting" : "Schedule meeting"}
       busy={busy}
@@ -362,14 +374,14 @@ export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalP
       onSubmit={submit}
     >
       <Field id="meeting-title" label="Meeting title" required full>
-        <input id="meeting-title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={200} required />
+        <input id="meeting-title" value={form.title} onChange={(e) => set("title", e.target.value)} maxLength={255} required />
       </Field>
       <Field id="meeting-type" label="Meeting type" required>
-        <select id="meeting-type" value={form.type} onChange={(e) => set("type", e.target.value)}>
-          {options(MEETING_TYPES)}
+        <select id="meeting-type" value={form.type} onChange={(e) => set("type", e.target.value as MeetingType)}>
+          {options(SOFTWARE_MEETING_TYPES)}
         </select>
       </Field>
-      <Field id="meeting-record" label="Status" help="Saved meetings cannot be rescheduled or marked complete yet.">
+      <Field id="meeting-record" label="Status">
         <select id="meeting-record" value={form.record} onChange={(e) => set("record", e.target.value)}>
           <option value="Scheduled">Scheduled</option>
           <option value="Completed">Completed (already held)</option>
@@ -391,17 +403,88 @@ export function MeetingModal({ lead, users, me, onClose, onSaved }: ActionModalP
         <input id="meeting-end" type="time" value={form.end} onChange={(e) => set("end", e.target.value)} required />
       </Field>
       <Field id="meeting-location" label="Location or link" full>
-        <input id="meeting-location" value={form.location} onChange={(e) => set("location", e.target.value)} maxLength={300} />
+        <input id="meeting-location" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Office, site address, or Google Meet link" maxLength={500} />
       </Field>
-      <Field id="meeting-agenda" label="Agenda" full>
+      <Field id="meeting-agenda" label="Agenda / Notes" full>
         <textarea id="meeting-agenda" rows={2} value={form.agenda} onChange={(e) => set("agenda", e.target.value)} maxLength={4000} />
       </Field>
-      <Field id="meeting-description" label="Description" full>
-        <textarea id="meeting-description" rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={4000} />
+      <Field id="meeting-next-step" label="Next step" full>
+        <input id="meeting-next-step" value={form.nextStep} onChange={(e) => set("nextStep", e.target.value)} maxLength={500} />
       </Field>
       {held && (
-        <Field id="meeting-outcome" label="Meeting notes and outcome" full>
-          <textarea id="meeting-outcome" rows={3} value={form.outcome} onChange={(e) => set("outcome", e.target.value)} maxLength={4000} />
+        <Field id="meeting-outcome" label="Outcome" full>
+          <input id="meeting-outcome" value={form.outcome} onChange={(e) => set("outcome", e.target.value)} placeholder="e.g., Interested, Proposal requested" maxLength={120} />
+        </Field>
+      )}
+    </ModalFrame>
+  );
+}
+
+/* ───────────── Complete Meeting ───────────── */
+
+export function CompleteMeetingModal({
+  meeting,
+  onClose,
+  onSaved,
+}: {
+  meeting: SoftwareMeeting;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [outcome, setOutcome] = useState("Completed - Interested");
+  const [duration, setDuration] = useState("30");
+  const [notes, setNotes] = useState(meeting.notes || "");
+  const [nextStep, setNextStep] = useState(meeting.next_step || "");
+  const [createFollowUp, setCreateFollowUp] = useState(false);
+  const { busy, error, setError, run } = useSubmit();
+
+  const submit = () => {
+    if (!outcome.trim()) return setError("Enter an outcome.");
+    const parsedDuration = duration.trim() ? Number(duration) : null;
+    if (parsedDuration !== null && (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 1440)) {
+      return setError("Duration must be between 1 and 1440 minutes.");
+    }
+    void run(async () => {
+      await completeMeeting(meeting.id, {
+        outcome: outcome.trim(),
+        actual_duration_minutes: parsedDuration,
+        notes: notes.trim() || null,
+        next_step: nextStep.trim() || null,
+        create_follow_up_task: createFollowUp && Boolean(nextStep.trim()),
+      });
+      onSaved("Meeting marked complete");
+    }, "Could not complete meeting.");
+  };
+
+  return (
+    <ModalFrame
+      title="Complete Meeting"
+      description={meeting.subject}
+      formId="lead-complete-meeting-form"
+      submitLabel="Mark complete"
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <Field id="cm-outcome" label="Outcome" required>
+        <input id="cm-outcome" value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={120} required />
+      </Field>
+      <Field id="cm-duration" label="Duration (minutes)">
+        <input id="cm-duration" type="number" min={1} max={1440} value={duration} onChange={(e) => setDuration(e.target.value)} />
+      </Field>
+      <Field id="cm-notes" label="Outcome notes" full>
+        <textarea id="cm-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </Field>
+      <Field id="cm-next-step" label="Next step" full>
+        <input id="cm-next-step" value={nextStep} onChange={(e) => setNextStep(e.target.value)} maxLength={500} />
+      </Field>
+      {nextStep.trim() && (
+        <Field id="cm-follow-up" label="Follow-up" full>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.88rem", cursor: "pointer" }}>
+            <input type="checkbox" checked={createFollowUp} onChange={(e) => setCreateFollowUp(e.target.checked)} />
+            Create follow-up task from Next step
+          </label>
         </Field>
       )}
     </ModalFrame>

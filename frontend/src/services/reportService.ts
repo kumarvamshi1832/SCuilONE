@@ -5,7 +5,7 @@ import { getDeals } from "./dealService";
 import { getActivities } from "./activityService";
 import { calculateTaskSummary } from "../utils/taskStatus";
 
-let isReportsApiSupported = false;
+let isReportsApiSupported = true;
 
 export interface ReportFilters {
   start_date?: string;
@@ -202,10 +202,13 @@ export const getReportsSummary = async (
       }
     );
     return response.data;
-  } catch (err) {
-    console.warn("Reports API endpoint returned error or not available. Synthesizing report locally.", err);
-    isReportsApiSupported = false;
-    return synthesizeReportsSummary(filters);
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      console.warn("Reports API endpoint not available (404). Synthesizing report locally.", err);
+      isReportsApiSupported = false;
+      return synthesizeReportsSummary(filters);
+    }
+    throw err;
   }
-  return synthesizeReportsSummary(filters);
 };

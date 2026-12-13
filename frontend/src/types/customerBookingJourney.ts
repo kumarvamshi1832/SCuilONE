@@ -213,6 +213,7 @@ export interface JourneyFileDownload {
   filename: string;
   content_type: string;
   download_url: string;
+  expires_or_access?: string;
 }
 
 export interface PaymentInstructionsResult {
@@ -221,12 +222,11 @@ export interface PaymentInstructionsResult {
 }
 
 export const HANDOVER_STATUSES = [
+  "Pending",
   "Scheduled",
-  "Rescheduled",
   "In Progress",
   "On Hold",
   "Completed",
-  "Cancelled",
 ] as const;
 
 export interface HandoverChecklistItem {
@@ -235,19 +235,14 @@ export interface HandoverChecklistItem {
   completed_at: string | null;
 }
 
-/** GET /api/v1/customer-portal/bookings/{id}/handover (customer view: no internal staff notes). */
+/** GET /api/v1/customer-portal/bookings/{id}/handover (handover_payload). */
 export interface PortalHandover {
   id: string;
   booking_id: string;
-  status: "Pending" | "Scheduled" | "Rescheduled" | "In Progress" | "On Hold" | "Completed" | "Cancelled" | string;
+  property_id?: string;
+  status: "Pending" | "Scheduled" | "In Progress" | "On Hold" | "Completed" | string;
   scheduled_at: string | null;
-  location: string | null;
-  instructions: string | null;
-  assigned_to_name: string | null;
-  assigned_to_phone: string | null;
   checklist: HandoverChecklistItem[];
-  completion_remarks: string | null;
-  cancellation_reason: string | null;
   completed_at: string | null;
   customer_acknowledged_at: string | null;
   customer_notes: string | null;
@@ -264,7 +259,6 @@ export interface PortalHandover {
 
 /** GET /api/v1/customer-booking-workflow/handovers?booking_id= (staff view). */
 export interface StaffHandover extends PortalHandover {
-  assigned_to: string | null;
   staff_notes: string | null;
   created_at: string;
   updated_at: string;
@@ -280,9 +274,12 @@ export interface StaffHandover extends PortalHandover {
 
 export interface HandoverScheduleInput {
   scheduled_at: string;
-  location: string;
-  assigned_to: string;
-  instructions?: string | null;
+  checklist?: string[];
+  property_condition?: string | null;
+  keys_handed_over?: string | null;
+  documents_transferred?: string[] | null;
+  evidence_urls?: string[] | null;
+  handover_remarks?: string | null;
   staff_notes?: string | null;
 }
 
@@ -295,20 +292,15 @@ export interface WalkInHandoverAcknowledgeInput {
 }
 
 export interface HandoverUpdateInput {
-  status?: string;
+  status?: "Scheduled" | "In Progress" | "On Hold" | "Completed";
   scheduled_at?: string;
-  location?: string;
-  assigned_to?: string;
-  instructions?: string | null;
-  staff_notes?: string | null;
-  completion_remarks?: string | null;
-  cancellation_reason?: string | null;
   checklist?: HandoverChecklistItem[];
   property_condition?: string | null;
   keys_handed_over?: string | null;
   documents_transferred?: string[] | null;
   evidence_urls?: string[] | null;
   handover_remarks?: string | null;
+  staff_notes?: string | null;
 }
 
 export interface FinalConfirmResult {
@@ -316,6 +308,7 @@ export interface FinalConfirmResult {
   booking_status: string;
   request_status: string;
   final_confirmed_at: string;
+  final_confirmed_by?: string;
   verified_paid: string;
 }
 

@@ -758,6 +758,7 @@ def list_software_projects(
     priority: str | None = Query(default=None, max_length=20),
     project_manager_id: uuid.UUID | None = None,
     software_contract_id: uuid.UUID | None = None,
+    contract_id: uuid.UUID | None = None,
     deal_id: uuid.UUID | None = None,
     search: str | None = Query(default=None, max_length=200),
     offset: int = Query(default=0, ge=0),
@@ -793,9 +794,10 @@ def list_software_projects(
             SoftwareProject.project_manager_id == project_manager_id
         )
 
-    if software_contract_id:
+    effective_contract_id = software_contract_id or contract_id
+    if effective_contract_id:
         query = query.filter(
-            SoftwareProject.software_contract_id == software_contract_id
+            SoftwareProject.software_contract_id == effective_contract_id
         )
 
     if deal_id:

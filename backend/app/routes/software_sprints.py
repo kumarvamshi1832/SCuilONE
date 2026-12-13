@@ -233,6 +233,7 @@ def create_software_sprint(
 )
 def list_software_sprints(
     software_project_id: uuid.UUID | None = None,
+    project_id: uuid.UUID | None = None,
     sprint_status: str | None = Query(
         default=None,
         alias="status",
@@ -255,16 +256,17 @@ def list_software_sprints(
         SoftwareSprint.tenant_id == tenant_id
     )
 
-    if software_project_id is not None:
+    effective_project_id = software_project_id or project_id
+    if effective_project_id is not None:
         get_project_or_404(
             db,
             tenant_id,
-            software_project_id,
+            effective_project_id,
         )
 
         query = query.filter(
             SoftwareSprint.software_project_id
-            == software_project_id
+            == effective_project_id
         )
 
     if sprint_status is not None:

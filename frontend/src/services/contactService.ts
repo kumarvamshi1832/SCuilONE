@@ -18,13 +18,17 @@ const getHeaders = () => {
 
 const CONTACTS_ENDPOINTS = {
   LIST: "/api/v1/contacts/",
+  MY_CONTACTS: "/api/v1/contacts/my-contacts",
   DETAIL: (id: string) => `/api/v1/contacts/${id}`,
 } as const;
 
 /* ─── Service Functions ─── */
 
-export const getContacts = async (): Promise<Contact[]> => {
-  const response = await apiClient.get<any>(CONTACTS_ENDPOINTS.LIST, getHeaders());
+export const getContacts = async (params?: { contact_origin?: string }): Promise<Contact[]> => {
+  const response = await apiClient.get<any>(CONTACTS_ENDPOINTS.LIST, {
+    ...getHeaders(),
+    ...(params?.contact_origin ? { params: { contact_origin: params.contact_origin } } : {}),
+  });
   if (Array.isArray(response.data)) {
     return response.data;
   }
@@ -37,6 +41,14 @@ export const getContacts = async (): Promise<Contact[]> => {
   if (response.data && Array.isArray(response.data.results)) {
     return response.data.results;
   }
+  return [];
+};
+
+export const getMyContacts = async (): Promise<Contact[]> => {
+  const response = await apiClient.get<any>(CONTACTS_ENDPOINTS.MY_CONTACTS, getHeaders());
+  if (Array.isArray(response.data)) return response.data;
+  if (response.data && Array.isArray(response.data.data)) return response.data.data;
+  if (response.data && Array.isArray(response.data.items)) return response.data.items;
   return [];
 };
 

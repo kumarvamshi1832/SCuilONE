@@ -1,3 +1,5 @@
+export type AccountStatus = "Active" | "Inactive" | "Prospect" | "Churned";
+
 /** Customer GST details, used by Software Company invoices. */
 export interface AccountGstValues {
   gstin?: string | null;
@@ -18,7 +20,7 @@ export interface Account extends AccountGstValues {
   state: string | null;
   country: string | null;
   postal_code: string | null;
-  status: string;
+  status: AccountStatus | string;
   source: string | null;
   assigned_to: string | null;
   lead_id?: string | null;
@@ -38,14 +40,15 @@ export interface AccountCreate extends AccountGstValues {
   state?: string | null;
   country?: string | null;
   postal_code?: string | null;
-  status?: string;
+  status?: AccountStatus | string;
   source?: string | null;
   assigned_to?: string | null;
   lead_id?: string | null;
   notes?: string | null;
 }
 
-export interface AccountUpdate extends AccountGstValues {
+export interface AccountUpdate extends Omit<AccountGstValues, "is_export_sez_zero_rated"> {
+  is_export_sez_zero_rated?: boolean | null;
   name?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -56,7 +59,7 @@ export interface AccountUpdate extends AccountGstValues {
   state?: string | null;
   country?: string | null;
   postal_code?: string | null;
-  status?: string | null;
+  status?: AccountStatus | string | null;
   source?: string | null;
   assigned_to?: string | null;
   notes?: string | null;
@@ -67,7 +70,7 @@ export interface AccountLeadSummary {
   full_name: string;
   email: string | null;
   phone: string | null;
-  status: string;
+  status: AccountStatus | string;
 }
 
 export interface AccountContactSummary {

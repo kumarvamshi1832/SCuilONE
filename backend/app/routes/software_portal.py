@@ -9,6 +9,7 @@ from app.services.software_pdf_service import generate_contract_pdf, generate_es
 from app.core.rate_limiter import limiter
 from app.models.notification import Notification
 from app.services.audit_service import log_audit
+from app.services.software_notifications import notify_software_staff_with_fallback
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -265,6 +266,16 @@ def portal_decide_requirement(request: Request, response: Response,
         req.rejection_reason = None
     else:
         req.rejection_reason = payload.rejection_reason
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[req.assigned_to, req.created_by],
+        title=f"Requirement {payload.target_status}: {req.title}",
+        message=f"Customer marked requirement '{req.title}' as {payload.target_status}.",
+        event_type="software_requirement_decision",
+        related_module="software_requirements",
+        related_record_id=req.id,
+    )
     db.commit()
     return {"requirement_id": str(req.id), "approval_status": req.approval_status, "approved_at": req.approved_at}
 
@@ -379,6 +390,16 @@ def portal_approve_milestone(request: Request, response: Response,
     ms.customer_approved_by_portal_user_id = portal["portal_user_id"]
     ms.customer_approved_at = utcnow()
     ms.status = "Approved"
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[ms.created_by, proj.project_manager_id, proj.created_by],
+        title=f"Milestone Approved: {ms.name}",
+        message=f"Customer approved milestone '{ms.name}' for project {proj.name}.",
+        event_type="software_milestone_approved",
+        related_module="software_projects",
+        related_record_id=proj.id,
+    )
     db.commit()
     return {"milestone_id": str(ms.id), "status": ms.status, "customer_approved_at": ms.customer_approved_at}
 
@@ -402,6 +423,16 @@ def portal_accept_handover(request: Request, response: Response,
     ho.customer_accepted_by_portal_user_id = portal["portal_user_id"]
     ho.customer_accepted_at = utcnow()
     ho.acceptance_notes = acceptance_notes
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[ho.created_by, proj.project_manager_id, proj.created_by],
+        title=f"Handover Accepted: {proj.name}",
+        message=f"Customer accepted project handover for {proj.name}.",
+        event_type="software_handover_accepted",
+        related_module="software_projects",
+        related_record_id=proj.id,
+    )
     db.commit()
     return {"handover_id": str(ho.id), "status": ho.status, "customer_accepted_at": ho.customer_accepted_at}
 
@@ -424,6 +455,17 @@ def portal_submit_feedback(request: Request, response: Response,
         comments=payload.comments,
     )
     db.add(fb)
+    db.flush()
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[proj.project_manager_id, proj.created_by],
+        title=f"Project Feedback ({fb.rating}/5): {proj.name}",
+        message=f"Customer submitted {fb.category} feedback for project {proj.name}.",
+        event_type="software_project_feedback",
+        related_module="software_projects",
+        related_record_id=proj.id,
+    )
     db.commit()
     return {"id": str(fb.id), "project_id": str(proj.id), "rating": fb.rating, "created_at": fb.created_at}
 
@@ -458,6 +500,17 @@ def portal_submit_change_request(request: Request, response: Response,
         status="Submitted",
     )
     db.add(cr)
+    db.flush()
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[proj.project_manager_id, proj.created_by],
+        title=f"New Change Request {cr.request_number}: {cr.title}",
+        message=f"Customer submitted change request {cr.request_number} for project {proj.name}.",
+        event_type="software_cr_submitted",
+        related_module="software_change_requests",
+        related_record_id=cr.id,
+    )
     db.commit()
     db.refresh(cr)
     return {"id": str(cr.id), "request_number": cr.request_number, "status": cr.status}
@@ -518,6 +571,21 @@ def portal_decide_change_request(request: Request, response: Response,
                 db.flush()
                 contract.current_version = next_v
                 cr.contract_amendment_id = amend.id
+    cr_proj = db.query(SoftwareProject).filter(SoftwareProject.id == cr.project_id).first()
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[
+            cr.requested_by_user_id,
+            cr_proj.project_manager_id if cr_proj else None,
+            cr_proj.created_by if cr_proj else None,
+        ],
+        title=f"Change Request {cr.status}: {cr.request_number}",
+        message=f"Customer {cr.status.lower()} change request {cr.request_number} ({cr.title}).",
+        event_type="software_cr_decision",
+        related_module="software_change_requests",
+        related_record_id=cr.id,
+    )
     db.commit()
     return {
         "id": str(cr.id),
@@ -737,6 +805,16 @@ def portal_accept_amc(request: Request, response: Response, amc_id: UUID, portal
     amc.status = "Active"
     amc.customer_accepted_by_portal_user_id = portal["portal_user_id"]
     amc.customer_accepted_at = utcnow()
+    notify_software_staff_with_fallback(
+        db,
+        tenant_id=portal["tenant_id"],
+        candidate_user_ids=[amc.created_by],
+        title=f"AMC Accepted: {amc.amc_number}",
+        message=f"Customer accepted {amc.maintenance_frequency} AMC {amc.amc_number}.",
+        event_type="software_amc_accepted",
+        related_module="software_amcs",
+        related_record_id=amc.id,
+    )
     db.commit()
     return {"id": str(amc.id), "amc_number": amc.amc_number, "status": amc.status}
 

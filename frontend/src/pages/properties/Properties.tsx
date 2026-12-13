@@ -9,6 +9,7 @@ import {
   updatePropertyImage,
   reorderPropertyImages,
   deletePropertyImage,
+  getPropertyInsights,
 } from "../../services/propertyService";
 import { getBuildings } from "../../services/buildingService";
 import { getUsers } from "../../services/userService";
@@ -19,6 +20,7 @@ import type {
   PropertyUpdate,
   PropertyImage,
   PropertyImageCategory,
+  PropertyInsights,
 } from "../../types/property";
 import {
   PROPERTY_TYPES,
@@ -33,6 +35,7 @@ import type { User } from "../../types/user";
 import type { PropertyMatch } from "../../types/propertyMatch";
 import { resolveImageUrl, handleImageError } from "../../utils/imageUrl";
 import PropertyCard from "../../components/properties/PropertyCard";
+import PropertyDetailWorkspace from "../../components/properties/PropertyDetailWorkspace";
 import { resolveModulePermissions } from "../../utils/modulePermissions";
 import "./Properties.css";
 
@@ -88,17 +91,17 @@ export default function Properties() {
   const [deletingFormImageId, setDeletingFormImageId] = useState<string | null>(null);
   const formFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Tabbed view in modal
-  const [viewTab, setViewTab] = useState<"overview" | "images" | "matches">("overview");
+  // Detail Workspace state
   const [propertyImages, setPropertyImages] = useState<PropertyImage[]>([]);
   const [loadingImages, setLoadingImages] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("Exterior");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
-  // Matches for property
+  // Matches & insights for property
   const [propertyMatches, setPropertyMatches] = useState<PropertyMatch[]>([]);
-  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [propertyInsights, setPropertyInsights] = useState<PropertyInsights | null>(null);
+  const [loadingInsights, setLoadingInsights] = useState(false);
 
   // Toast
   const [toastMessage, setToastMessage] = useState<{
@@ -283,27 +286,38 @@ export default function Properties() {
   }, []);
 
   const loadMatches = useCallback(async (propId: string) => {
-    setLoadingMatches(true);
     try {
       const matches = await getMatchesForProperty(propId);
       setPropertyMatches(matches);
     } catch (err) {
       console.error("Failed to load property matches:", err);
+    }
+  }, []);
+
+  const loadInsights = useCallback(async (propId: string) => {
+    setLoadingInsights(true);
+    try {
+      const data = await getPropertyInsights(propId);
+      setPropertyInsights(data);
+    } catch (err) {
+      console.error("Failed to load property insights:", err);
     } finally {
-      setLoadingMatches(false);
+      setLoadingInsights(false);
     }
   }, []);
 
   useEffect(() => {
     if (viewingProperty) {
-      setViewTab("overview");
+      setPropertyInsights(null);
       loadImages(viewingProperty.id);
       loadMatches(viewingProperty.id);
+      loadInsights(viewingProperty.id);
     } else {
       setPropertyImages([]);
       setPropertyMatches([]);
+      setPropertyInsights(null);
     }
-  }, [viewingProperty, loadImages, loadMatches]);
+  }, [viewingProperty, loadImages, loadMatches, loadInsights]);
 
   // Staged image helpers
   const clearStagedImages = useCallback(() => {
@@ -627,6 +641,12 @@ export default function Properties() {
         setProperties((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item))
         );
+        setViewingProperty((prev) =>
+          prev && prev.id === updated.id ? updated : prev
+        );
+        if (viewingProperty && viewingProperty.id === updated.id) {
+          loadInsights(updated.id);
+        }
       } else {
         const payload: PropertyCreate = {
           building_id,
@@ -761,6 +781,9 @@ export default function Properties() {
       await deleteProperty(deletingProperty.id);
       setProperties((prev) => prev.filter((p) => p.id !== deletingProperty.id));
       setAllProperties((prev) => prev.filter((p) => p.id !== deletingProperty.id));
+      if (viewingProperty?.id === deletingProperty.id) {
+        setViewingProperty(null);
+      }
       showToast("Property deleted successfully!");
       setDeletingProperty(null);
       fetchAllProperties();
@@ -950,6 +973,39 @@ export default function Properties() {
         </div>
       )}
 
+      {viewingProperty ? (
+        <PropertyDetailWorkspace
+          property={viewingProperty}
+          insights={propertyInsights}
+          loadingInsights={loadingInsights}
+          images={propertyImages}
+          loadingImages={loadingImages}
+          matches={propertyMatches}
+          buildingName={viewingProperty.building_id ? buildingMap.get(viewingProperty.building_id) : null}
+          assignedToName={viewingProperty.assigned_to ? userMap.get(viewingProperty.assigned_to) : null}
+          canUpdate={userPermissions.canUpdate}
+          canDelete={userPermissions.canDelete}
+          uploadCategory={uploadCategory}
+          uploadingImage={uploadingImage}
+          onUploadCategoryChange={setUploadCategory}
+          onUploadImages={handleUploadImages}
+          onSetPrimary={handleSetPrimary}
+          onMoveImage={handleMoveImage}
+          onImageCategoryChange={handleImageCategoryChange}
+          onDeleteImage={handleDeleteImage}
+          onPreviewImage={(url) => setPreviewImage(url)}
+          onRefreshInsights={() => {
+            loadImages(viewingProperty.id);
+            loadInsights(viewingProperty.id);
+          }}
+          onBack={() => setViewingProperty(null)}
+          onEdit={(p) => handleOpenEditProperty(p)}
+          onDelete={(p) => setDeletingProperty(p)}
+          onToast={showToast}
+          formatPrice={formatPrice}
+        />
+      ) : (
+        <>
       {/* ─── 1. Header ─── */}
       <div className="properties-header">
         <div className="header-titles">
@@ -1406,6 +1462,8 @@ export default function Properties() {
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
 
       {/* ─── Add / Edit Modal ─── */}
@@ -1979,300 +2037,6 @@ export default function Properties() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* ─── View Property & Gallery Modal ─── */}
-      {viewingProperty && (
-        <div className="modal-overlay" onClick={() => setViewingProperty(null)}>
-          <div className="modal-card" style={{ maxWidth: "800px" }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div>
-                <h2>{viewingProperty.name}</h2>
-                <div className="modal-header-location">
-                  {viewingProperty.unit_number ? `Unit ${viewingProperty.unit_number} • ` : ""}
-                  {viewingProperty.city}, {viewingProperty.state}
-                </div>
-              </div>
-              <button className="modal-close-btn" onClick={() => setViewingProperty(null)}>
-                &times;
-              </button>
-            </div>
-
-            <div className="modal-tabs">
-              <button
-                className={`modal-tab-btn ${viewTab === "overview" ? "active" : ""}`}
-                onClick={() => setViewTab("overview")}
-              >
-                Overview & Specs
-              </button>
-              <button
-                className={`modal-tab-btn ${viewTab === "images" ? "active" : ""}`}
-                onClick={() => setViewTab("images")}
-              >
-                Photos ({propertyImages.length})
-              </button>
-              <button
-                className={`modal-tab-btn ${viewTab === "matches" ? "active" : ""}`}
-                onClick={() => setViewTab("matches")}
-              >
-                Matched Buyers ({propertyMatches.length})
-              </button>
-            </div>
-
-            <div className="modal-body">
-              {viewTab === "overview" ? (
-                <div>
-                  <div className="details-spec-grid">
-                    <div className="details-spec-item">
-                      <div className="label">Price</div>
-                      <div className="value" style={{ color: "#2563eb", fontWeight: 700 }}>
-                        {formatPrice(viewingProperty.price, viewingProperty.currency)}
-                      </div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Listing Type</div>
-                      <div className="value">For {viewingProperty.listing_type}</div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Status</div>
-                      <div className="value">{viewingProperty.status}</div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Property Type</div>
-                      <div className="value">{viewingProperty.property_type}</div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Configuration</div>
-                      <div className="value">
-                        {viewingProperty.bedrooms ? `${viewingProperty.bedrooms} BHK` : "—"}
-                        {viewingProperty.bathrooms ? ` / ${viewingProperty.bathrooms} Baths` : ""}
-                      </div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Area</div>
-                      <div className="value">
-                        {viewingProperty.area ? `${viewingProperty.area} ${viewingProperty.area_unit}` : "—"}
-                      </div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Building</div>
-                      <div className="value">
-                        {viewingProperty.building_id ? buildingMap.get(viewingProperty.building_id) || "Building" : "Standalone"}
-                      </div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Furnishing</div>
-                      <div className="value">{viewingProperty.furnishing}</div>
-                    </div>
-                    <div className="details-spec-item">
-                      <div className="label">Assigned Agent</div>
-                      <div className="value">
-                        {viewingProperty.assigned_to ? userMap.get(viewingProperty.assigned_to) || "Assigned" : "Unassigned"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {viewingProperty.description && (
-                    <div className="details-description-box">
-                      <h4 className="description-label">Description</h4>
-                      <p className="description-text">{viewingProperty.description}</p>
-                    </div>
-                  )}
-
-                  <div className="details-address-box">
-                    <div className="address-label">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="13" height="13">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-                        <circle cx="12" cy="10" r="3"></circle>
-                      </svg>
-                      Address
-                    </div>
-                    <div className="address-value">
-                      {viewingProperty.address}, {viewingProperty.city}, {viewingProperty.state} {viewingProperty.postal_code || ""}
-                    </div>
-                  </div>
-                </div>
-              ) : viewTab === "images" ? (
-                <div>
-                  {userPermissions.canUpdate && (
-                    <div style={{ marginBottom: "20px" }}>
-                      <div style={{ display: "flex", gap: "10px", alignItems: "center", marginBottom: "8px" }}>
-                        <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>Category:</span>
-                        <select
-                          className="filter-select"
-                          style={{ padding: "6px 12px", minWidth: "140px" }}
-                          value={uploadCategory}
-                          onChange={(e) => setUploadCategory(e.target.value)}
-                        >
-                          {PROPERTY_IMAGE_CATEGORIES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <label className="image-upload-zone">
-                        <input
-                          type="file"
-                          multiple
-                          accept="image/jpeg,image/png,image/webp"
-                          style={{ display: "none" }}
-                          onChange={handleUploadImages}
-                          disabled={uploadingImage}
-                        />
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                          <polyline points="17 8 12 3 7 8"></polyline>
-                          <line x1="12" y1="3" x2="12" y2="15"></line>
-                        </svg>
-                        <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
-                          {uploadingImage ? "Uploading photos..." : "Click to select or drop property photos"}
-                        </div>
-                        <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: "4px" }}>
-                          Supports JPEG, PNG, WebP (Max 5MB each)
-                        </div>
-                      </label>
-                    </div>
-                  )}
-
-                  {loadingImages ? (
-                    <div style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
-                      Loading photo gallery...
-                    </div>
-                  ) : propertyImages.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "30px", color: "#94a3b8" }}>
-                      No photos uploaded for this property yet.
-                    </div>
-                  ) : (
-                    <div className="images-grid">
-                      {propertyImages.map((img, idx) => (
-                        <div key={img.id} className="image-card">
-                          {img.is_primary && <div className="primary-badge">Cover</div>}
-                          <img
-                            src={resolveImageUrl(img.image_url)}
-                            alt="Property asset"
-                            onError={handleImageError}
-                            onClick={() => setPreviewImage(resolveImageUrl(img.image_url))}
-                          />
-                          <div className="image-card-info">
-                            {userPermissions.canUpdate ? (
-                              <select
-                                className="category-tag"
-                                value={img.image_type}
-                                aria-label="Image category"
-                                onChange={(e) =>
-                                  handleImageCategoryChange(img.id, e.target.value as PropertyImageCategory)
-                                }
-                              >
-                                {PROPERTY_IMAGE_CATEGORIES.map((c) => (
-                                  <option key={c} value={c}>
-                                    {c}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="category-tag">{img.image_type}</span>
-                            )}
-                            <div className="image-actions">
-                              {userPermissions.canUpdate && propertyImages.length > 1 && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="btn-action-icon"
-                                    style={{ padding: "3px 6px", fontSize: "0.75rem", width: "auto", height: "auto" }}
-                                    title="Move Earlier"
-                                    disabled={idx === 0}
-                                    onClick={() => handleMoveImage(idx, -1)}
-                                  >
-                                    ←
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn-action-icon"
-                                    style={{ padding: "3px 6px", fontSize: "0.75rem", width: "auto", height: "auto" }}
-                                    title="Move Later"
-                                    disabled={idx === propertyImages.length - 1}
-                                    onClick={() => handleMoveImage(idx, 1)}
-                                  >
-                                    →
-                                  </button>
-                                </>
-                              )}
-                              {!img.is_primary && userPermissions.canUpdate && (
-                                <button
-                                  className="btn-action-icon"
-                                  style={{ padding: "3px 6px", fontSize: "0.75rem", width: "auto", height: "auto" }}
-                                  title="Set as Cover Photo"
-                                  onClick={() => handleSetPrimary(img.id)}
-                                >
-                                  Make Cover
-                                </button>
-                              )}
-                              {userPermissions.canDelete && (
-                                <button
-                                  className="btn-action-icon delete"
-                                  style={{ padding: "3px 6px", fontSize: "0.75rem", width: "auto", height: "auto" }}
-                                  title="Delete Image"
-                                  onClick={() => handleDeleteImage(img.id)}
-                                >
-                                  Delete
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* Matched Buyers Tab */
-                <div>
-                  {loadingMatches ? (
-                    <div style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
-                      Loading matched buyer requirements...
-                    </div>
-                  ) : propertyMatches.length === 0 ? (
-                    <div style={{ textAlign: "center", padding: "30px", color: "#94a3b8" }}>
-                      No buyer requirements currently matched to this property.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                      {propertyMatches.map((m) => (
-                        <div
-                          key={m.id}
-                          style={{
-                            padding: "12px 16px",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: "8px",
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontWeight: 600 }}>Buyer Match: {m.buyer_name || "Lead / Contact"}</div>
-                            <div style={{ fontSize: "0.8rem", color: "#64748b" }}>
-                              Matched on: {new Date(m.created_at).toLocaleDateString()}
-                            </div>
-                          </div>
-                          <span className="badge badge-available">{m.status}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="modal-footer">
-              <button className="btn-secondary" onClick={() => setViewingProperty(null)}>
-                Close
-              </button>
-            </div>
           </div>
         </div>
       )}

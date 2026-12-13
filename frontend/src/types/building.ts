@@ -192,3 +192,68 @@ export interface BuildingReleaseForSaleResult {
   released_units: BuildingReleasedUnit[];
   skipped_unpriced_units: BuildingReleasedUnit[];
 }
+
+export interface BuildingUnitBookingInfo {
+  id: string;
+  status: string;
+  buyer_name: string;
+  buyer_email: string | null;
+  buyer_phone: string | null;
+  payment_preference: string;
+  booking_amount: string;
+  agreed_price: string;
+  total_paid: string;
+  balance_due: string;
+  booking_date: string | null;
+  updated_at: string | null;
+  last_payment_date: string | null;
+  last_payment_method: string | null;
+  last_payment_reference: string | null;
+}
+
+export interface BuildingUnitRentalInfo {
+  id: string;
+  agreement_type: string;
+  status: string;
+  customer_name: string;
+  customer_email: string | null;
+  customer_phone: string | null;
+  rent_amount: string;
+  deposit_amount: string;
+  agreement_start: string | null;
+  agreement_end: string | null;
+  total_rent_collected: string;
+}
+
+export interface BuildingUnitItem {
+  id: string;
+  unit_number: string | null;
+  name: string;
+  floor_number: number | null;
+  property_type: string;
+  listing_type: string;
+  status: string;
+  status_code: string;
+  price: string;
+  price_frequency: string;
+  currency: string;
+  area: number | null;
+  area_unit: string;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  furnishing: string;
+  description: string | null;
+  primary_image_url?: string | null;
+  image_count?: number;
+  unit_revenue_collected: string;
+  booking: BuildingUnitBookingInfo | null;
+  rental: BuildingUnitRentalInfo | null;
+}
+
+export interface BuildingUnitsResponse {
+  building_id: string;
+  building_name: string;
+  building_code: string | null;
+  summary: BuildingSummary;
+  units: BuildingUnitItem[];
+}

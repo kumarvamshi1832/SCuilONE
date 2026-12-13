@@ -184,6 +184,7 @@ export const getTenantDetails = async (): Promise<TenantDetails> => {
               ? companyName.trim()
               : "Unknown",
           industry: String(parsed.industry || "").trim(),
+          logo_url: typeof parsed.logo_url === "string" ? parsed.logo_url : null,
         };
       }
     } catch (e) {}
@@ -207,6 +208,10 @@ export const getTenantDetails = async (): Promise<TenantDetails> => {
               ? tenantComp.trim()
               : "Unknown",
           industry: String(parsedUser.tenant.industry || "").trim(),
+          logo_url:
+            typeof parsedUser.tenant.logo_url === "string"
+              ? parsedUser.tenant.logo_url
+              : null,
         };
       }
       const userCompany =
@@ -219,6 +224,7 @@ export const getTenantDetails = async (): Promise<TenantDetails> => {
           id: String(parsedUser.tenant_id || ""),
           name: userCompany.trim(),
           industry: String(parsedUser.industry || "").trim(),
+          logo_url: null,
         };
       }
     } catch (e) {}

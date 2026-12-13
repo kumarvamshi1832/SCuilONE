@@ -30,16 +30,19 @@ export interface TenantDetails {
   id: string;
   name: string;
   industry: string;
+  logo_url?: string | null;
 }
 
 export interface CompanyDetails {
   id: string;
   name: string;
   industry: string;
+  business_type?: string | null;
   city: string | null;
   state: string | null;
   country: string | null;
   address: string | null;
+  logo_url?: string | null;
 }
 
 export interface CompanyUpdatePayload {

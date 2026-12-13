@@ -106,6 +106,24 @@
   font-size: 1.25rem;
 }
 
+.brand-custom-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.brand-company-heading {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sidebar-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -879,20 +897,20 @@
 
 .dashboard-header {
   height: 70px;
-  background-color: #fff;
+  background-color: var(--ui-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   box-sizing: border-box;
-  padding: 0 32px;
-  border-bottom: 1px solid #eaeaea;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+  padding: 0 28px;
+  border-bottom: 1px solid var(--ui-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
 .dashboard-wrapper.dark .dashboard-header {
-  background-color: #0F172A;
-  border-bottom: 1px solid #2A3A50;
+  background-color: #0b152c;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.14);
   box-shadow: none;
   color: #F8FAFC;
 }
@@ -1693,7 +1711,8 @@
 .dashboard-content {
   flex: 1;
   overflow-y: auto;
-  padding: 32px;
+  padding: 24px 28px;
+  background-color: var(--ui-bg);
 }
 
 /* ─── Responsive Header Overrides ─── */
@@ -2314,5 +2333,90 @@
 
   .dashboard-wrapper .header-right {
     flex: 0 0 auto;
+  }
+}
+
+/* ─── Software & Real Estate Active Nav Pill & Bottom Promo Card ─── */
+.dashboard-wrapper:is(.ws-software-company, .ws-real-estate) .dashboard-sidebar .nav-standalone-item.active,
+.dashboard-wrapper:is(.ws-software-company, .ws-real-estate).dark .dashboard-sidebar .nav-standalone-item.active {
+  background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 100%);
+  border-left-color: #60a5fa;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.36);
+}
+
+.dashboard-wrapper:is(.ws-software-company, .ws-real-estate) .dashboard-sidebar .nav-standalone-item.active .nav-icon,
+.dashboard-wrapper:is(.ws-software-company, .ws-real-estate).dark .dashboard-sidebar .nav-standalone-item.active .nav-icon {
+  color: #ffffff;
+  stroke: #ffffff;
+}
+
+.sidebar-promo-card {
+  margin: 4px 2px 10px;
+  padding: 13px 13px 12px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1e3a8a 0%, #2563eb 52%, #4f46e5 100%);
+  border: 1px solid rgba(147, 197, 253, 0.25);
+  box-shadow: 0 10px 24px rgba(30, 58, 138, 0.35);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-promo-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar-promo-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #e2e8f0;
+}
+
+.sidebar-promo-title span {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.sidebar-promo-rocket {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  color: #93c5fd;
+  filter: drop-shadow(0 2px 6px rgba(56, 189, 248, 0.45));
+}
+
+.sidebar-promo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1d4ed8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.sidebar-promo-btn:hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+
+@media (max-height: 680px) {
+  .sidebar-promo-card {
+    display: none;
   }
 }

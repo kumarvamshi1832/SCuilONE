@@ -161,7 +161,7 @@ export default function Contacts() {
     if (!userId) return { name: "—", role: "" };
     const user = users.find((u) => u.id === userId);
     return user
-      ? { name: user.full_name, role: user.role }
+      ? { name: user.full_name, role: user.role ?? "" }
       : { name: "—", role: "" };
   };
 

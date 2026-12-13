@@ -98,6 +98,7 @@
   width: 108px;
   height: 108px;
   border-radius: 24px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -105,6 +106,51 @@
   border: 3px solid #ffffff;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
   color: #4361ee;
+}
+
+.company-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.company-logo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.company-logo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.company-logo-upload-btn:hover {
+  background: #e0e7ff;
+}
+
+.company-logo-remove-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .company-avatar-icon {
@@ -601,6 +647,20 @@ body.dark .company-field-empty-text {
 .dashboard-wrapper.dark .company-field-add-link,
 body.dark .company-field-add-link {
   color: #a5b4fc;
+}
+
+.dashboard-wrapper.dark .company-logo-upload-btn,
+body.dark .company-logo-upload-btn {
+  background: rgba(79, 70, 229, 0.18);
+  border-color: rgba(129, 140, 248, 0.35);
+  color: #c7d2fe;
+}
+
+.dashboard-wrapper.dark .company-logo-remove-btn,
+body.dark .company-logo-remove-btn {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
 }
 
 /* ─── Responsive Adjustments ─── */

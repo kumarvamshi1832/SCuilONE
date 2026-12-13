@@ -5,6 +5,8 @@ export const BOOKING_STATUSES = [
   "Confirmed",
   "Completed",
   "Cancelled",
+  "Expired",
+  "Expired - Payment Review",
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
@@ -20,6 +22,7 @@ export interface Booking {
   property_id: string;
   lead_id?: string | null;
   buyer_requirement_id?: string | null;
+  accepted_offer_id?: string | null;
   buyer_name: string;
   buyer_email?: string | null;
   buyer_phone?: string | null;
@@ -53,6 +56,7 @@ export interface BookingCreate {
   property_id: string;
   lead_id?: string | null;
   buyer_requirement_id?: string | null;
+  accepted_offer_id?: string | null;
   buyer_name: string;
   buyer_email?: string | null;
   buyer_phone?: string | null;
@@ -69,6 +73,8 @@ export interface BookingUpdate {
   buyer_name?: string | null;
   buyer_email?: string | null;
   buyer_phone?: string | null;
+  buyer_address?: string | null;
+  nominees?: BookingNomineeInput[];
   status?: "Pending" | "Confirmed" | "Completed" | string;
 }
 

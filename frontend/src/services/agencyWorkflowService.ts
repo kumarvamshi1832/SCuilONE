@@ -487,9 +487,27 @@ export async function agencyGetCommissionsSummary(): Promise<AgencyCommissionsSu
 export async function previewLeaseEscalation(
   payload: LeaseEscalationPreviewRequest
 ): Promise<LeaseEscalationPreviewResponse> {
-  const response = await agencyApiClient.post<LeaseEscalationPreviewResponse>(
+  const response = await agencyApiClient.post<any>(
     "/api/v1/rentals/lease-escalation/preview",
     payload
   );
-  return response.data;
+  const raw = response.data;
+  const rawSchedule = Array.isArray(raw?.schedule) ? raw.schedule : [];
+  if (rawSchedule.length > 0 && "month" in rawSchedule[0] && !("year" in rawSchedule[0])) {
+    const freq = Math.max(1, Number(raw?.escalation_frequency_months || payload.escalation_frequency_months || 12));
+    const grouped: LeaseEscalationPreviewResponse["schedule"] = [];
+    for (let i = 0; i < rawSchedule.length; i += freq) {
+      const slice = rawSchedule.slice(i, i + freq);
+      const totalCents = slice.reduce((sum: number, item: any) => sum + Math.round(Number(item.lease_amount || 0) * 100), 0);
+      grouped.push({
+        year: Math.floor(i / freq) + 1,
+        month_start: Number(slice[0].month),
+        month_end: Number(slice[slice.length - 1].month),
+        monthly_rent: String(slice[0].lease_amount ?? "0.00"),
+        total_for_period: (totalCents / 100).toFixed(2),
+      });
+    }
+    return { ...raw, schedule: grouped };
+  }
+  return raw;
 }

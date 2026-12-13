@@ -21,6 +21,7 @@ from app.models.lead import Lead
 from app.models.software_growth_and_integrations import SoftwareMeeting, SoftwareMeetingAttendee
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 
 router = APIRouter(prefix="/api/v1/software-meetings", tags=["Software Meetings & Calls"])
 
@@ -223,6 +224,7 @@ def create_meeting(
     db.add(m)
     db.flush()
     log_audit(db, tenant_id, user_id, "create", "software_meeting", m.id, f"Scheduled {m.meeting_type}: {m.subject}")
+    recalculate_lead_by_id(db, tenant_id, m.lead_id)
     db.commit()
     db.refresh(m)
     return _meeting_payload(m)
@@ -303,6 +305,7 @@ def quick_log_call(
     _mark_lead_first_contacted(db, tenant_id, m.lead_id)
     task = _create_follow_up_task(db, tenant_id, user_id, m) if payload.create_follow_up_task else None
     log_audit(db, tenant_id, user_id, "quick_call", "software_meeting", m.id, f"Logged call: {m.subject}")
+    recalculate_lead_by_id(db, tenant_id, m.lead_id)
     db.commit()
     db.refresh(m)
     return _meeting_payload(m, follow_up_task_id=task.id if task else None)
@@ -427,6 +430,8 @@ def update_meeting(
         setattr(m, k, v)
     m.updated_at = utcnow_naive()
     log_audit(db, tenant_id, user_id, "update", "software_meeting", m.id, f"Updated meeting: {m.subject}")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, m.lead_id)
     db.commit()
     db.refresh(m)
     return _meeting_payload(m)
@@ -471,6 +476,8 @@ def complete_meeting(
         else None
     )
     log_audit(db, tenant_id, user_id, "complete", "software_meeting", m.id, f"Completed meeting: {m.subject}")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, m.lead_id)
     db.commit()
     db.refresh(m)
     return _meeting_payload(m, follow_up_task_id=task.id if task else None)
@@ -498,6 +505,8 @@ def cancel_meeting(
     m.status = "Cancelled"
     m.updated_at = utcnow_naive()
     log_audit(db, tenant_id, user_id, "cancel", "software_meeting", m.id, f"Cancelled meeting: {m.subject}")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, m.lead_id)
     db.commit()
     db.refresh(m)
     return _meeting_payload(m)

@@ -39,7 +39,7 @@ export const getSoftwareContracts = async (
 ): Promise<SoftwareContract[]> => {
   const query = new URLSearchParams();
   if (params?.status) query.append("status", params.status);
-  if (params?.estimate_id) query.append("estimate_id", params.estimate_id);
+  if (params?.estimate_id) query.append("software_estimate_id", params.estimate_id);
   if (params?.deal_id) query.append("deal_id", params.deal_id);
   if (params?.account_id) query.append("account_id", params.account_id);
   if (params?.assigned_to) query.append("assigned_to", params.assigned_to);

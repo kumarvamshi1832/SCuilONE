@@ -19,6 +19,24 @@ interface TaskDetailDialogProps {
 
 type DetailTab = "details" | "files";
 
+function isSafeHttpUrl(url?: string | null): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function formatExternalSystem(system?: string | null): string {
+  if (!system) return "External";
+  const lower = system.toLowerCase();
+  if (lower === "github") return "GitHub";
+  if (lower === "jira") return "Jira";
+  return system;
+}
+
 /**
  * Task detail view: what the task list returns about the task, plus the attachment action. The attachment action exists on
  * the API as a link-based record (POST .../tasks/{id}/attachments); there is no endpoint to list earlier attachments.
@@ -123,6 +141,29 @@ export default function TaskDetailDialog({
                   <dt>Origin</dt>
                   <dd>{task.change_request_id ? "Created from a change request" : "Created by the project team"}</dd>
                 </div>
+                {(task.external_system || task.external_id || task.external_url) && (
+                  <div>
+                    <dt>{formatExternalSystem(task.external_system)} Link</dt>
+                    <dd>
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        {task.external_id && <span>{task.external_id}</span>}
+                        {isSafeHttpUrl(task.external_url) ? (
+                          <a
+                            href={task.external_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ui-link"
+                            style={{ wordBreak: "break-all" }}
+                          >
+                            {task.external_url} ↗
+                          </a>
+                        ) : (
+                          task.external_url && <span>{task.external_url}</span>
+                        )}
+                      </div>
+                    </dd>
+                  </div>
+                )}
               </dl>
               {canEdit && (
                 <div className="swl-toolbar" style={{ marginTop: 14 }}>

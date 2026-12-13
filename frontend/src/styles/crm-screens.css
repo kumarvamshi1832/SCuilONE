@@ -48,25 +48,25 @@
 /* ─── Buttons ─── */
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity) {
   min-height: var(--ui-control-h);
-  padding: 8px 14px;
+  padding: 8px 15px;
   border: 1px solid var(--ui-primary);
   border-radius: var(--ui-radius-sm);
-  background: var(--ui-primary);
-  background-image: none;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: var(--ui-on-primary);
   font-size: var(--ui-fs-13);
   font-weight: 600;
   line-height: 18px;
-  box-shadow: none;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
   transform: none;
   box-sizing: border-box;
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-primary, .btn-create-booking, .btn-schedule-visit, .btn-record-payment, .btn-add-property, .btn-add-project, .btn-add-building, .btn-add-requirement, .btn-create-activity):hover:not(:disabled) {
   border-color: var(--ui-primary-hover);
-  background: var(--ui-primary-hover);
-  box-shadow: none;
-  transform: none;
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32);
+  transform: translateY(-1px);
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.btn-secondary, .ie-btn-action) {
@@ -135,7 +135,7 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
-  box-shadow: none;
+  box-shadow: var(--ui-shadow-raised);
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.leads-search-box, .filter-search-box, .activities-search-box, .search-input-wrapper) {
@@ -200,15 +200,14 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
-  background-image: none;
-  box-shadow: none;
-  transform: none;
+  box-shadow: var(--ui-shadow-raised);
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-card:hover {
-  border-color: var(--ui-border-strong);
-  box-shadow: none;
-  transform: none;
+  border-color: var(--ui-primary-ring);
+  box-shadow: var(--ui-shadow-raised);
+  transform: translateY(-1px);
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content :is(.bookings-summary-grid, .site-visits-summary-grid, .payments-summary-grid, .properties-summary-grid, .projects-summary-grid, .buildings-summary-grid, .requirements-summary-grid, .documents-summary-grid) .kpi-icon-box {
@@ -262,7 +261,8 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
   background: var(--ui-surface);
-  box-shadow: none;
+  box-shadow: var(--ui-shadow-raised);
+  overflow: hidden;
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content table:is(.leads-table, .bookings-table, .site-visits-table, .payments-table, .activities-table, .data-table) th {
@@ -385,14 +385,14 @@
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius);
-  box-shadow: none;
-  transition: border-color var(--ui-dur) var(--ui-ease);
+  box-shadow: var(--ui-shadow-raised);
+  transition: border-color var(--ui-dur) var(--ui-ease), transform var(--ui-dur) var(--ui-ease), box-shadow var(--ui-dur) var(--ui-ease);
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card:hover {
-  transform: none;
-  border-color: var(--ui-border-strong);
-  box-shadow: none;
+  transform: translateY(-2px);
+  border-color: var(--ui-primary-ring);
+  box-shadow: var(--ui-shadow-overlay);
 }
 
 .dashboard-wrapper:is(.ws-real-estate, .ws-software-company) .dashboard-content .property-card-cover {

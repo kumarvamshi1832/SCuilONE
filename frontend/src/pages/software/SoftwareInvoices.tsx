@@ -41,7 +41,7 @@ import type { SoftwareContract } from "../../types/softwareContract";
 import SoftwareViewToggle, { SoftwareViewMode } from "./SoftwareViewToggle";
 import { ImportExportActions } from "../../components/common/import-export/ImportExportActions";
 import PdfDownloadButton from "../../components/software-delivery/PdfDownloadButton";
-import RefundDialog, { hasRefundablePayment, refundableAmount } from "../../components/software-delivery/RefundDialog";
+import RefundDialog, { refundableAmount } from "../../components/software-delivery/RefundDialog";
 import PaymentVerificationPanel from "../../components/software-delivery/PaymentVerificationPanel";
 import PaymentVerifyDialog, { ProofLink, type PaymentUnderReview } from "../../components/software-delivery/PaymentVerifyDialog";
 import InvoiceGstSummary from "../../components/software-tax/InvoiceGstSummary";
@@ -1368,8 +1368,7 @@ export default function SoftwareInvoices() {
                   (inv.status === "Sent" || inv.status === "Partially Paid") &&
                   Number(inv.balance_due) > 0 &&
                   perms.canCreateCreditNote;
-                const canRefund =
-                  perms.canReversePayment && perms.canViewInvoicePayments && hasRefundablePayment(inv);
+                const canRefund = false; // Backend uses payment reversal (/reverse) and credit notes (/credit-notes)
                 const canVoid =
                   perms.canCancelInvoices &&
                   (inv.status === "Draft" ||
@@ -1645,8 +1644,7 @@ export default function SoftwareInvoices() {
                 (inv.status === "Sent" || inv.status === "Partially Paid") &&
                 Number(inv.balance_due) > 0 &&
                 perms.canCreateCreditNote;
-              const canRefund =
-                perms.canReversePayment && perms.canViewInvoicePayments && hasRefundablePayment(inv);
+              const canRefund = false; // Backend uses payment reversal (/reverse) and credit notes (/credit-notes)
               const canVoid =
                 perms.canCancelInvoices &&
                 (inv.status === "Draft" ||
@@ -2799,11 +2797,7 @@ export default function SoftwareInvoices() {
                           customerNotes: pm.notes,
                         });
                         const refunded = Number(pm.refunded_amount || 0);
-                        const canRefund =
-                          refundableAmount(pm) > 0 &&
-                          viewingItem.status !== "Draft" &&
-                          viewingItem.status !== "Void" &&
-                          perms.canReversePayment;
+                        const canRefund = false; // Backend uses payment reversal (/reverse) and credit notes (/credit-notes)
                         const canReverse =
                           isReceived &&
                           refunded <= 0 &&

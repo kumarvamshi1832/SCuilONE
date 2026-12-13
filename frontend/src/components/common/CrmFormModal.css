@@ -13,6 +13,8 @@
   padding: 16px;
   box-sizing: border-box;
   background: var(--ui-overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   overscroll-behavior: contain;
   animation: crm-modal-fade 0.18s ease;
 }

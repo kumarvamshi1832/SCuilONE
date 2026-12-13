@@ -31,7 +31,7 @@ from app.models.finance_portals import (
     PropertyOwner,
 )
 from app.models.property import Property
-from app.models.rental import RentalAgreement, RentalBookingRequest
+from app.models.rental import RentalAgreement, RentalBookingRequest, RentalPayment
 from app.models.role import Role
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -512,7 +512,78 @@ def record_owner_payout_from_collection(db: Session, tenant_id: UUID, payload) -
     if not agreement:
         raise HTTPException(status_code=404, detail="Rental/Lease agreement not found.")
 
-    rent_collected = _money(payload.rent_collected)
+    resolved_payment_id = payload.rental_payment_id
+    if payload.rental_payment_id is not None:
+        payment = (
+            db.query(RentalPayment)
+            .filter(
+                RentalPayment.id == payload.rental_payment_id,
+                RentalPayment.tenant_id == tenant_id,
+                RentalPayment.agreement_id == agreement.id,
+            )
+            .first()
+        )
+        if not payment:
+            raise HTTPException(status_code=404, detail="Rental payment not found for this agreement.")
+        if payment.payment_type != "Rent" or payment.status != "Verified":
+            raise HTTPException(status_code=409, detail="Only a Verified Rent payment can be reconciled into an owner payout.")
+        already_reconciled = (
+            db.query(OwnerPayoutLedger.id)
+            .filter(
+                OwnerPayoutLedger.tenant_id == tenant_id,
+                OwnerPayoutLedger.rental_payment_id == payment.id,
+            )
+            .first()
+        )
+        if already_reconciled:
+            raise HTTPException(status_code=409, detail="This verified rent payment has already been reconciled in a payout ledger.")
+        verified_amount = _money(payment.amount)
+        if payload.rent_collected is not None and _money(payload.rent_collected) != verified_amount:
+            raise HTTPException(
+                status_code=422,
+                detail=f"rent_collected ({payload.rent_collected}) must match verified payment amount ({verified_amount}).",
+            )
+        rent_collected = verified_amount
+        resolved_payment_id = payment.id
+    elif payload.rent_collected is not None:
+        rent_collected = _money(payload.rent_collected)
+    else:
+        reconciled_ids_subq = (
+            db.query(OwnerPayoutLedger.rental_payment_id)
+            .filter(
+                OwnerPayoutLedger.tenant_id == tenant_id,
+                OwnerPayoutLedger.rental_payment_id.isnot(None),
+            )
+        )
+        candidates = (
+            db.query(RentalPayment)
+            .filter(
+                RentalPayment.tenant_id == tenant_id,
+                RentalPayment.agreement_id == agreement.id,
+                RentalPayment.payment_type == "Rent",
+                RentalPayment.status == "Verified",
+                ~RentalPayment.id.in_(reconciled_ids_subq),
+            )
+            .order_by(RentalPayment.payment_date.asc(), RentalPayment.created_at.asc())
+            .all()
+        )
+        if not candidates:
+            raise HTTPException(
+                status_code=409,
+                detail="No unreconciled Verified Rent payment was found for this rental agreement.",
+            )
+        if len(candidates) > 1:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": "Multiple unreconciled Verified Rent payments exist for this agreement; specify rental_payment_id.",
+                    "candidate_payment_ids": [str(p.id) for p in candidates],
+                },
+            )
+        payment = candidates[0]
+        rent_collected = _money(payment.amount)
+        resolved_payment_id = payment.id
+
     if mandate.management_fee_type == "percentage":
         mgmt_fee = _money(rent_collected * Decimal(str(mandate.management_fee_value)) / Decimal("100"))
     else:
@@ -537,7 +608,7 @@ def record_owner_payout_from_collection(db: Session, tenant_id: UUID, payload) -
         owner_id=mandate.owner_id,
         mandate_id=mandate.id,
         rental_agreement_id=agreement.id,
-        rental_payment_id=payload.rental_payment_id,
+        rental_payment_id=resolved_payment_id,
         collection_mode=mandate.collection_authority,
         rent_collected=rent_collected,
         management_fee=mgmt_fee,

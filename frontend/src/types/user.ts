@@ -11,11 +11,13 @@ export type Role =
 
 export interface User {
   id: string;
+  tenant_id?: string;
   full_name: string;
   email: string;
   phone?: string;
-  role: string;
+  role: string | null;
   status: string;
+  profile_completed?: boolean;
   invitation_status?: string;
   photo_url?: string | null;
   created_at?: string;

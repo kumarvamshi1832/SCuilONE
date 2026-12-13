@@ -69,6 +69,9 @@ export interface BuyerRequirementUpdate {
   contact_id?: string | null;
   assigned_to?: string | null;
   requirement_type?: string;
+  budget_frequency?: "One-time" | "Monthly" | "Quarterly" | "Yearly" | null;
+  min_duration_months?: number | null;
+  max_duration_months?: number | null;
   property_type?: string;
   preferred_city?: string | null;
   preferred_location?: string | null;

@@ -32,106 +32,42 @@ export interface NotificationReadResponse {
   is_read: boolean;
 }
 
-// The backend registers the notifications router (app.include_router(notifications_router)), so the
-// endpoints are used. If a deployment still answers 404, the flag flips to false and calls stop.
-let isNotificationsEndpointAvailable = true;
-
-export const isNotificationsSupported = (): boolean => isNotificationsEndpointAvailable;
+export const isNotificationsSupported = (): boolean => true;
 
 export async function getNotifications(
   limit = 20,
   offset = 0
 ): Promise<NotificationListResponse> {
-  if (!isNotificationsEndpointAvailable) {
-    return { items: [], total: 0, unread_count: 0, limit, offset };
-  }
-  try {
-    const response = await apiClient.get<NotificationListResponse>(
-      "/api/v1/notifications/",
-      {
-        params: { limit, offset },
-      }
-    );
-    return response.data;
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
-      isNotificationsEndpointAvailable = false;
-      return { items: [], total: 0, unread_count: 0, limit, offset };
+  const response = await apiClient.get<NotificationListResponse>(
+    "/api/v1/notifications/",
+    {
+      params: { limit, offset },
     }
-    throw error;
-  }
+  );
+  return response.data;
 }
 
 export async function getUnreadNotificationCount(): Promise<number> {
-  if (!isNotificationsEndpointAvailable) {
-    return 0;
-  }
-  try {
-    const response = await apiClient.get<UnreadCountResponse>(
-      "/api/v1/notifications/unread-count"
-    );
-    return response.data.unread_count;
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
-      isNotificationsEndpointAvailable = false;
-      return 0;
-    }
-    throw error;
-  }
+  const response = await apiClient.get<UnreadCountResponse>(
+    "/api/v1/notifications/unread-count"
+  );
+  return response.data.unread_count;
 }
 
 export async function markNotificationAsRead(
   notificationId: string
 ): Promise<NotificationReadResponse> {
-  if (!isNotificationsEndpointAvailable) {
-    return {
-      message: "Notifications service unavailable",
-      notification_id: notificationId,
-      is_read: true,
-    };
-  }
-  try {
-    const response = await apiClient.patch<NotificationReadResponse>(
-      `/api/v1/notifications/${notificationId}/read`,
-      {}
-    );
-    return response.data;
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
-      isNotificationsEndpointAvailable = false;
-      return {
-        message: "Notifications service unavailable",
-        notification_id: notificationId,
-        is_read: true,
-      };
-    }
-    throw error;
-  }
+  const response = await apiClient.patch<NotificationReadResponse>(
+    `/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+    {}
+  );
+  return response.data;
 }
 
 export async function markAllNotificationsAsRead(): Promise<NotificationReadResponse> {
-  if (!isNotificationsEndpointAvailable) {
-    return {
-      message: "Notifications service unavailable",
-      notification_id: null,
-      is_read: true,
-    };
-  }
-  try {
-    const response = await apiClient.patch<NotificationReadResponse>(
-      "/api/v1/notifications/read-all",
-      {}
-    );
-    return response.data;
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
-      isNotificationsEndpointAvailable = false;
-      return {
-        message: "Notifications service unavailable",
-        notification_id: null,
-        is_read: true,
-      };
-    }
-    throw error;
-  }
+  const response = await apiClient.patch<NotificationReadResponse>(
+    "/api/v1/notifications/read-all",
+    {}
+  );
+  return response.data;
 }

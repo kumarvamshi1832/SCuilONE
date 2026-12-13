@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import CrmFormModal from "../../components/common/CrmFormModal";
 import CustomFieldsPanel from "../../components/custom-fields/CustomFieldsPanel";
 import EmailTimeline from "../../components/emails/EmailTimeline";
@@ -9,6 +9,7 @@ import LeadConvertModal from "../../components/leads/LeadConvertModal";
 import LeadFormModal from "../../components/leads/LeadFormModal";
 import {
   CallLogModal,
+  CompleteMeetingModal,
   FollowUpModal,
   MeetingModal,
   NoteModal,
@@ -22,6 +23,8 @@ import { getLeadScoreDetail } from "../../services/leadScoringService";
 import { getMatchesForRequirement } from "../../services/propertyMatchService";
 import { getProperty } from "../../services/propertyService";
 import { getSiteVisits } from "../../services/siteVisitService";
+import { cancelMeeting, listMeetings } from "../../services/softwareMeetingService";
+import { getSoftwareRequirements } from "../../services/softwareRequirementService";
 import { getUsers } from "../../services/userService";
 import type { Activity } from "../../types/activity";
 import type { BuyerRequirement } from "../../types/buyerRequirement";
@@ -30,6 +33,8 @@ import type { LeadScoreDetail } from "../../types/leadScoring";
 import type { Property } from "../../types/property";
 import type { PropertyMatch } from "../../types/propertyMatch";
 import type { SiteVisit } from "../../types/siteVisit";
+import type { SoftwareMeeting } from "../../types/softwareMeeting";
+import type { SoftwareRequirement } from "../../types/softwareRequirement";
 import type { User } from "../../types/user";
 import { getActivityUserContext, isActivityVisibleToUser } from "../../utils/activityPermissions";
 import { getApiErrorMessage } from "../../utils/apiError";
@@ -48,7 +53,7 @@ import {
   type TimelineKind,
 } from "../../utils/leadWorkspace";
 import { hasFeaturePermission, resolveModulePermissions } from "../../utils/modulePermissions";
-import { formatMoney, formatServerDate, formatServerDateTime, formatServerTime } from "../../utils/serverDate";
+import { formatMoney, formatServerDate, formatServerDateTime, formatServerTime, parseServerDate } from "../../utils/serverDate";
 import "../users/Users.css";
 import "./Leads.css";
 import "./LeadWorkspace.css";
@@ -151,7 +156,9 @@ const budgetText = (r: BuyerRequirement) => {
 interface WorkspaceData {
   lead: Lead & { first_contacted_at?: string | null };
   activities: Activity[];
+  softwareMeetings: SoftwareMeeting[];
   requirements: BuyerRequirement[];
+  softwareRequirements: SoftwareRequirement[];
   matches: PropertyMatch[];
   properties: Record<string, Property>;
   visits: SiteVisit[];
@@ -165,17 +172,17 @@ interface WorkspaceData {
 
 export default function LeadWorkspace() {
   const { industry = "real-estate", leadId = "" } = useParams();
-  if (normalizeIndustrySlug(industry) !== "real-estate") {
-    return <Navigate to={`/${industry}/leads`} replace />;
-  }
   // Keyed so that moving to another lead never shows the previous lead's records.
-  return <Workspace key={leadId} industry={industry} leadId={leadId} />;
+  return <Workspace key={`${industry}-${leadId}`} industry={industry} leadId={leadId} />;
 }
 
 function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const createdRequirementId = searchParams.get("requirement");
+  const industrySlug = normalizeIndustrySlug(industry);
+  const isRealEstate = industrySlug === "real-estate";
+  const isSoftware = industrySlug === "software-company";
 
   const activityUser = useMemo(() => getActivityUserContext(), []);
   const me = useMemo(() => ({ userId: activityUser.userId, fullName: activityUser.fullName }), [activityUser]);
@@ -186,15 +193,16 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
       addActivity: activityUser.create,
       updateActivity: activityUser.update,
       deleteActivity: activityUser.delete,
-      viewRequirements: hasFeaturePermission("buyer_requirement.view"),
-      createRequirement: hasFeaturePermission("buyer_requirement.create"),
-      match: hasFeaturePermission("property_match.create"),
-      viewVisits: visit.view,
-      createVisit: visit.create,
-      updateVisit: visit.update,
+      viewRequirements: isRealEstate && hasFeaturePermission("buyer_requirement.view"),
+      createRequirement: isRealEstate && hasFeaturePermission("buyer_requirement.create"),
+      viewSoftwareRequirements: isSoftware && hasFeaturePermission("software_requirement.view"),
+      match: isRealEstate && hasFeaturePermission("property_match.create"),
+      viewVisits: isRealEstate && visit.view,
+      createVisit: isRealEstate && visit.create,
+      updateVisit: isRealEstate && visit.update,
       viewAudit: hasFeaturePermission("audit.view"),
     };
-  }, [activityUser]);
+  }, [activityUser, isRealEstate, isSoftware]);
 
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -203,6 +211,7 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
   const [modal, setModal] = useState<ModalName | null>(null);
   const [matching, setMatching] = useState<BuyerRequirement | null>(null);
   const [editingVisit, setEditingVisit] = useState<SiteVisit | null>(null);
+  const [completingMeeting, setCompletingMeeting] = useState<SoftwareMeeting | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
@@ -223,9 +232,11 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
         }
       };
 
-      const [activities, requirements, users, audit, score, account] = await Promise.all([
+      const [activities, softwareMeetings, requirements, softwareRequirements, users, audit, score, account] = await Promise.all([
         attempt(activityUser.view, "Calls, meetings and follow-ups", getActivities, [] as Activity[]),
+        attempt(activityUser.view, "Quick call logs and meetings", () => listMeetings({ lead_id: leadId }), [] as SoftwareMeeting[]),
         attempt(can.viewRequirements, "Buyer requirements", getBuyerRequirements, [] as BuyerRequirement[]),
+        attempt(can.viewSoftwareRequirements, "Software requirements", () => getSoftwareRequirements({ lead_id: leadId }), [] as SoftwareRequirement[]),
         attempt(true, "Employee names", getUsers, [] as User[]),
         attempt(can.viewAudit, "Status history", () => getLeadConversionHistory(leadId), [] as LeadConversionAuditItem[]),
         attempt(true, "Lead score", () => getLeadScoreDetail(leadId), null as LeadScoreDetail | null),
@@ -260,7 +271,9 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
       setData({
         lead,
         activities: activities.filter((a) => a.lead_id === lead.id && isActivityVisibleToUser(a, activityUser)),
+        softwareMeetings,
         requirements: mineRequirements,
+        softwareRequirements,
         matches,
         properties: Object.fromEntries(found.map((p) => [p.id, p])),
         visits,
@@ -330,6 +343,20 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
     }
   };
 
+  const handleCancelSoftwareMeeting = async (meeting: SoftwareMeeting) => {
+    if (busyId) return;
+    setBusyId(meeting.id);
+    try {
+      await cancelMeeting(meeting.id);
+      notify("Meeting cancelled");
+    } catch (err) {
+      notify(getApiErrorMessage(err, "Could not cancel meeting."), "error");
+    } finally {
+      await load();
+      setBusyId(null);
+    }
+  };
+
   const backLink = (
     <Link to={`/${industry}/leads`} className="ui-link lw-back">
       ← Back to Leads
@@ -363,7 +390,7 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
     );
   }
 
-  const { lead, activities, requirements, matches, properties, visits, users, audit, score, failures } = data;
+  const { lead, activities, softwareMeetings, requirements, softwareRequirements, matches, properties, visits, users, audit, score, failures } = data;
   const status = canonicalLeadStatus(lead.status);
   const converted = status === "Converted";
   const userName = (id?: string | null) => {
@@ -377,22 +404,53 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
     return property?.name || "Matched property";
   };
 
-  const stages = buildStages(lead, requirements, audit);
-  const timeline = buildTimeline({ lead, activities, visits, requirements, audit, visitLabel: propertyName });
+  const stages = buildStages(lead, isRealEstate ? requirements : softwareRequirements, audit);
+  const timeline = buildTimeline({
+    lead,
+    activities,
+    meetings: softwareMeetings,
+    visits,
+    requirements,
+    softwareRequirements,
+    audit,
+    visitLabel: propertyName,
+  });
   const { original: leadNotes, notes } = parseNotes(lead.notes);
-  const calls = activities
-    .filter((a) => a.activity_type === "Call")
-    .sort((a, b) => (b.due_date || b.created_at).localeCompare(a.due_date || a.created_at));
-  const meetings = activities.filter((a) => a.activity_type === "Meeting");
-  const upcomingMeetings = meetings.filter((m) => isUpcomingMeeting(m)).sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
-  const pastMeetings = meetings.filter((m) => !isUpcomingMeeting(m)).sort((a, b) => (b.due_date || "").localeCompare(a.due_date || ""));
+  const activityCalls = activities.filter((a) => a.activity_type === "Call");
+  const quickCalls = softwareMeetings.filter((m) => m.meeting_type === "Call");
+  const sortMillis = (iso?: string | null) => parseServerDate(iso)?.getTime() ?? 0;
+  const combinedCalls = [
+    ...quickCalls.map((m) => ({ kind: "quick" as const, sortAt: sortMillis(m.scheduled_start || m.created_at), item: m })),
+    ...activityCalls.map((a) => ({ kind: "activity" as const, sortAt: sortMillis(a.due_date || a.created_at), item: a })),
+  ].sort((a, b) => b.sortAt - a.sortAt);
+
+  const activityMeetings = activities.filter((a) => a.activity_type === "Meeting");
+  const swMeetings = softwareMeetings.filter((m) => m.meeting_type !== "Call");
+  const upcomingCombinedMeetings = [
+    ...swMeetings
+      .filter((m) => m.status === "Scheduled")
+      .map((m) => ({ kind: "sw" as const, sortAt: sortMillis(m.scheduled_start), item: m })),
+    ...activityMeetings
+      .filter((m) => isUpcomingMeeting(m))
+      .map((a) => ({ kind: "activity" as const, sortAt: sortMillis(a.due_date || a.created_at), item: a })),
+  ].sort((a, b) => a.sortAt - b.sortAt);
+  const pastCombinedMeetings = [
+    ...swMeetings
+      .filter((m) => m.status !== "Scheduled")
+      .map((m) => ({ kind: "sw" as const, sortAt: sortMillis(m.scheduled_start || m.created_at), item: m })),
+    ...activityMeetings
+      .filter((m) => !isUpcomingMeeting(m))
+      .map((a) => ({ kind: "activity" as const, sortAt: sortMillis(a.due_date || a.created_at), item: a })),
+  ].sort((a, b) => b.sortAt - a.sortAt);
+
   const followUps = activities.filter((a) => a.activity_type === "Task").sort((a, b) => (a.due_date || "").localeCompare(b.due_date || ""));
   const requirement = requirements[0];
   const createdRequirement = requirements.find((r) => r.id === createdRequirementId);
+  const visibleTabs = isRealEstate ? TABS : TABS.filter((t) => t.id !== "visits");
   const counts: Record<Tab, number> = {
     all: timeline.length,
-    calls: calls.length,
-    meetings: meetings.length,
+    calls: combinedCalls.length,
+    meetings: swMeetings.length + activityMeetings.length,
     visits: visits.length,
     notes: notes.length + (leadNotes ? 1 : 0),
     followups: followUps.length,
@@ -418,6 +476,31 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
         Delete
       </button>
     ));
+
+  const quickCallRow = (m: SoftwareMeeting) => (
+    <li key={`sw-call-${m.id}`} className="lw-record">
+      <div className="lw-record-top">
+        <strong>{m.subject || "Call"}</strong>
+        <Badge tone={toneOf(m.outcome || m.status)}>{m.outcome || m.status}</Badge>
+      </div>
+      <p className="lw-meta">
+        {[
+          formatServerDateTime(m.scheduled_start || m.created_at),
+          m.actual_duration_minutes ? `${m.actual_duration_minutes} min` : "",
+          userName(m.owner_id ?? m.created_by),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {m.notes && <p className="lw-text">{m.notes}</p>}
+      {m.next_step && (
+        <p className="lw-text">
+          <span>Next step: </span>
+          {m.next_step}
+        </p>
+      )}
+    </li>
+  );
 
   const callRow = (activity: Activity) => {
     const { fields, sections } = decodeDetails(activity.description);
@@ -447,6 +530,55 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
       </li>
     );
   };
+
+  const softwareMeetingRow = (m: SoftwareMeeting) => (
+    <li key={`sw-mtg-${m.id}`} className="lw-record">
+      <div className="lw-record-top">
+        <strong>
+          {m.meeting_type}: {m.subject}
+        </strong>
+        <Badge tone={toneOf(m.status)}>{m.status}</Badge>
+      </div>
+      <p className="lw-meta">
+        {[
+          formatServerDateTime(m.scheduled_start),
+          m.scheduled_end ? `ends ${formatServerTime(m.scheduled_end)}` : "",
+          m.location_or_link,
+          userName(m.owner_id ?? m.created_by),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {m.outcome && (
+        <p className="lw-text">
+          <span>Outcome: </span>
+          {m.outcome}
+        </p>
+      )}
+      {m.notes && <p className="lw-text">{m.notes}</p>}
+      {m.next_step && (
+        <p className="lw-text">
+          <span>Next step: </span>
+          {m.next_step}
+        </p>
+      )}
+      {m.status === "Scheduled" && can.updateActivity && (
+        <div className="lw-row-actions">
+          <button type="button" className="lw-link-btn" disabled={busyId !== null} onClick={() => setCompletingMeeting(m)}>
+            Mark complete
+          </button>
+          <button
+            type="button"
+            className="lw-link-btn lw-danger"
+            disabled={busyId !== null}
+            onClick={() => void handleCancelSoftwareMeeting(m)}
+          >
+            {busyId === m.id ? "Cancelling…" : "Cancel"}
+          </button>
+        </div>
+      )}
+    </li>
+  );
 
   const meetingRow = (activity: Activity) => {
     const { fields, sections } = decodeDetails(activity.description);
@@ -654,62 +786,96 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
             <dl className="lw-info-grid">
               <Info label="Phone">{lead.phone}</Info>
               <Info label="Email">{lead.email}</Info>
-              <Info label="Assigned sales executive">{owner || "Unassigned"}</Info>
+              <Info label="Assigned owner">{owner || "Unassigned"}</Info>
               <Info label="Lead source">{lead.source}</Info>
+              <Info label="First contacted">{lead.first_contacted_at ? formatServerDateTime(lead.first_contacted_at) : "Not yet"}</Info>
               <Info label="Created">{formatServerDateTime(lead.created_at)}</Info>
               <Info label="Last updated">{formatServerDateTime(lead.updated_at)}</Info>
             </dl>
           </Card>
 
-          <Card title="Property preferences" meta={requirements.length > 1 ? `${requirements.length} requirements` : undefined}>
-            {requirements.length === 0 ? (
-              <Empty>
-                {can.viewRequirements
-                  ? "Budget, property type and location are captured on a buyer requirement. None exists for this lead yet."
-                  : "Your role cannot view buyer requirements."}
-              </Empty>
-            ) : (
-              <ul className="lw-records">
-                {requirements.map((r) => (
-                  <li key={r.id} className="lw-record">
-                    <div className="lw-record-top">
-                      <Link className="ui-link" to={`/${industry}/buyer-requirements?view=${r.id}`}>
-                        {r.requirement_type} · {r.property_type}
-                      </Link>
-                      <Badge>{r.status}</Badge>
-                    </div>
-                    <dl className="lw-info-grid">
-                      <Info label="Budget range">{budgetText(r)}</Info>
-                      <Info label="Preferred location">{[r.preferred_location, r.preferred_city].filter(Boolean).join(", ")}</Info>
-                      <Info label="Bedrooms">{r.bedrooms ?? ""}</Info>
-                      <Info label="Matched properties">{can.viewVisits ? matches.filter((m) => m.buyer_requirement_id === r.id).length : ""}</Info>
-                    </dl>
-                    {can.match && r.status !== "Closed" && (
-                      <button type="button" className="lw-link-btn" onClick={() => setMatching(r)}>
-                        Match properties
-                      </button>
-                    )}
+          {isRealEstate && (
+            <Card title="Property preferences" meta={requirements.length > 1 ? `${requirements.length} requirements` : undefined}>
+              {requirements.length === 0 ? (
+                <Empty>
+                  {can.viewRequirements
+                    ? "Budget, property type and location are captured on a buyer requirement. None exists for this lead yet."
+                    : "Your role cannot view buyer requirements."}
+                </Empty>
+              ) : (
+                <ul className="lw-records">
+                  {requirements.map((r) => (
+                    <li key={r.id} className="lw-record">
+                      <div className="lw-record-top">
+                        <Link className="ui-link" to={`/${industry}/buyer-requirements?view=${r.id}`}>
+                          {r.requirement_type} · {r.property_type}
+                        </Link>
+                        <Badge>{r.status}</Badge>
+                      </div>
+                      <dl className="lw-info-grid">
+                        <Info label="Budget range">{budgetText(r)}</Info>
+                        <Info label="Preferred location">{[r.preferred_location, r.preferred_city].filter(Boolean).join(", ")}</Info>
+                        <Info label="Bedrooms">{r.bedrooms ?? ""}</Info>
+                        <Info label="Matched properties">{can.viewVisits ? matches.filter((m) => m.buyer_requirement_id === r.id).length : ""}</Info>
+                      </dl>
+                      {can.match && r.status !== "Closed" && (
+                        <button type="button" className="lw-link-btn" onClick={() => setMatching(r)}>
+                          Match properties
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
+          {isSoftware && (
+            <Card title="Software requirements" meta={softwareRequirements.length > 0 ? `${softwareRequirements.length}` : undefined}>
+              {softwareRequirements.length === 0 ? (
+                <Empty>
+                  {can.viewSoftwareRequirements
+                    ? "No software requirements linked to this lead yet."
+                    : "Your role cannot view software requirements."}
+                </Empty>
+              ) : (
+                <ul className="lw-records">
+                  {softwareRequirements.map((sr) => (
+                    <li key={sr.id} className="lw-record">
+                      <div className="lw-record-top">
+                        <Link className="ui-link" to={`/${industry}/software-requirements`}>
+                          {sr.title}
+                        </Link>
+                        <Badge>{sr.status}</Badge>
+                      </div>
+                      <dl className="lw-info-grid">
+                        <Info label="Type">{sr.software_type}</Info>
+                        <Info label="Priority">{sr.priority}</Info>
+                      </dl>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
+
+          {isRealEstate && (
+            <Card title="Qualification (BANT)" meta="From saved records">
+              <ul className="lw-checklist">
+                {[
+                  { label: "Budget recorded", done: requirements.some((r) => budgetText(r)) },
+                  { label: "Property shortlisted", done: matches.length > 0 },
+                ].map((item) => (
+                  <li key={item.label} className={item.done ? "done" : ""}>
+                    <span aria-hidden="true">{item.done ? "✓" : "○"}</span>
+                    {item.label}
+                    <span className="ui-sr-only">{item.done ? " (yes)" : " (no)"}</span>
                   </li>
                 ))}
               </ul>
-            )}
-          </Card>
-
-          <Card title="Qualification (BANT)" meta="From saved records">
-            <ul className="lw-checklist">
-              {[
-                { label: "Budget recorded", done: requirements.some((r) => budgetText(r)) },
-                { label: "Property shortlisted", done: matches.length > 0 },
-              ].map((item) => (
-                <li key={item.label} className={item.done ? "done" : ""}>
-                  <span aria-hidden="true">{item.done ? "✓" : "○"}</span>
-                  {item.label}
-                  <span className="ui-sr-only">{item.done ? " (yes)" : " (no)"}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="lw-hint">Decision maker and purchase timeline confirmations cannot be saved yet.</p>
-          </Card>
+              <p className="lw-hint">Decision maker and purchase timeline confirmations cannot be saved yet.</p>
+            </Card>
+          )}
 
           <Card title="Customer records">
             <dl className="lw-info-grid">
@@ -724,7 +890,7 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
               </Info>
               <Info label="Conversion">{converted ? "Converted (Won)" : "Not converted"}</Info>
             </dl>
-            {converted && (
+            {converted && isRealEstate && (
               <Link
                 className="ui-link"
                 to={`/${industry}/owner-dashboard`}
@@ -740,7 +906,7 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
 
         <section className="ui-card lw-column lw-feed">
           <div className="lw-tabs" role="tablist" aria-label="Lead records">
-            {TABS.map((item) => (
+            {visibleTabs.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -781,21 +947,44 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
               </ol>
             )}
 
-            {tab === "calls" && (calls.length ? <ul className="lw-records">{calls.map(callRow)}</ul> : <Empty>No calls logged yet.</Empty>)}
+            {tab === "calls" &&
+              (combinedCalls.length ? (
+                <ul className="lw-records">
+                  {combinedCalls.map((entry) => (entry.kind === "quick" ? quickCallRow(entry.item) : callRow(entry.item)))}
+                </ul>
+              ) : (
+                <Empty>No calls logged yet.</Empty>
+              ))}
 
             {tab === "meetings" && (
               <>
                 <div className="lw-group">
                   <h3>
-                    Upcoming <span>{upcomingMeetings.length}</span>
+                    Upcoming <span>{upcomingCombinedMeetings.length}</span>
                   </h3>
-                  {upcomingMeetings.length ? <ul className="lw-records">{upcomingMeetings.map(meetingRow)}</ul> : <Empty>No upcoming meetings.</Empty>}
+                  {upcomingCombinedMeetings.length ? (
+                    <ul className="lw-records">
+                      {upcomingCombinedMeetings.map((entry) =>
+                        entry.kind === "sw" ? softwareMeetingRow(entry.item) : meetingRow(entry.item)
+                      )}
+                    </ul>
+                  ) : (
+                    <Empty>No upcoming meetings.</Empty>
+                  )}
                 </div>
                 <div className="lw-group">
                   <h3>
-                    History <span>{pastMeetings.length}</span>
+                    History <span>{pastCombinedMeetings.length}</span>
                   </h3>
-                  {pastMeetings.length ? <ul className="lw-records">{pastMeetings.map(meetingRow)}</ul> : <Empty>No past meetings.</Empty>}
+                  {pastCombinedMeetings.length ? (
+                    <ul className="lw-records">
+                      {pastCombinedMeetings.map((entry) =>
+                        entry.kind === "sw" ? softwareMeetingRow(entry.item) : meetingRow(entry.item)
+                      )}
+                    </ul>
+                  ) : (
+                    <Empty>No past meetings.</Empty>
+                  )}
                 </div>
               </>
             )}
@@ -952,6 +1141,17 @@ function Workspace({ industry, leadId }: { industry: string; leadId: string }) {
           onSaved={async ({ savedCount }) => {
             notify(`${savedCount} ${savedCount === 1 ? "property" : "properties"} matched`);
             await load();
+          }}
+        />
+      )}
+      {completingMeeting && (
+        <CompleteMeetingModal
+          meeting={completingMeeting}
+          onClose={() => setCompletingMeeting(null)}
+          onSaved={(msg) => {
+            setCompletingMeeting(null);
+            notify(msg);
+            void load();
           }}
         />
       )}

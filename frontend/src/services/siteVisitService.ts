@@ -1,5 +1,5 @@
 import { apiClient } from "./authService";
-import type { SiteVisit, SiteVisitCreate, SiteVisitUpdate } from "../types/siteVisit";
+import type { SiteVisit, SiteVisitCreate, SiteVisitImage, SiteVisitUpdate } from "../types/siteVisit";
 import type { SiteVisitHistoryEntry } from "../types/recordHistory";
 
 export interface SiteVisitFilterParams {
@@ -199,4 +199,33 @@ export const updateSiteVisit = async (
 export const getSiteVisitHistory = async (id: string): Promise<SiteVisitHistoryEntry[]> => {
   const response = await apiClient.get<SiteVisitHistoryEntry[]>(`/api/v1/site-visits/${id}/history`);
   return Array.isArray(response.data) ? response.data : [];
+};
+
+export const getSiteVisitImages = async (visitId: string): Promise<SiteVisitImage[]> => {
+  const response = await apiClient.get<SiteVisitImage[]>(`/api/v1/site-visits/${visitId}/images`);
+  return Array.isArray(response.data) ? response.data : [];
+};
+
+export const uploadSiteVisitImages = async (
+  visitId: string,
+  files: File[],
+  caption?: string
+): Promise<SiteVisitImage[]> => {
+  const formData = new FormData();
+  files.forEach((file) => {
+    formData.append("files", file);
+  });
+  if (caption && caption.trim()) {
+    formData.append("caption", caption.trim());
+  }
+  const response = await apiClient.post<SiteVisitImage[]>(
+    `/api/v1/site-visits/${visitId}/images`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } }
+  );
+  return Array.isArray(response.data) ? response.data : [];
+};
+
+export const deleteSiteVisitImage = async (visitId: string, imageId: string): Promise<void> => {
+  await apiClient.delete(`/api/v1/site-visits/${visitId}/images/${imageId}`);
 };

@@ -1,5 +1,14 @@
 
-export type WorkflowModule = "leads" | "contacts" | "accounts" | "deals";
+export type WorkflowModule =
+  | "leads"
+  | "contacts"
+  | "accounts"
+  | "deals"
+  | "software_requirements"
+  | "software_estimates"
+  | "software_contracts"
+  | "software_projects"
+  | "software_invoices";
 
 export type WorkflowTrigger =
   | "record_created"

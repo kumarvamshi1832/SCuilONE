@@ -5,8 +5,9 @@
 
 export interface AgencyDashboardSummary {
   agency_id: string;
-  agency_code: string;
+  agency_code?: string | null;
   operating_mode: "free_external" | "paid_tenant" | string;
+  can_manage_independent_crm?: boolean;
   connections: {
     total: number;
     active: number;
@@ -33,8 +34,8 @@ export interface CompanyDashboardSummary {
     total: number;
     available: number;
     reserved: number;
-    booked: number;
-    sold: number;
+    booked?: number;
+    sold?: number;
     booked_or_sold: number;
     rented_or_leased: number;
   };
@@ -194,7 +195,7 @@ export interface CrossCompanyPropertyMatch {
   property_type: string;
   listing_type: string;
   status?: string;
-  price: string | number;
+  price?: string | number | null;
   currency?: string;
   address?: string | null;
   city: string;

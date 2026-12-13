@@ -24,6 +24,7 @@ export const PROPERTY_STATUSES = [
   "Reserved",
   "Sold",
   "Rented",
+  "Leased",
   "Inactive",
 ] as const;
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number];
@@ -176,4 +177,81 @@ export interface PropertyImageUpdate {
   image_type?: PropertyImageCategory | string;
   is_primary?: boolean;
   sort_order?: number;
+}
+
+export interface PropertyInsightMatch {
+  match_id: string;
+  buyer_requirement_id: string | null;
+  title: string;
+  buyer_name: string;
+  budget_label: string | null;
+  status: string;
+  fit_score: number;
+  created_at: string | null;
+}
+
+export interface PropertyInsightVisit {
+  id: string;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  status: string;
+  outcome: string | null;
+  customer_name: string | null;
+  assigned_to_name: string | null;
+}
+
+export interface PropertyInsightBooking {
+  id: string;
+  kind: string;
+  party_name: string;
+  status: string;
+  amount: number;
+  date: string | null;
+}
+
+export interface PropertyInsightOffer {
+  id: string;
+  customer_name: string | null;
+  offered_price: number;
+  status: string;
+  created_at: string | null;
+}
+
+export interface PropertyInsightPriceHistory {
+  id: string;
+  previous_price: number | null;
+  new_price: number;
+  changed_at: string | null;
+  description: string;
+}
+
+export interface PropertyInsightActivity {
+  id: string;
+  title: string;
+  category: "audit" | "visit" | "booking" | string;
+  timestamp: string | null;
+}
+
+export interface PropertyInsights {
+  property_id: string;
+  building: {
+    id: string;
+    name: string;
+    building_code: string | null;
+    project_id: string | null;
+    project_name: string | null;
+  } | null;
+  assigned_to_name: string | null;
+  counts: {
+    matched_buyers: number;
+    offers_count: number;
+    site_visits_count: number;
+    bookings_count: number;
+  };
+  matching_requirements: PropertyInsightMatch[];
+  site_visits: PropertyInsightVisit[];
+  bookings: PropertyInsightBooking[];
+  offers: PropertyInsightOffer[];
+  price_history: PropertyInsightPriceHistory[];
+  activities: PropertyInsightActivity[];
 }

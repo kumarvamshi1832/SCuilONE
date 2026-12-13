@@ -26,6 +26,8 @@ export interface ContactCreate {
   account_id?: string | null;
   assigned_to?: string | null;
   notes?: string | null;
+  allow_duplicate?: boolean;
+  duplicate_override_reason?: string | null;
 }
 
 export interface ContactUpdate {

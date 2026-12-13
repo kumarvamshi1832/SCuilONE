@@ -26,6 +26,9 @@ export interface SoftwareInvoiceItem {
   tax_percent: number;
   line_subtotal: number;
   line_tax: number;
+  cgst_amount?: number | string | null;
+  sgst_amount?: number | string | null;
+  igst_amount?: number | string | null;
   line_total: number;
   total_price?: number;
   created_at: string;
@@ -120,6 +123,7 @@ export interface SoftwareInvoicePaymentCreate {
   transaction_reference?: string | null;
   payment_date?: string | null;
   notes?: string | null;
+  proof_document_url?: string | null;
 }
 
 export interface SoftwareInvoicePaymentReverse {
@@ -151,11 +155,16 @@ export interface SoftwareInvoice extends SoftwareGstAmounts {
   tenant_id: string;
   project_id: string;
   software_contract_id: string;
+  amc_id?: string | null;
   created_by?: string | null;
   invoice_number: string;
   currency: string;
   issue_date: string;
   due_date?: string | null;
+  billing_period_start?: string | null;
+  billing_period_end?: string | null;
+  irn?: string | null;
+  ack_number?: string | null;
   status: SoftwareInvoiceStatus | string;
   subtotal: number;
   tax_total: number;
@@ -199,6 +208,7 @@ export interface GenerateInvoiceFromTimeRequest {
 }
 
 export interface GenerateInvoicePreviewLine {
+  time_entry_id?: string | null;
   description: string;
   quantity: string;
   unit_price: string;
@@ -211,19 +221,28 @@ export interface GenerateInvoicePreviewLine {
 /** Response of a generate-from-time call made with dry_run=true. */
 export interface GenerateInvoicePreview {
   dry_run: true;
+  project_id?: string;
+  software_contract_id?: string;
+  billing_type?: string;
   currency?: string | null;
   period_start: string;
   period_end: string;
+  time_entry_count?: number;
+  time_entry_ids?: string[];
   subtotal: string;
   tax_total: string;
   total_amount: string;
   items: GenerateInvoicePreviewLine[];
   retainer_ledger?: {
+    period_start?: string;
+    period_end?: string;
+    unused_hours_policy?: string;
     included_hours: string;
     carried_in_hours: string;
     available_hours: string;
     used_hours: string;
     overage_hours: string;
+    carried_out_hours?: string;
   } | null;
 }
 

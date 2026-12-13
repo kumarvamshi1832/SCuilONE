@@ -58,6 +58,7 @@ from app.services.agency_collaboration import (
 from app.core.timeutils import utcnow_naive
 
 router = APIRouter(tags=["Real Estate Agency Collaboration"])
+extensions_router = APIRouter(tags=["Real Estate Agency Collaboration Extensions"])
 
 
 def _utc_now() -> datetime:
@@ -745,13 +746,17 @@ def agency_list_shared_properties(
 @router.get("/api/v1/agency/notifications")
 def agency_list_notifications(
     unread_only: bool = Query(default=False),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=200),
     agency_ctx: dict = Depends(require_agency_actor),
     db: Session = Depends(get_db),
 ):
-    q = db.query(AgencyNotification).filter(AgencyNotification.agency_id == agency_ctx["agency_id"])
-    if unread_only:
-        q = q.filter(AgencyNotification.is_read.is_(False))
-    rows = q.order_by(AgencyNotification.created_at.desc()).limit(100).all()
+    base_q = db.query(AgencyNotification).filter(AgencyNotification.agency_id == agency_ctx["agency_id"])
+    all_count = base_q.count()
+    unread_count = base_q.filter(AgencyNotification.is_read.is_(False)).count()
+    q = base_q.filter(AgencyNotification.is_read.is_(False)) if unread_only else base_q
+    total = unread_count if unread_only else all_count
+    rows = q.order_by(AgencyNotification.created_at.desc()).offset(skip).limit(limit).all()
     return {
         "items": [
             {
@@ -766,8 +771,33 @@ def agency_list_notifications(
                 "created_at": n.created_at.isoformat() if n.created_at else None,
             }
             for n in rows
-        ]
+        ],
+        "total": total,
+        "all_count": all_count,
+        "unread_count": unread_count,
+        "skip": skip,
+        "limit": limit,
     }
+
+
+@extensions_router.post("/api/v1/agency/notifications/read-all")
+def agency_mark_all_notifications_read(
+    agency_ctx: dict = Depends(require_agency_actor),
+    db: Session = Depends(get_db),
+):
+    updated = (
+        db.query(AgencyNotification)
+        .filter(
+            AgencyNotification.agency_id == agency_ctx["agency_id"],
+            AgencyNotification.is_read.is_(False),
+        )
+        .update(
+            {"is_read": True, "read_at": _utc_now()},
+            synchronize_session=False,
+        )
+    )
+    db.commit()
+    return {"message": "All notifications marked as read.", "updated": int(updated or 0)}
 
 
 @router.post("/api/v1/agency/notifications/{notification_id}/read")
@@ -786,4 +816,4 @@ def agency_mark_notification_read(
     row.is_read = True
     row.read_at = _utc_now()
     db.commit()
-    return {"message": "Notification marked as read.", "id": str(row.id)}
+    return {"message": "Notification marked as read.", "id": str(row.id), "notification_id": str(row.id)}

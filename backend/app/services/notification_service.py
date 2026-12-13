@@ -39,11 +39,12 @@ def notify_assignment(
         recipient = db.query(User).filter(
             User.id == recipient_user_id,
             User.tenant_id == tenant_id,
+            User.status == "Active",
         ).first()
 
         if recipient is None:
             logger.warning(
-                "Notification skipped: recipient "
+                "Notification skipped: recipient is inactive or "
                 "does not belong to the tenant."
             )
             return

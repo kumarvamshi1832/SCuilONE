@@ -139,8 +139,8 @@ export default function Documents() {
         setLeads(
           (data || []).map((l: any) => ({
             id: l.id,
-            name: `${l.first_name || ""} ${l.last_name || ""}`.trim() || l.company || "Lead",
-            subtitle: l.company || l.email,
+            name: l.full_name || "Lead",
+            subtitle: l.email || l.phone || l.source,
           }))
         )
       )
@@ -151,8 +151,8 @@ export default function Documents() {
         setContacts(
           (data || []).map((c: any) => ({
             id: c.id,
-            name: `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Contact",
-            subtitle: c.email || c.phone,
+            name: c.full_name || "Contact",
+            subtitle: c.company || c.email || c.phone,
           }))
         )
       )
@@ -175,8 +175,13 @@ export default function Documents() {
         setDeals(
           (data || []).map((d: any) => ({
             id: d.id,
-            name: d.title || d.name || "Deal",
-            subtitle: d.value ? `₹${d.value.toLocaleString()}` : undefined,
+            name: d.name || d.title || "Deal",
+            subtitle:
+              d.amount != null
+                ? `₹${Number(d.amount).toLocaleString()}`
+                : d.value
+                ? `₹${d.value.toLocaleString()}`
+                : undefined,
           }))
         )
       )

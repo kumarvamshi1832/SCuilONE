@@ -2,6 +2,8 @@ import type { Activity } from "../types/activity";
 import type { BuyerRequirement } from "../types/buyerRequirement";
 import type { Lead, LeadConversionAuditItem } from "../types/lead";
 import type { SiteVisit } from "../types/siteVisit";
+import type { SoftwareMeeting } from "../types/softwareMeeting";
+import type { SoftwareRequirement } from "../types/softwareRequirement";
 import { getLeadStatusLabel } from "./leadStatus.ts";
 import { parseServerDate } from "./serverDate.ts";
 
@@ -268,14 +270,25 @@ const joinText = (...parts: (string | null | undefined)[]) => parts.filter(Boole
 export interface TimelineInput {
   lead: Lead;
   activities: Activity[];
+  meetings?: SoftwareMeeting[];
   visits: SiteVisit[];
   requirements: BuyerRequirement[];
+  softwareRequirements?: SoftwareRequirement[];
   audit: LeadConversionAuditItem[];
   visitLabel?: (visit: SiteVisit) => string;
 }
 
 /** Every dated event on the lead, newest first. Only records returned by the API are listed. */
-export function buildTimeline({ lead, activities, visits, requirements, audit, visitLabel }: TimelineInput): TimelineItem[] {
+export function buildTimeline({
+  lead,
+  activities,
+  meetings = [],
+  visits,
+  requirements,
+  softwareRequirements = [],
+  audit,
+  visitLabel,
+}: TimelineInput): TimelineItem[] {
   const items: TimelineItem[] = [];
   const push = (item: Omit<TimelineItem, "at"> & { at: Date | null }) => {
     if (item.at) items.push({ ...item, at: item.at });
@@ -353,6 +366,34 @@ export function buildTimeline({ lead, activities, visits, requirements, audit, v
     }
   }
 
+  for (const meeting of meetings) {
+    const at = parseServerDate(meeting.scheduled_start) ?? parseServerDate(meeting.created_at);
+    const isCall = meeting.meeting_type === "Call";
+    const duration = meeting.actual_duration_minutes ? `${meeting.actual_duration_minutes} min` : "";
+    const nextStep = meeting.next_step ? `Next: ${meeting.next_step}` : "";
+    if (isCall) {
+      push({
+        id: `sw-call-${meeting.id}`,
+        kind: "call",
+        title: meeting.subject || "Call",
+        at,
+        userId: meeting.owner_id ?? meeting.created_by,
+        status: meeting.outcome || meeting.status,
+        description: joinText(duration, meeting.notes, nextStep),
+      });
+    } else {
+      push({
+        id: `sw-mtg-${meeting.id}`,
+        kind: "meeting",
+        title: `${meeting.meeting_type}: ${meeting.subject}`,
+        at,
+        userId: meeting.owner_id ?? meeting.created_by,
+        status: meeting.status,
+        description: joinText(meeting.location_or_link, meeting.outcome, meeting.notes, nextStep),
+      });
+    }
+  }
+
   for (const visit of visits) {
     const label = visitLabel?.(visit) ?? "Site visit";
     push({
@@ -398,6 +439,18 @@ export function buildTimeline({ lead, activities, visits, requirements, audit, v
       userId: requirement.created_by,
       status: requirement.status,
       description: joinText(requirement.requirement_type, requirement.property_type, requirement.preferred_location),
+    });
+  }
+
+  for (const sr of softwareRequirements) {
+    push({
+      id: `sw-requirement-${sr.id}`,
+      kind: "requirement",
+      title: `Software requirement: ${sr.title}`,
+      at: parseServerDate(sr.created_at),
+      userId: sr.created_by,
+      status: sr.status,
+      description: joinText(sr.software_type, sr.priority),
     });
   }
 

@@ -587,8 +587,23 @@ async def import_module(
                     record=record,
                     event_id=str(record.id),
                 )
+                db.commit()
             except Exception:
                 db.rollback()
+
+            assigned_id = getattr(record, "assigned_to", None)
+            if assigned_id:
+                label = getattr(record, "full_name", None) or getattr(record, "name", None) or module_name.rstrip("s")
+                notify_assignment(
+                    db=db,
+                    tenant_id=tenant_id,
+                    recipient_user_id=assigned_id,
+                    actor_user_id=user_id,
+                    title=f"Imported {module_name.rstrip('s')} assigned: {label}",
+                    message=f"An imported {module_name.rstrip('s')} ({label}) was assigned to you.",
+                    related_module=module_name,
+                    related_record_id=record.id,
+                )
 
         except Exception as exc:
             db.rollback()

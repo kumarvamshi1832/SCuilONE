@@ -15,7 +15,9 @@ from app.models.contact import Contact
 from app.models.software_project import SoftwareProject
 from app.models.support_ticket import SupportTicket, SupportTicketComment
 from app.models.platform import PlatformSupportTicketMeta
+from app.models.notification import Notification
 from app.models.user import User
+from app.services.customer_portal_notifications import notify_portal_users_for_contact_or_account
 from app.schemas.support_tickets import (
     SupportTicketCommentCreate, SupportTicketCommentResponse,
     SupportTicketCreate, SupportTicketDetailResponse, SupportTicketListResponse,
@@ -167,6 +169,22 @@ def create_support_ticket(payload: SupportTicketCreate,
         db.add(ticket)
         db.flush()
         auto_route_support_ticket(db, ticket, actor_user_id=user_id)
+        if ticket.assigned_to and ticket.assigned_to != user_id:
+            assignee = db.query(User).filter(
+                User.id == ticket.assigned_to, User.tenant_id == tenant_id, User.status == "Active"
+            ).first()
+            if assignee:
+                db.add(Notification(
+                    tenant_id=tenant_id,
+                    recipient_user_id=assignee.id,
+                    workflow_id=None,
+                    title=f"Assigned ticket {ticket.ticket_number}: {ticket.subject}"[:200],
+                    message=f"Support ticket {ticket.ticket_number} ({ticket.priority}) was assigned to you.",
+                    notification_type="assignment",
+                    related_module="support_tickets",
+                    related_record_id=ticket.id,
+                    is_read=False,
+                ))
         log_audit(db, tenant_id, user_id, "CREATE", "support_tickets", ticket.id,
                   f"Created support ticket {ticket.ticket_number}", after_data=ticket_snapshot(ticket))
         db.commit()
@@ -253,6 +271,34 @@ def update_support_ticket(ticket_id: UUID, payload: SupportTicketUpdate,
         setattr(ticket, field, value)
     try:
         db.flush()
+        if ticket.assigned_to and str(ticket.assigned_to) != before_data.get("assigned_to") and ticket.assigned_to != user_id:
+            assignee = db.query(User).filter(
+                User.id == ticket.assigned_to, User.tenant_id == tenant_id, User.status == "Active"
+            ).first()
+            if assignee:
+                db.add(Notification(
+                    tenant_id=tenant_id,
+                    recipient_user_id=assignee.id,
+                    workflow_id=None,
+                    title=f"Assigned ticket {ticket.ticket_number}: {ticket.subject}"[:200],
+                    message=f"Support ticket {ticket.ticket_number} was assigned to you.",
+                    notification_type="assignment",
+                    related_module="support_tickets",
+                    related_record_id=ticket.id,
+                    is_read=False,
+                ))
+        if ticket.status != before_data.get("status"):
+            notify_portal_users_for_contact_or_account(
+                db,
+                tenant_id,
+                contact_id=ticket.contact_id,
+                account_id=ticket.account_id,
+                title=f"Ticket {ticket.ticket_number}: {ticket.status}",
+                message=f"Your support ticket '{ticket.subject}' status changed to {ticket.status}.",
+                notification_type="support_ticket_update",
+                related_module="support_tickets",
+                related_record_id=ticket.id,
+            )
         log_audit(db, tenant_id, user_id, "UPDATE", "support_tickets", ticket.id,
                   f"Updated support ticket {ticket.ticket_number}", before_data=before_data,
                   after_data=ticket_snapshot(ticket))
@@ -281,6 +327,18 @@ def add_ticket_comment(ticket_id: UUID, payload: SupportTicketCommentCreate,
     try:
         db.add(comment)
         db.flush()
+        if not comment.is_internal:
+            notify_portal_users_for_contact_or_account(
+                db,
+                tenant_id,
+                contact_id=ticket.contact_id,
+                account_id=ticket.account_id,
+                title=f"New reply on ticket {ticket.ticket_number}",
+                message=f"Support team replied to '{ticket.subject}': {comment.body[:140]}",
+                notification_type="support_ticket_reply",
+                related_module="support_tickets",
+                related_record_id=ticket.id,
+            )
         log_audit(db, tenant_id, user_id, "CREATE", "support_ticket_comments", comment.id,
                   f"Added comment to support ticket {ticket.ticket_number}",
                   after_data={"ticket_id": ticket.id, "is_internal": comment.is_internal})

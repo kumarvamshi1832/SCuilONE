@@ -5,6 +5,7 @@ import type {
   PropertyUpdate,
   PropertyImage,
   PropertyImageUpdate,
+  PropertyInsights,
 } from "../types/property";
 import { initialProperties } from "../data/realEstateProtoData";
 
@@ -256,7 +257,8 @@ export const uploadPropertyImages = async (
       }
     );
     return response.data;
-  } catch {
+  } catch (err: any) {
+    if (err?.response?.status !== 404) throw err;
     return files.map((file, idx) => ({
       id: `img-${Date.now()}-${idx}`,
       tenant_id: tenantId,
@@ -283,7 +285,8 @@ export const updatePropertyImage = async (
       data
     );
     return response.data;
-  } catch {
+  } catch (err: any) {
+    if (err?.response?.status !== 404) throw err;
     return {
       id: imageId,
       tenant_id: tenantId,
@@ -319,5 +322,16 @@ export const deletePropertyImage = async (
 ): Promise<void> => {
   try {
     await apiClient.delete(`/api/v1/properties/${propertyId}/images/${imageId}`);
-  } catch {}
+  } catch (err: any) {
+    if (err?.response?.status !== 404) throw err;
+  }
+};
+
+export const getPropertyInsights = async (
+  propertyId: string
+): Promise<PropertyInsights> => {
+  const response = await apiClient.get<PropertyInsights>(
+    `/api/v1/properties/${propertyId}/insights`
+  );
+  return response.data;
 };

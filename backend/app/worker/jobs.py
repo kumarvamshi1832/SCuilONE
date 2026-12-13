@@ -138,17 +138,6 @@ def expire_sent_estimates(db: Session, today: date) -> dict:
         for estimate in estimates:
             estimate.status = "Expired"
             expired += 1
-            from app.services.software_notifications import notify_software_staff
-            notify_software_staff(
-                db,
-                tenant_id=estimate.tenant_id,
-                user_id=estimate.assigned_to or estimate.created_by,
-                title=f"Estimate {estimate.estimate_number} Expired",
-                message=f"Software estimate '{estimate.title}' expired on {estimate.expiry_date}.",
-                event_type="software_estimate_expired",
-                related_module="software_estimates",
-                related_record_id=estimate.id,
-            )
 
             log_audit(
                 db,
@@ -809,16 +798,22 @@ def rental_lifecycle_job(db: Session, today: date) -> dict:
                     related_record_id=agreement.id, is_read=False,
                 ))
         if agreement.created_by:
+            recipient = db.query(User).filter(
+                User.id == agreement.created_by,
+                User.tenant_id == agreement.tenant_id,
+                User.status == "Active",
+            ).first()
             exists = db.query(Notification.id).filter(
                 Notification.tenant_id == agreement.tenant_id,
+                Notification.recipient_user_id == agreement.created_by,
                 Notification.related_module == "rental_agreements",
                 Notification.related_record_id == agreement.id,
                 Notification.title == "Rental agreement expired",
             ).first()
-            if not exists:
+            if recipient and not exists:
                 db.add(Notification(
                     tenant_id=agreement.tenant_id,
-                    recipient_user_id=agreement.created_by,
+                    recipient_user_id=recipient.id,
                     workflow_id=None,
                     title="Rental agreement expired",
                     message=f"Rental agreement {agreement.id} has passed its end date. Confirm tenant exit, renewal, or a revised agreement before releasing the property.",
@@ -858,6 +853,11 @@ def rental_lifecycle_job(db: Session, today: date) -> dict:
                 ))
                 expiry_reminders_sent += 1
         if agreement.created_by:
+            recipient = db.query(User).filter(
+                User.id == agreement.created_by,
+                User.tenant_id == agreement.tenant_id,
+                User.status == "Active",
+            ).first()
             exists_staff = db.query(Notification.id).filter(
                 Notification.tenant_id == agreement.tenant_id,
                 Notification.recipient_user_id == agreement.created_by,
@@ -865,9 +865,9 @@ def rental_lifecycle_job(db: Session, today: date) -> dict:
                 Notification.related_record_id == agreement.id,
                 Notification.title == title,
             ).first()
-            if not exists_staff:
+            if recipient and not exists_staff:
                 db.add(Notification(
-                    tenant_id=agreement.tenant_id, recipient_user_id=agreement.created_by,
+                    tenant_id=agreement.tenant_id, recipient_user_id=recipient.id,
                     workflow_id=None, title=title,
                     message=f"{agreement.customer_name}: {message}",
                     notification_type="rental_lifecycle", related_module="rental_agreements",
@@ -916,6 +916,7 @@ def rental_lifecycle_job(db: Session, today: date) -> dict:
         if agreement.created_by:
             exists_staff = db.query(Notification.id).filter(
                 Notification.tenant_id == agreement.tenant_id,
+                Notification.recipient_user_id == agreement.created_by,
                 Notification.notification_type == "rental_lifecycle",
                 Notification.related_module == "rental_payment_schedules",
                 Notification.related_record_id == schedule.id,

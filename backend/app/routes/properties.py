@@ -364,6 +364,315 @@ def get_property(
     return property_record
 
 
+def _compute_requirement_fit(prop: Property, req) -> int:
+    """Compute a deterministic 0-100 compatibility score from real property & requirement attributes."""
+    score = 40
+    if req.property_type and prop.property_type:
+        if req.property_type.strip().lower() == prop.property_type.strip().lower():
+            score += 20
+    if req.preferred_city and prop.city:
+        if req.preferred_city.strip().lower() == prop.city.strip().lower():
+            score += 15
+    if req.bedrooms is not None and prop.bedrooms is not None:
+        if prop.bedrooms >= req.bedrooms:
+            score += 10
+    if prop.price is not None:
+        price_val = float(prop.price)
+        min_b = float(req.min_budget) if req.min_budget is not None else None
+        max_b = float(req.max_budget) if req.max_budget is not None else None
+        if (min_b is None or price_val >= min_b) and (max_b is None or price_val <= max_b):
+            score += 15
+    return min(100, score)
+
+
+@router.get(
+    "/{property_id}/insights",
+    dependencies=[Depends(require_permission("property.view"))],
+)
+def get_property_insights(
+    property_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    """Aggregated real-time metrics, matched buyer requirements, site visits, bookings/rentals,
+    offers, price history, and related activities for a single property."""
+    from sqlalchemy import or_
+    from app.models.audit_log import AuditLog
+    from app.models.buyer_requirement import BuyerRequirement
+    from app.models.contact import Contact
+    from app.models.lead import Lead
+    from app.models.project import Project
+    from app.models.property_match import PropertyMatch
+    from app.models.property_offer import PropertyOffer
+    from app.models.site_visit import SiteVisit
+
+    tenant_id, _ = get_tenant_and_user(current_user)
+    prop = (
+        db.query(Property)
+        .filter(Property.id == property_id, Property.tenant_id == tenant_id)
+        .first()
+    )
+    if not prop:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found.")
+
+    building_info = None
+    if prop.building_id:
+        bld = (
+            db.query(Building)
+            .filter(Building.id == prop.building_id, Building.tenant_id == tenant_id)
+            .first()
+        )
+        if bld:
+            proj = (
+                db.query(Project)
+                .filter(Project.id == bld.project_id, Project.tenant_id == tenant_id)
+                .first()
+                if bld.project_id
+                else None
+            )
+            building_info = {
+                "id": str(bld.id),
+                "name": bld.name,
+                "building_code": bld.building_code,
+                "project_id": str(proj.id) if proj else None,
+                "project_name": proj.name if proj else None,
+            }
+
+    matches = (
+        db.query(PropertyMatch)
+        .filter(PropertyMatch.tenant_id == tenant_id, PropertyMatch.property_id == prop.id)
+        .order_by(PropertyMatch.created_at.desc())
+        .all()
+    )
+    match_ids = [m.id for m in matches]
+    req_ids = list({m.buyer_requirement_id for m in matches if m.buyer_requirement_id})
+
+    reqs_by_id: dict[UUID, BuyerRequirement] = {}
+    lead_ids: set[UUID] = set()
+    contact_ids: set[UUID] = set()
+    if req_ids:
+        for r in (
+            db.query(BuyerRequirement)
+            .filter(BuyerRequirement.tenant_id == tenant_id, BuyerRequirement.id.in_(req_ids))
+            .all()
+        ):
+            reqs_by_id[r.id] = r
+            if r.lead_id:
+                lead_ids.add(r.lead_id)
+            if r.contact_id:
+                contact_ids.add(r.contact_id)
+
+    leads_by_id = (
+        {
+            l.id: l
+            for l in db.query(Lead)
+            .filter(Lead.tenant_id == tenant_id, Lead.id.in_(list(lead_ids)))
+            .all()
+        }
+        if lead_ids
+        else {}
+    )
+    contacts_by_id = (
+        {
+            c.id: c
+            for c in db.query(Contact)
+            .filter(Contact.tenant_id == tenant_id, Contact.id.in_(list(contact_ids)))
+            .all()
+        }
+        if contact_ids
+        else {}
+    )
+
+    matching_requirements_out = []
+    for m in matches:
+        req = reqs_by_id.get(m.buyer_requirement_id)
+        lead = leads_by_id.get(req.lead_id) if req and req.lead_id else None
+        contact = contacts_by_id.get(req.contact_id) if req and req.contact_id else None
+        buyer_name = (
+            (lead.full_name if lead else None)
+            or (contact.full_name if contact else None)
+            or "Buyer / Lead"
+        )
+        req_title = (
+            f"{f'{req.bedrooms} BHK ' if req.bedrooms else ''}{req.property_type}"
+            f"{f' in {req.preferred_city}' if req.preferred_city else ''}"
+            if req
+            else f"Match #{str(m.id)[:8]}"
+        )
+        budget_label = None
+        if req and (req.min_budget is not None or req.max_budget is not None):
+            min_txt = f"₹{int(float(req.min_budget)):,}" if req.min_budget is not None else "Any"
+            max_txt = f"₹{int(float(req.max_budget)):,}" if req.max_budget is not None else "Any"
+            budget_label = f"{min_txt} – {max_txt}"
+
+        matching_requirements_out.append({
+            "match_id": str(m.id),
+            "buyer_requirement_id": str(m.buyer_requirement_id) if m.buyer_requirement_id else None,
+            "title": req_title,
+            "buyer_name": buyer_name,
+            "budget_label": budget_label,
+            "status": m.status,
+            "fit_score": _compute_requirement_fit(prop, req) if req else 70,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+        })
+
+    visit_conds = [SiteVisit.property_id == prop.id]
+    if match_ids:
+        visit_conds.append(SiteVisit.property_match_id.in_(match_ids))
+    visits = (
+        db.query(SiteVisit)
+        .filter(SiteVisit.tenant_id == tenant_id, or_(*visit_conds))
+        .order_by(SiteVisit.scheduled_start.desc())
+        .all()
+    )
+
+    offer_conds = [PropertyOffer.property_id == prop.id]
+    if match_ids:
+        offer_conds.append(PropertyOffer.property_match_id.in_(match_ids))
+    offers = (
+        db.query(PropertyOffer)
+        .filter(PropertyOffer.tenant_id == tenant_id, or_(*offer_conds))
+        .order_by(PropertyOffer.created_at.desc())
+        .all()
+    )
+
+    bookings = (
+        db.query(Booking)
+        .filter(Booking.tenant_id == tenant_id, Booking.property_id == prop.id)
+        .order_by(Booking.booking_date.desc(), Booking.created_at.desc())
+        .all()
+    )
+    rentals = (
+        db.query(RentalAgreement)
+        .filter(RentalAgreement.tenant_id == tenant_id, RentalAgreement.property_id == prop.id)
+        .order_by(RentalAgreement.created_at.desc())
+        .all()
+    )
+
+    user_ids_needed = {
+        uid
+        for uid in (
+            [prop.assigned_to]
+            + [v.assigned_to for v in visits]
+        )
+        if uid is not None
+    }
+    users_by_id = (
+        {
+            u.id: (u.full_name or u.email)
+            for u in db.query(User).filter(User.id.in_(list(user_ids_needed))).all()
+        }
+        if user_ids_needed
+        else {}
+    )
+
+    audit_rows = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.tenant_id == tenant_id,
+            AuditLog.record_id == str(prop.id),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .limit(30)
+        .all()
+    )
+
+    price_history = []
+    activities = []
+    for log in audit_rows:
+        activities.append({
+            "id": str(log.id),
+            "title": log.description or f"{log.action} property",
+            "category": "audit",
+            "timestamp": log.created_at.isoformat() if log.created_at else None,
+        })
+        b_price = log.before_data.get("price") if isinstance(log.before_data, dict) else None
+        a_price = log.after_data.get("price") if isinstance(log.after_data, dict) else None
+        if a_price is not None and b_price != a_price:
+            price_history.append({
+                "id": str(log.id),
+                "previous_price": b_price,
+                "new_price": a_price,
+                "changed_at": log.created_at.isoformat() if log.created_at else None,
+                "description": log.description or "Price updated",
+            })
+
+    for v in visits[:10]:
+        activities.append({
+            "id": f"visit-{v.id}",
+            "title": f"Site Visit {v.status}",
+            "category": "visit",
+            "timestamp": v.scheduled_start.isoformat() if v.scheduled_start else None,
+        })
+    for bk in bookings[:10]:
+        activities.append({
+            "id": f"booking-{bk.id}",
+            "title": f"Booking {bk.status} — {bk.buyer_name}",
+            "category": "booking",
+            "timestamp": (bk.booking_date or bk.created_at).isoformat() if (bk.booking_date or bk.created_at) else None,
+        })
+    activities.sort(key=lambda item: item["timestamp"] or "", reverse=True)
+
+    return {
+        "property_id": str(prop.id),
+        "building": building_info,
+        "assigned_to_name": users_by_id.get(prop.assigned_to) if prop.assigned_to else None,
+        "counts": {
+            "matched_buyers": len(matches),
+            "offers_count": len(offers),
+            "site_visits_count": len(visits),
+            "bookings_count": len(bookings) + len(rentals),
+        },
+        "matching_requirements": matching_requirements_out[:20],
+        "site_visits": [
+            {
+                "id": str(v.id),
+                "scheduled_start": v.scheduled_start.isoformat() if v.scheduled_start else None,
+                "scheduled_end": v.scheduled_end.isoformat() if v.scheduled_end else None,
+                "status": v.status,
+                "outcome": v.outcome,
+                "customer_name": v.customer_name,
+                "assigned_to_name": users_by_id.get(v.assigned_to) if v.assigned_to else None,
+            }
+            for v in visits
+        ],
+        "bookings": [
+            {
+                "id": str(bk.id),
+                "kind": "Booking",
+                "party_name": bk.buyer_name,
+                "status": bk.status,
+                "amount": float(bk.agreed_price or bk.booking_amount or 0),
+                "date": (bk.booking_date or bk.created_at).isoformat() if (bk.booking_date or bk.created_at) else None,
+            }
+            for bk in bookings
+        ]
+        + [
+            {
+                "id": str(ra.id),
+                "kind": ra.agreement_type,
+                "party_name": ra.customer_name,
+                "status": ra.status,
+                "amount": float(ra.rent_amount or 0),
+                "date": (ra.agreement_start or ra.created_at).isoformat() if (ra.agreement_start or ra.created_at) else None,
+            }
+            for ra in rentals
+        ],
+        "offers": [
+            {
+                "id": str(off.id),
+                "customer_name": off.customer_name,
+                "offered_price": float(off.offered_price or 0),
+                "status": off.status,
+                "created_at": off.created_at.isoformat() if off.created_at else None,
+            }
+            for off in offers
+        ],
+        "price_history": price_history,
+        "activities": activities[:15],
+    }
+
+
 @router.patch(
     "/{property_id}",
     response_model=PropertyResponse,

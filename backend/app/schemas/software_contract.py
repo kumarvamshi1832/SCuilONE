@@ -21,6 +21,7 @@ ContractStatus = Literal[
     "Active",
     "Completed",
     "Terminated",
+    "Cancelled",
     "Expired",
 ]
 

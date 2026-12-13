@@ -30,6 +30,7 @@ from app.database.connection import SessionLocal, settings
 from app.models.account import Account
 from app.models.booking import Booking
 from app.models.buyer_requirement import BuyerRequirement
+from app.models.buyer_requirement_revision import BuyerRequirementRevision
 from app.models.contact import Contact
 from app.models.customer_portal import (
     CustomerPortalInvitation,
@@ -1730,6 +1731,15 @@ def close_portal_ticket(
     ticket.status = "Closed"
     ticket.closed_at = now
     ticket.updated_at = now
+    _notify_staff_user(
+        db,
+        portal["tenant_id"],
+        ticket.assigned_to,
+        f"Customer closed ticket {ticket.ticket_number}",
+        f"{portal['email']} closed support ticket {ticket.ticket_number}.",
+        "support_tickets",
+        ticket.id,
+    )
     log_audit(
         db,
         tenant_id=portal["tenant_id"],
@@ -2534,6 +2544,7 @@ def list_portal_site_visits(
             "status": visit.status,
             "outcome": visit.outcome,
             "staff_feedback": visit.buyer_feedback,
+            "visit_instructions": visit.visit_instructions,
             "interest_level": visit.interest_level,
             "follow_up_required": visit.follow_up_required,
             "follow_up_date": visit.follow_up_date,
@@ -3050,6 +3061,35 @@ def get_portal_buyer_requirement(
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
+
+
+@router.get("/buyer-requirements/{requirement_id}/revisions")
+def list_portal_requirement_revisions(
+    requirement_id: UUID,
+    portal: dict = Depends(require_portal_user),
+    db: Session = Depends(get_db),
+):
+    _portal_buyer_requirement_or_404(db, portal, requirement_id)
+    rows = (
+        db.query(BuyerRequirementRevision)
+        .filter(
+            BuyerRequirementRevision.tenant_id == portal["tenant_id"],
+            BuyerRequirementRevision.buyer_requirement_id == requirement_id,
+        )
+        .order_by(BuyerRequirementRevision.revision_number.asc())
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "revision_number": r.revision_number,
+            "snapshot": r.snapshot,
+            "change_reason": r.change_reason,
+            "changed_by": str(r.changed_by) if r.changed_by else None,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
 
 
 @router.get("/buyer-requirements/{requirement_id}/matches")

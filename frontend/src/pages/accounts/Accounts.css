@@ -7,33 +7,33 @@
 
 .accounts-table th {
   text-align: left;
-  padding: 14px 20px;
+  padding: 13px 18px;
   font-size: 0.78rem;
   text-transform: uppercase;
-  color: #718096;
-  border-bottom: 1px solid #eaeaea;
+  color: var(--ui-text-3, #718096);
+  border-bottom: 1px solid var(--ui-border, #eaeaea);
   font-weight: 600;
-  background: #fcfcfc;
+  background: var(--ui-surface-2, #fcfcfc);
   white-space: nowrap;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
 }
 
 .dashboard-wrapper.dark .accounts-table th {
-  background: #252525;
-  border-bottom-color: #333;
-  color: #a0aec0;
+  background: var(--ui-surface-2);
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text-3);
 }
 
 .accounts-table td {
-  padding: 14px 20px;
+  padding: 13px 18px;
   font-size: 0.9rem;
-  border-bottom: 1px solid #eaeaea;
+  border-bottom: 1px solid var(--ui-border, #eaeaea);
   vertical-align: middle;
 }
 
 .dashboard-wrapper.dark .accounts-table td {
-  border-bottom-color: #333;
-  color: #e2e8f0;
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 .accounts-table tbody tr {
@@ -41,11 +41,11 @@
 }
 
 .accounts-table tbody tr:hover {
-  background: rgba(74, 144, 226, 0.02);
+  background: var(--ui-surface-hover, rgba(74, 144, 226, 0.03));
 }
 
 .dashboard-wrapper.dark .accounts-table tbody tr:hover {
-  background: rgba(74, 144, 226, 0.05);
+  background: var(--ui-surface-hover);
 }
 
 /* Actions Column Header & Cell Alignment */
@@ -104,9 +104,9 @@
 
 .dashboard-wrapper.dark .actions-cell-container .btn-icon:hover,
 .dashboard-wrapper.dark .actions-cell-container .btn-icon.active {
-  background: #2a2a2a;
-  border-color: #404040;
-  color: #f1f5f9;
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
 }
 
 .actions-cell-container .btn-icon svg {

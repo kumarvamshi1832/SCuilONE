@@ -2,7 +2,12 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getTenantDetails } from "../../services/dashboardService";
 import { getUsers } from "../../services/userService";
-import { getCompanyDetails, updateCompanyDetails } from "../../services/companyService";
+import {
+  getCompanyDetails,
+  removeCompanyLogo,
+  updateCompanyDetails,
+  uploadCompanyLogo,
+} from "../../services/companyService";
 import { readStoredUser, getUserRoleName } from "../../utils/industryAccess";
 import { normalizeRoleKey } from "../../utils/authRouting";
 import { getIndustryDisplayName, normalizeIndustry } from "../../utils/industryUtils";
@@ -20,9 +25,16 @@ interface CompanyForm {
 
 const EMPTY_FORM: CompanyForm = { name: "", city: "", state: "", country: "", address: "" };
 
-/** Keep the cached session copy in step so the rest of the app shows the saved company name. */
+/** Keep the cached session copy in step so the rest of the app shows the saved company name and logo. */
 function syncStoredTenant(saved: CompanyDetails) {
-  const patch = { name: saved.name, city: saved.city, state: saved.state, country: saved.country, address: saved.address };
+  const patch = {
+    name: saved.name,
+    city: saved.city,
+    state: saved.state,
+    country: saved.country,
+    address: saved.address,
+    logo_url: saved.logo_url ?? null,
+  };
   for (const storage of [sessionStorage, localStorage]) {
     try {
       const tenantRaw = storage.getItem("tenant");
@@ -36,6 +48,7 @@ function syncStoredTenant(saved: CompanyDetails) {
       }
     } catch {}
   }
+  window.dispatchEvent(new Event("crm:tenant-updated"));
 }
 
 /** Empty values show muted "Not added yet" text; editors also get an "Add" link that opens edit mode. */
@@ -65,6 +78,9 @@ export default function CompanyProfile() {
   const [form, setForm] = useState<CompanyForm>(EMPTY_FORM);
   const [nameError, setNameError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Only the Tenant Owner and Tenant Admin may edit. The server checks the role again on save.
@@ -294,6 +310,55 @@ export default function CompanyProfile() {
     setSaveError(null);
   };
 
+  const companyLogoUrl = company?.logo_url ?? tenant?.logo_url ?? null;
+
+  useEffect(() => {
+    setLogoLoadFailed(false);
+  }, [companyLogoUrl]);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setLogoUploading(true);
+    setLogoError(null);
+    try {
+      const saved = await uploadCompanyLogo(file);
+      setCompany(saved);
+      setTenant((prev) =>
+        prev
+          ? { ...prev, name: saved.name, logo_url: saved.logo_url ?? null }
+          : { id: saved.id, name: saved.name, industry: saved.industry, logo_url: saved.logo_url ?? null }
+      );
+      setLogoLoadFailed(false);
+      syncStoredTenant(saved);
+      setToast("Company logo updated successfully.");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setLogoError(typeof detail === "string" ? detail : "Could not upload company logo.");
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setLogoUploading(true);
+    setLogoError(null);
+    try {
+      const saved = await removeCompanyLogo();
+      setCompany(saved);
+      setTenant((prev) => (prev ? { ...prev, logo_url: null } : prev));
+      syncStoredTenant(saved);
+      setToast("Company logo removed.");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setLogoError(typeof detail === "string" ? detail : "Could not remove company logo.");
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
   const saveCompany = async () => {
     const name = form.name.trim();
     if (name.length < 2) {
@@ -403,25 +468,35 @@ export default function CompanyProfile() {
       {/* Company identity card */}
       <section className="profile-card profile-summary-card company-summary-card">
         <div className="profile-identity">
-          <div className="company-avatar-wrapper" aria-hidden="true">
-            <svg
-              className="company-avatar-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-              <path d="M9 22v-4h6v4" />
-              <path d="M8 6h.01" />
-              <path d="M16 6h.01" />
-              <path d="M8 10h.01" />
-              <path d="M16 10h.01" />
-              <path d="M8 14h.01" />
-              <path d="M16 14h.01" />
-            </svg>
+          <div className="company-avatar-wrapper">
+            {companyLogoUrl && !logoLoadFailed ? (
+              <img
+                src={companyLogoUrl}
+                alt={`${companyName} logo`}
+                className="company-logo-img"
+                onError={() => setLogoLoadFailed(true)}
+              />
+            ) : (
+              <svg
+                className="company-avatar-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
+                <path d="M9 22v-4h6v4" />
+                <path d="M8 6h.01" />
+                <path d="M16 6h.01" />
+                <path d="M8 10h.01" />
+                <path d="M16 10h.01" />
+                <path d="M8 14h.01" />
+                <path d="M16 14h.01" />
+              </svg>
+            )}
           </div>
 
           <div className="profile-identity-details">
@@ -461,6 +536,40 @@ export default function CompanyProfile() {
             <small className="profile-photo-hint">
               Verified tenant organization on SCuilONE Multi-Tenant Platform
             </small>
+
+            {canEdit && (
+              <div className="company-logo-controls">
+                <label className="company-logo-upload-btn">
+                  {logoUploading
+                    ? "Uploading Logo..."
+                    : companyLogoUrl
+                    ? "Change Company Logo"
+                    : "Upload Company Logo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    style={{ display: "none" }}
+                    disabled={logoUploading}
+                    onChange={(e) => void handleLogoUpload(e)}
+                  />
+                </label>
+                {companyLogoUrl && (
+                  <button
+                    type="button"
+                    className="company-logo-remove-btn"
+                    onClick={() => void handleRemoveLogo()}
+                    disabled={logoUploading}
+                  >
+                    Remove Logo
+                  </button>
+                )}
+                {logoError && (
+                  <span className="company-field-error" role="alert">
+                    {logoError}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>

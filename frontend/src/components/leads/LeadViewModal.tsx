@@ -174,7 +174,7 @@ export default function LeadViewModal({
               </span>
               <span className="lead-view-value">
                 {isAssignedValid
-                  ? `${assignedUser.full_name.trim()}${isValidReadableText(assignedUser.role) ? ` — ${assignedUser.role.trim()}` : ""}`
+                  ? `${assignedUser.full_name.trim()}${isValidReadableText(assignedUser.role) ? ` — ${(assignedUser.role ?? "").trim()}` : ""}`
                   : "—"}
               </span>
             </div>

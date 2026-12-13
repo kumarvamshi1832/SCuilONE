@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 from app.models.activity import Activity
 from app.models.buyer_requirement import BuyerRequirement
 from app.models.deal import Deal
+from app.models.email_log import EmailLog
 from app.models.lead import Lead
+from app.models.software_estimate import SoftwareEstimate
+from app.models.software_growth_and_integrations import SoftwareMeeting
 from app.models.software_requirement import SoftwareRequirement
 from app.core.timeutils import utcnow_naive
 
@@ -35,6 +38,14 @@ _WON_LOST = {"won", "closed won", "closed_won", "closed-won", "lost", "closed lo
 
 def _norm(value: str | None) -> str:
     return (value or "").strip().lower()
+
+
+def _as_naive_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
 
 
 def label_for(score: int, status: str | None) -> str:
@@ -72,17 +83,23 @@ def compute_profile_score(lead) -> tuple[int, dict]:
 
 
 def compute_engagement(lead, facts: dict | None, now: datetime) -> tuple[int, dict]:
-    """facts: {activity_count, first_activity_at, last_activity_at, has_open_deal, has_budget}."""
+    """facts: {activity_count, first_activity_at, last_activity_at, has_open_deal, has_budget, has_inbound_email, ...}."""
     facts = facts or {}
+    now_naive = _as_naive_utc(now) or utcnow_naive()
     points: dict[str, int] = {}
     count = int(facts.get("activity_count") or 0)
     if count:
         points["activities"] = min(count, 5) * 3
 
-    first_at = facts.get("first_activity_at")
-    created = lead.created_at or now
-    if first_at:
-        delay = first_at - created
+    created = _as_naive_utc(lead.created_at) or now_naive
+    first_candidates = [
+        _as_naive_utc(facts.get("first_activity_at")),
+        _as_naive_utc(getattr(lead, "first_contacted_at", None)),
+    ]
+    first_valid = [dt for dt in first_candidates if dt is not None]
+    first_at = min(first_valid) if first_valid else None
+    if first_at is not None:
+        delay = max(timedelta(0), first_at - created)
         if delay <= timedelta(hours=1):
             points["fast_response"] = 15
         elif delay <= timedelta(hours=24):
@@ -90,13 +107,21 @@ def compute_engagement(lead, facts: dict | None, now: datetime) -> tuple[int, di
         elif delay <= timedelta(hours=72):
             points["fast_response"] = 5
 
-    last_at = facts.get("last_activity_at")
-    if last_at and now - last_at <= timedelta(days=7):
+    last_at = _as_naive_utc(facts.get("last_activity_at"))
+    if last_at and now_naive - last_at <= timedelta(days=7):
         points["recent_activity"] = 10
+    if facts.get("has_inbound_email"):
+        points["inbound_email"] = 10
     if facts.get("has_open_deal"):
         points["open_deal"] = 10
     if facts.get("has_budget"):
         points["budget_known"] = 10
+    if facts.get("has_software_requirement"):
+        points["software_requirement"] = 10
+    if facts.get("completed_software_demo"):
+        points["software_demo_completed"] = 15
+    if facts.get("has_software_estimate"):
+        points["software_estimate_active"] = 20
     if facts.get("completed_site_visit"):
         points["site_visit_completed"] = 15
     if facts.get("has_property_offer"):
@@ -105,7 +130,7 @@ def compute_engagement(lead, facts: dict | None, now: datetime) -> tuple[int, di
     status = _norm(lead.status)
     is_open = status not in DEAD_STATUSES and status not in CONVERTED_STATUSES
     last_touch = last_at or created
-    if is_open and now - last_touch > timedelta(days=STALE_AFTER_DAYS):
+    if is_open and now_naive - last_touch > timedelta(days=STALE_AFTER_DAYS):
         points["stale"] = -STALE_PENALTY
     return sum(points.values()), points
 
@@ -135,8 +160,23 @@ def _auto_score_on_save(mapper, connection, lead) -> None:
 
 
 # ------------------------------------------------------------------ engagement facts
+def _merge_touch_facts(facts: dict, lead_id, count: int, first_at: datetime | None, last_at: datetime | None) -> None:
+    if lead_id not in facts:
+        return
+    entry = facts[lead_id]
+    entry["activity_count"] = int(entry.get("activity_count") or 0) + int(count or 0)
+    f_naive = _as_naive_utc(first_at)
+    l_naive = _as_naive_utc(last_at)
+    if f_naive is not None:
+        prev_first = _as_naive_utc(entry.get("first_activity_at"))
+        entry["first_activity_at"] = min(prev_first, f_naive) if prev_first is not None else f_naive
+    if l_naive is not None:
+        prev_last = _as_naive_utc(entry.get("last_activity_at"))
+        entry["last_activity_at"] = max(prev_last, l_naive) if prev_last is not None else l_naive
+
+
 def load_engagement_facts(db: Session, tenant_id: uuid.UUID, lead_ids: list) -> dict:
-    """Four grouped queries for any number of leads (no per-lead queries)."""
+    """Grouped queries for any number of leads (no per-lead queries)."""
     if not lead_ids:
         return {}
     facts: dict = {lid: {} for lid in lead_ids}
@@ -152,7 +192,98 @@ def load_engagement_facts(db: Session, tenant_id: uuid.UUID, lead_ids: list) -> 
         .group_by(Activity.lead_id)
         .all()
     ):
-        facts[lead_id].update(activity_count=count, first_activity_at=first_at, last_activity_at=last_at)
+        _merge_touch_facts(facts, lead_id, count, first_at, last_at)
+
+    # Quick call logs & meetings (SoftwareMeeting)
+    for lead_id, count, first_at, last_at in (
+        db.query(
+            SoftwareMeeting.lead_id,
+            func.count(SoftwareMeeting.id),
+            func.min(SoftwareMeeting.created_at),
+            func.max(SoftwareMeeting.created_at),
+        )
+        .filter(
+            SoftwareMeeting.tenant_id == tenant_id,
+            SoftwareMeeting.lead_id.in_(lead_ids),
+            SoftwareMeeting.status != "Cancelled",
+        )
+        .group_by(SoftwareMeeting.lead_id)
+        .all()
+    ):
+        _merge_touch_facts(facts, lead_id, count, first_at, last_at)
+
+    # Email logs (excluding failed SMTP attempts)
+    for lead_id, count, first_at, last_at in (
+        db.query(
+            EmailLog.lead_id,
+            func.count(EmailLog.id),
+            func.min(EmailLog.occurred_at),
+            func.max(EmailLog.occurred_at),
+        )
+        .filter(
+            EmailLog.tenant_id == tenant_id,
+            EmailLog.lead_id.in_(lead_ids),
+            EmailLog.status != "Failed",
+        )
+        .group_by(EmailLog.lead_id)
+        .all()
+    ):
+        _merge_touch_facts(facts, lead_id, count, first_at, last_at)
+
+    for (lead_id,) in (
+        db.query(EmailLog.lead_id)
+        .filter(
+            EmailLog.tenant_id == tenant_id,
+            EmailLog.lead_id.in_(lead_ids),
+            EmailLog.direction == "Inbound",
+        )
+        .distinct()
+        .all()
+    ):
+        if lead_id in facts:
+            facts[lead_id]["has_inbound_email"] = True
+
+    # Software high-intent signals: documented requirement, completed Demo/Workshop, Sent/Accepted Estimate
+    for (lead_id,) in (
+        db.query(SoftwareRequirement.lead_id)
+        .filter(
+            SoftwareRequirement.tenant_id == tenant_id,
+            SoftwareRequirement.lead_id.in_(lead_ids),
+            SoftwareRequirement.status != "Rejected",
+        )
+        .distinct()
+        .all()
+    ):
+        if lead_id in facts:
+            facts[lead_id]["has_software_requirement"] = True
+
+    for (lead_id,) in (
+        db.query(SoftwareMeeting.lead_id)
+        .filter(
+            SoftwareMeeting.tenant_id == tenant_id,
+            SoftwareMeeting.lead_id.in_(lead_ids),
+            SoftwareMeeting.meeting_type.in_(("Demo", "Workshop")),
+            SoftwareMeeting.status == "Completed",
+        )
+        .distinct()
+        .all()
+    ):
+        if lead_id in facts:
+            facts[lead_id]["completed_software_demo"] = True
+
+    for (est_lead_id, req_lead_id) in (
+        db.query(SoftwareEstimate.lead_id, SoftwareRequirement.lead_id)
+        .outerjoin(SoftwareRequirement, SoftwareRequirement.id == SoftwareEstimate.software_requirement_id)
+        .filter(
+            SoftwareEstimate.tenant_id == tenant_id,
+            SoftwareEstimate.status.in_(("Sent", "Accepted")),
+            (SoftwareEstimate.lead_id.in_(lead_ids)) | (SoftwareRequirement.lead_id.in_(lead_ids)),
+        )
+        .all()
+    ):
+        lid = est_lead_id or req_lead_id
+        if lid in facts:
+            facts[lid]["has_software_estimate"] = True
 
     for (lead_id, stage) in (
         db.query(Deal.lead_id, Deal.stage)
@@ -232,16 +363,50 @@ def recalculate_lead(db: Session, lead: Lead, facts: dict | None = None, now: da
     return lead
 
 
-def recalculate_tenant(db: Session, tenant_id: uuid.UUID, limit: int = 5000, batch: int = 500) -> int:
+def recalculate_lead_by_id(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID | None) -> Lead | None:
+    if not lead_id:
+        return None
+    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.tenant_id == tenant_id).first()
+    if not lead:
+        return None
+    return recalculate_lead(db, lead)
+
+
+def recalculate_lead_for_property_match(
+    db: Session,
+    tenant_id: uuid.UUID,
+    property_match_id: uuid.UUID | None,
+) -> Lead | None:
+    if not property_match_id:
+        return None
+    from app.models.property_match import PropertyMatch
+
+    row = (
+        db.query(BuyerRequirement.lead_id)
+        .join(PropertyMatch, PropertyMatch.buyer_requirement_id == BuyerRequirement.id)
+        .filter(
+            PropertyMatch.id == property_match_id,
+            PropertyMatch.tenant_id == tenant_id,
+            BuyerRequirement.tenant_id == tenant_id,
+        )
+        .first()
+    )
+    if not row or not row[0]:
+        return None
+    return recalculate_lead_by_id(db, tenant_id, row[0])
+
+
+def recalculate_tenant(db: Session, tenant_id: uuid.UUID, limit: int | None = None, batch: int = 500) -> int:
     """Rescore a tenant's leads in batches. Returns how many were scored."""
     now = utcnow_naive()
     done = 0
     last_id = None
-    while done < limit:
+    while limit is None or done < limit:
+        chunk_size = batch if limit is None else min(batch, limit - done)
         q = db.query(Lead).filter(Lead.tenant_id == tenant_id).order_by(Lead.id)
         if last_id is not None:
             q = q.filter(Lead.id > last_id)
-        leads = q.limit(min(batch, limit - done)).all()
+        leads = q.limit(chunk_size).all()
         if not leads:
             break
         facts = load_engagement_facts(db, tenant_id, [l.id for l in leads])

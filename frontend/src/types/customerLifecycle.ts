@@ -23,13 +23,14 @@ export const CANCELLATION_REASON_MIN = 10;
 /** GET /customer-portal/bookings/{id}/refund-requests (the customer's view of a PaymentRefund). */
 export interface RefundRequest {
   id: string;
+  booking_id?: string;
   payment_id: string;
   amount: string | number;
   reason: string;
   /** Pending until staff process it; the backend never lets the customer process or approve a refund. */
   status: "Pending" | "Processed" | "Rejected" | string;
-  external_reference: string | null;
-  processed_at: string | null;
+  external_reference?: string | null;
+  processed_at?: string | null;
   created_at: string;
 }
 

@@ -89,11 +89,11 @@
 
 /* Pinned cells need a solid fill, matching the table box, so scrolled columns do not show through. */
 .leads-table td.actions-cell:has(.crm-inline-actions) {
-  background-color: #fff;
+  background-color: var(--ui-surface);
 }
 
 .dashboard-wrapper.dark .leads-table td.actions-cell:has(.crm-inline-actions) {
-  background-color: #1f1f1f;
+  background-color: var(--ui-surface);
 }
 
 .dashboard-wrapper.ws-real-estate .leads-table td.actions-cell:has(.crm-inline-actions) {

@@ -12,6 +12,7 @@ import {
 } from "../../services/customerPortalBuyerRequirementService";
 import { getPortalSiteVisits } from "../../services/customerPortalCommercialService";
 import { PortalPropertyMatchCard } from "../../components/portal/PortalPropertyMatchCard";
+import { PortalPropertyDetailModal } from "../../components/portal/PortalPropertyDetailModal";
 import { PortalSiteVisitRequestModal } from "../../components/portal/PortalSiteVisitRequestModal";
 import { getPortalErrorMessage } from "../../utils/portalApiError";
 import type { PortalShortlistedProperty } from "../../types/customerPortalBuyerRequirement";
@@ -27,6 +28,7 @@ export default function CustomerPortalShortlist() {
   const [partialWarning, setPartialWarning] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [visitTarget, setVisitTarget] = useState<PortalShortlistedProperty | null>(null);
+  const [detailTarget, setDetailTarget] = useState<PortalShortlistedProperty | null>(null);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -196,6 +198,9 @@ export default function CustomerPortalShortlist() {
                     Request site visit
                   </button>
                 )}
+                <button className="btn-secondary" onClick={() => setDetailTarget(item)}>
+                  Details &amp; Map
+                </button>
                 <button className="btn-secondary" onClick={() => handleRemove(item)} disabled={busy}>
                   {busy ? "Removing…" : "Remove"}
                 </button>
@@ -203,6 +208,14 @@ export default function CustomerPortalShortlist() {
             );
           })}
         </div>
+      )}
+
+      {detailTarget && (
+        <PortalPropertyDetailModal item={detailTarget} onClose={() => setDetailTarget(null)}>
+          <button className="btn-secondary" onClick={() => setDetailTarget(null)}>
+            Close
+          </button>
+        </PortalPropertyDetailModal>
       )}
 
       {visitTarget && (

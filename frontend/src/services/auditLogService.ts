@@ -1,7 +1,7 @@
 import { apiClient } from "./authService";
 import type { AuditLogsResponse } from "../types/auditLog";
 
-let isAuditLogsApiSupported = false;
+let isAuditLogsApiSupported = true;
 
 export interface AuditLogFilterParams {
   module?: string;
@@ -41,16 +41,20 @@ export const getAuditLogs = async (
   try {
     const response = await apiClient.get<AuditLogsResponse>(url);
     return response.data;
-  } catch {
-    isAuditLogsApiSupported = false;
-    return {
-      items: [],
-      pagination: {
-        page: params?.page || 1,
-        page_size: params?.page_size || 20,
-        total: 0,
-        total_pages: 0,
-      },
-    };
+  } catch (err: unknown) {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      isAuditLogsApiSupported = false;
+      return {
+        items: [],
+        pagination: {
+          page: params?.page || 1,
+          page_size: params?.page_size || 20,
+          total: 0,
+          total_pages: 0,
+        },
+      };
+    }
+    throw err;
   }
 };

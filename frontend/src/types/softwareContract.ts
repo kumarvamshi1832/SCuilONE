@@ -10,6 +10,7 @@ export type SoftwareContractStatus =
   | "Active"
   | "Completed"
   | "Terminated"
+  | "Cancelled"
   | "Expired";
 
 export interface SoftwareContractMilestone {
@@ -160,5 +161,6 @@ export const SOFTWARE_CONTRACT_STATUSES: SoftwareContractStatus[] = [
   "Active",
   "Completed",
   "Terminated",
+  "Cancelled",
   "Expired",
 ];

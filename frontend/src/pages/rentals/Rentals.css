@@ -9,32 +9,32 @@
    ========================================================================== */
 
 .rentals-page.rentals-page {
-  --rl-surface: #ffffff;
-  --rl-surface-alt: #f8fafc;
-  --rl-border: #e5e7eb;
-  --rl-border-strong: #d1d5db;
-  --rl-text: #111827;
-  --rl-text-body: #1f2937;
-  --rl-text-muted: #6b7280;
-  --rl-accent: #4a90e2;
-  --rl-accent-hover: #357abd;
-  --rl-row-hover: rgba(74, 144, 226, 0.05);
+  --rl-surface: var(--ui-surface, #ffffff);
+  --rl-surface-alt: var(--ui-surface-2, #f8fafc);
+  --rl-border: var(--ui-border, #e5e7eb);
+  --rl-border-strong: var(--ui-border-strong, #d1d5db);
+  --rl-text: var(--ui-text, #111827);
+  --rl-text-body: var(--ui-text, #1f2937);
+  --rl-text-muted: var(--ui-text-3, #6b7280);
+  --rl-accent: var(--ui-primary, #2563eb);
+  --rl-accent-hover: var(--ui-primary-hover, #1d4ed8);
+  --rl-row-hover: var(--ui-surface-hover, rgba(74, 144, 226, 0.05));
   --rl-control-h: 40px;
-  --rl-radius: 12px;
+  --rl-radius: var(--ui-radius, 12px);
 
   gap: 20px;
 }
 
 .dashboard-wrapper.dark .rentals-page,
 [data-theme="dark"] .rentals-page.rentals-page {
-  --rl-surface: #1f1f1f;
-  --rl-surface-alt: #252525;
-  --rl-border: #333333;
-  --rl-border-strong: #4a4a4a;
-  --rl-text: #f1f5f9;
-  --rl-text-body: #e2e8f0;
-  --rl-text-muted: #a0aec0;
-  --rl-row-hover: rgba(74, 144, 226, 0.08);
+  --rl-surface: var(--ui-surface, #0f1a33);
+  --rl-surface-alt: var(--ui-surface-2, #162344);
+  --rl-border: var(--ui-border, rgba(56, 189, 248, 0.14));
+  --rl-border-strong: var(--ui-border-strong, rgba(148, 163, 184, 0.28));
+  --rl-text: var(--ui-text, #f1f5f9);
+  --rl-text-body: var(--ui-text, #e2e8f0);
+  --rl-text-muted: var(--ui-text-3, #94a3b8);
+  --rl-row-hover: var(--ui-surface-hover, rgba(56, 189, 248, 0.07));
 }
 
 /* ─── Header ─── */

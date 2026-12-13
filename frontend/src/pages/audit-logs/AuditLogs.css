@@ -91,14 +91,14 @@
 }
 
 .dashboard-wrapper.dark .btn-refresh-logs {
-  background: #1e293b;
-  border-color: #334155;
-  color: #e2e8f0;
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 .dashboard-wrapper.dark .btn-refresh-logs:hover {
-  background: #334155;
-  color: #f8fafc;
+  background: var(--ui-surface-2);
+  color: var(--ui-text);
 }
 
 .btn-refresh-logs svg {
@@ -129,8 +129,8 @@
 }
 
 .dashboard-wrapper.dark .audit-search-box {
-  background: #1e293b;
-  border-color: #334155;
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border);
 }
 
 .audit-search-box svg {
@@ -246,21 +246,21 @@
 }
 
 .dashboard-wrapper.dark .audit-table thead th {
-  background: #0f172a;
-  color: #94a3b8;
-  border-bottom-color: #334155;
+  background: var(--ui-surface-2);
+  color: var(--ui-text-3);
+  border-bottom-color: var(--ui-border);
 }
 
 .audit-table tbody td {
   padding: 14px 16px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #1e293b;
+  border-bottom: 1px solid var(--ui-border, #f1f5f9);
+  color: var(--ui-text, #1e293b);
   vertical-align: middle;
 }
 
 .dashboard-wrapper.dark .audit-table tbody td {
-  border-bottom-color: #334155;
-  color: #e2e8f0;
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 .audit-table tbody tr:hover td {

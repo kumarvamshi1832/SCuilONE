@@ -257,30 +257,30 @@ export default function ContactFormModal({
       if (isEdit && contact) {
         const data: ContactUpdate = {
           full_name: fullName.trim(),
-          email: email.trim() || undefined,
-          phone: phone.trim() || undefined,
-          company: company.trim() || undefined,
-          job_title: jobTitle.trim() || undefined,
-          address: address.trim() || undefined,
-          source: source || undefined,
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          company: company.trim() || null,
+          job_title: jobTitle.trim() || null,
+          address: address.trim() || null,
+          source: source || null,
           account_id: accountId || null,
           assigned_to: assignedTo || null,
-          notes: notes.trim() || undefined,
+          notes: notes.trim() || null,
         };
 
         savedContact = await updateContact(contact.id, data);
       } else {
         const data: ContactCreate = {
           full_name: fullName.trim(),
-          email: email.trim() || undefined,
-          phone: phone.trim() || undefined,
-          company: company.trim() || undefined,
-          job_title: jobTitle.trim() || undefined,
-          address: address.trim() || undefined,
-          source: source || undefined,
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          company: company.trim() || null,
+          job_title: jobTitle.trim() || null,
+          address: address.trim() || null,
+          source: source || null,
           account_id: accountId || null,
           assigned_to: assignedTo || null,
-          notes: notes.trim() || undefined,
+          notes: notes.trim() || null,
         };
 
         savedContact = await createContact(data);

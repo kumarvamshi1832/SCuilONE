@@ -5,6 +5,7 @@ export interface Deal {
   lead_id: string | null;
   contact_id: string | null;
   account_id: string | null;
+  booking_id: string | null;
   assigned_to: string | null;
   pipeline_id?: string | null;
   pipeline_stage_id?: string | null;
@@ -12,6 +13,8 @@ export interface Deal {
   stage: string;
   expected_close_date: string | null;
   description: string | null;
+  lost_reason?: string | null;
+  closed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -21,13 +24,15 @@ export interface DealCreate {
   lead_id?: string | null;
   contact_id?: string | null;
   account_id?: string | null;
+  booking_id?: string | null;
   assigned_to?: string | null;
   pipeline_id?: string | null;
   pipeline_stage_id?: string | null;
   amount?: number | null;
-  stage?: string | null;
+  stage?: string;
   expected_close_date?: string | null;
   description?: string | null;
+  lost_reason?: string | null;
 }
 
 export interface DealUpdate {
@@ -35,6 +40,7 @@ export interface DealUpdate {
   lead_id?: string | null;
   contact_id?: string | null;
   account_id?: string | null;
+  booking_id?: string | null;
   assigned_to?: string | null;
   pipeline_id?: string | null;
   pipeline_stage_id?: string | null;
@@ -42,4 +48,5 @@ export interface DealUpdate {
   stage?: string | null;
   expected_close_date?: string | null;
   description?: string | null;
+  lost_reason?: string | null;
 }

@@ -34,6 +34,25 @@ class AgencyLeadCreateIn(BaseModel):
     customer_consent_given: bool = False
 
 
+class AgencyLeadUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    source: str | None = Field(default=None, max_length=50)
+    status: Literal[
+        "New",
+        "Qualified",
+        "Shortlisting",
+        "Visiting",
+        "Negotiating",
+        "Booked",
+        "Closed",
+        "Lost",
+    ] | None = None
+    notes: str | None = Field(default=None, max_length=3000)
+    customer_consent_given: bool | None = None
+
+
 class AgencyRequirementCreateIn(BaseModel):
     agency_lead_id: UUID
     transaction_type: Literal["Sale", "Rent", "Lease"] = "Sale"
@@ -49,6 +68,29 @@ class AgencyRequirementCreateIn(BaseModel):
     lease_duration_months: int | None = Field(default=None, ge=1, le=360)
     lock_in_months: int | None = Field(default=None, ge=0, le=120)
     notes: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def check_ranges(self):
+        if self.min_budget is not None and self.max_budget is not None and self.min_budget > self.max_budget:
+            raise ValueError("min_budget cannot exceed max_budget.")
+        return self
+
+
+class AgencyRequirementUpdateIn(BaseModel):
+    transaction_type: Literal["Sale", "Rent", "Lease"] | None = None
+    property_type: str | None = Field(default=None, max_length=50)
+    city: str | None = Field(default=None, max_length=100)
+    preferred_locality: str | None = Field(default=None, max_length=150)
+    bedrooms: int | None = Field(default=None, ge=0, le=20)
+    min_budget: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    max_budget: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    min_area: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    max_area: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    preferred_amenities: list[str] | None = None
+    lease_duration_months: int | None = Field(default=None, ge=1, le=360)
+    lock_in_months: int | None = Field(default=None, ge=0, le=120)
+    notes: str | None = Field(default=None, max_length=2000)
+    status: Literal["Active", "Fulfilled", "Closed", "Cancelled"] | None = None
 
     @model_validator(mode="after")
     def check_ranges(self):

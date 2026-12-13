@@ -55,13 +55,18 @@ export interface RentalAgreement {
   late_fee_grace_days: number;
   escalation_percentage: Money | null;
   escalation_interval_months: number | null;
+  escalation_base_date?: string | null;
   agreement_document_url: string | null;
   signed_at: string | null;
   customer_signed_at: string | null;
   customer_signature_name: string | null;
   customer_signature_method?: string | null;
   customer_signature_document_url?: string | null;
+  customer_signature_ip?: string | null;
+  customer_signature_user_agent?: string | null;
   activated_at: string | null;
+  approved_by?: string | null;
+  created_by?: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -98,6 +103,30 @@ export interface RentalAgreementCreate {
   notes?: string | null;
 }
 
+/** RentalAgreementUpdate */
+export interface RentalAgreementUpdate {
+  customer_name?: string;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  rent_amount?: number;
+  rent_frequency?: RentalFrequency;
+  deposit_amount?: number;
+  maintenance_amount?: number;
+  maintenance_frequency?: RentalFrequency;
+  agreement_start?: string;
+  agreement_end?: string | null;
+  lock_in_months?: number;
+  notice_period_days?: number;
+  due_day?: number;
+  late_fee_type?: "Fixed" | "Percentage";
+  late_fee_amount?: number;
+  late_fee_grace_days?: number;
+  escalation_percentage?: number | null;
+  escalation_interval_months?: number | null;
+  agreement_document_url?: string | null;
+  notes?: string | null;
+}
+
 export interface RentalScheduleItem {
   id: string;
   sequence: number;
@@ -116,6 +145,7 @@ export interface RentalScheduleItem {
 /** RentalPaymentResponse (staff) / portal payment payload. */
 export interface RentalPayment {
   id: string;
+  tenant_id?: string;
   agreement_id: string;
   schedule_id: string | null;
   settlement_id: string | null;
@@ -128,7 +158,9 @@ export interface RentalPayment {
   payment_date: string;
   /** ck_rental_payment_status: Pending | Under Verification | Verified | Rejected | Failed */
   status: string;
+  verified_by?: string | null;
   verified_at: string | null;
+  created_by?: string | null;
   notes: string | null;
   created_at: string;
 }
@@ -137,6 +169,7 @@ export interface RentalPaymentCreate {
   schedule_id?: string | null;
   payment_type: "Rent" | "Deposit" | "Maintenance" | "Other";
   amount: number;
+  currency?: string | null;
   payment_method: (typeof RENTAL_PAYMENT_METHODS)[number];
   transaction_reference?: string | null;
   proof_document_url?: string | null;
@@ -148,6 +181,7 @@ export interface RentalReceipt {
   receipt_number: string;
   payment_id: string;
   agreement_id: string;
+  property_id?: string;
   customer_name: string;
   payment_type: string;
   amount: Money;
@@ -181,6 +215,7 @@ export interface DepositLedger {
 /** ck_rental_exit_status */
 export interface RentalExitRequest {
   id: string;
+  tenant_id?: string;
   agreement_id: string;
   requested_vacate_date: string;
   notice_served_date: string | null;
@@ -191,12 +226,16 @@ export interface RentalExitRequest {
   notice_period_waived: boolean;
   notice_shortfall_charge: Money;
   decision_notes: string | null;
+  decided_by?: string | null;
   decided_at: string | null;
+  created_by?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface RentalInspection {
   id: string;
+  tenant_id?: string;
   agreement_id: string;
   exit_request_id: string | null;
   inspection_type: "Move In" | "Move Out" | "Periodic" | string;
@@ -205,11 +244,13 @@ export interface RentalInspection {
   damage_amount: Money;
   photographs?: string[];
   meter_readings?: Record<string, unknown> | null;
+  inspected_by?: string | null;
   inspected_at: string;
   tenant_acknowledged: boolean;
   tenant_acknowledgement_notes: string | null;
   tenant_acknowledged_at: string | null;
   notes: string | null;
+  created_at?: string;
 }
 
 export interface RentalSettlement {
@@ -302,6 +343,7 @@ export interface RentalSettlementPreview {
 
 export interface RentalRenewal {
   id: string;
+  tenant_id?: string;
   agreement_id: string;
   revision_number: number;
   revision_type: string;
@@ -312,6 +354,8 @@ export interface RentalRenewal {
   reason: string | null;
   /** ck_rental_revision_status: Pending | Approved | Rejected | Cancelled */
   status: string;
+  requested_by?: string | null;
+  decided_by?: string | null;
   decided_at?: string | null;
   created_at: string;
 }

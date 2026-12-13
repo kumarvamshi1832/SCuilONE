@@ -130,13 +130,15 @@
 /* ─── Segmented View Toggle (All vs My Tasks) ─── */
 .view-segmented-control {
   display: inline-flex;
-  background: #edf2f7;
+  background: var(--ui-surface-2, #edf2f7);
+  border: 1px solid var(--ui-border, #e2e8f0);
   padding: 3px;
-  border-radius: 8px;
+  border-radius: var(--ui-radius-sm, 8px);
   gap: 2px;
 }
 .dashboard-wrapper.dark .view-segmented-control {
-  background: #252525;
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
 }
 
 .view-segment-btn {
@@ -145,24 +147,24 @@
   font-weight: 500;
   border: none;
   background: transparent;
-  color: #718096;
+  color: var(--ui-text-3, #718096);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .dashboard-wrapper.dark .view-segment-btn {
-  color: #a0aec0;
+  color: var(--ui-text-3);
 }
 
 .view-segment-btn.active {
-  background: #ffffff;
-  color: #2b6cb0;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  background: var(--ui-surface, #ffffff);
+  color: var(--ui-primary-text, #2b6cb0);
+  box-shadow: var(--ui-shadow-raised, 0 1px 3px rgba(0, 0, 0, 0.1));
   font-weight: 600;
 }
 .dashboard-wrapper.dark .view-segment-btn.active {
-  background: #333333;
-  color: #63b3ed;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
 }
 
 .related-pill-container {
@@ -262,38 +264,38 @@
 }
 
 .dashboard-wrapper.dark .activity-view-description {
-  background: #252525;
-  border-color: #383838;
-  color: #e2e8f0;
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+  color: var(--ui-text);
 }
 
 .dashboard-wrapper.dark .activity-view-description.empty {
-  color: #718096;
+  color: var(--ui-text-3);
 }
 
 .activity-view-section-title {
   font-size: 1rem;
   font-weight: 600;
-  color: #2d3748;
-  border-bottom: 1px solid #e2e8f0;
+  color: var(--ui-text, #2d3748);
+  border-bottom: 1px solid var(--ui-border, #e2e8f0);
   padding-bottom: 8px;
   margin-bottom: 14px;
 }
 
 .dashboard-wrapper.dark .activity-view-section-title {
-  color: #f7fafc;
-  border-bottom-color: #383838;
+  color: var(--ui-text);
+  border-bottom-color: var(--ui-border);
 }
 
 /* ─── Form Modal Related Section ─── */
 .activity-form-section-divider {
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--ui-border, #e2e8f0);
   padding-top: 16px;
   margin-top: 8px;
 }
 
 .dashboard-wrapper.dark .activity-form-section-divider {
-  border-top-color: #383838;
+  border-top-color: var(--ui-border);
 }
 
 .activity-form-section-title {

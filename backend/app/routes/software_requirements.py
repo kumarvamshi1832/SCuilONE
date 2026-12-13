@@ -25,6 +25,7 @@ from app.schemas.software_requirement import (
     SoftwareRequirementUpdate,
 )
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 
 
 router = APIRouter(
@@ -367,6 +368,7 @@ def create_software_requirement(
             after_data=requirement_snapshot(record),
         )
 
+        recalculate_lead_by_id(db, tenant_id, record.lead_id)
         db.commit()
         db.refresh(record)
         return record
@@ -387,10 +389,13 @@ def list_software_requirements(
         require_permission("software_requirement.view")
     ),
     requirement_status: str | None = Query(default=None, alias="status"),
+    software_type: str | None = None,
+    priority: str | None = None,
     assigned_to: uuid.UUID | None = None,
     lead_id: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
     deal_id: uuid.UUID | None = None,
+    search: str | None = Query(default=None, max_length=200),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
 ):
@@ -405,6 +410,16 @@ def list_software_requirements(
     if requirement_status:
         query = query.filter(
             SoftwareRequirement.status == requirement_status
+        )
+
+    if software_type:
+        query = query.filter(
+            SoftwareRequirement.software_type == software_type
+        )
+
+    if priority:
+        query = query.filter(
+            SoftwareRequirement.priority == priority
         )
 
     if assigned_to:
@@ -424,6 +439,13 @@ def list_software_requirements(
 
     if deal_id:
         query = query.filter(SoftwareRequirement.deal_id == deal_id)
+
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            SoftwareRequirement.title.ilike(term)
+            | SoftwareRequirement.description.ilike(term)
+        )
 
     return (
         query.order_by(SoftwareRequirement.created_at.desc())
@@ -470,6 +492,7 @@ def update_software_requirement(
     require_software_industry(db, tenant_id)
 
     record = get_requirement(db, requirement_id, tenant_id)
+    previous_lead_id = record.lead_id
     changes = payload.model_dump(exclude_unset=True)
 
     required_fields = {
@@ -535,6 +558,9 @@ def update_software_requirement(
             setattr(record, field, changes[field])
 
         db.flush()
+        recalculate_lead_by_id(db, tenant_id, record.lead_id)
+        if previous_lead_id and previous_lead_id != record.lead_id:
+            recalculate_lead_by_id(db, tenant_id, previous_lead_id)
 
         log_audit(
             db,
@@ -591,6 +617,7 @@ def delete_software_requirement(
         )
 
     try:
+        deleted_lead_id = record.lead_id
         log_audit(
             db,
             tenant_id,
@@ -603,6 +630,8 @@ def delete_software_requirement(
         )
 
         db.delete(record)
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, deleted_lead_id)
         db.commit()
 
     except IntegrityError:

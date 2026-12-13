@@ -6,7 +6,7 @@ import { getDeals } from "./dealService";
 import { getAccounts } from "./accountService";
 import { getProperties } from "./propertyService";
 
-let isSearchApiSupported = false;
+let isSearchApiSupported = true;
 
 export const searchGlobal = async (
   query: string,
@@ -137,8 +137,16 @@ export const searchGlobal = async (
       signal,
     });
     return response.data;
-  } catch {
-    isSearchApiSupported = false;
-    return searchGlobal(query, limit, signal);
+  } catch (err: unknown) {
+    const name = (err as { name?: string })?.name;
+    if (name === "CanceledError" || name === "AbortError") {
+      throw err;
+    }
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    if (status === 404) {
+      isSearchApiSupported = false;
+      return searchGlobal(query, limit, signal);
+    }
+    throw err;
   }
 };

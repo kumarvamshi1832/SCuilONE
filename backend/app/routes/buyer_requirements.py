@@ -19,6 +19,7 @@ from app.schemas.buyer_requirement import (
     BuyerRequirementUpdate,
 )
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 
 
 router = APIRouter(
@@ -242,6 +243,7 @@ def create_buyer_requirement(
             after_data=requirement_snapshot(requirement),
         )
 
+        recalculate_lead_by_id(db, tenant_id, requirement.lead_id)
         db.commit()
         db.refresh(requirement)
 
@@ -304,6 +306,7 @@ def update_buyer_requirement(
     requirement = db.query(BuyerRequirement).filter(
         BuyerRequirement.id == requirement_id, BuyerRequirement.tenant_id == tenant_id
     ).with_for_update().first()
+    previous_lead_id = requirement.lead_id
     changes = payload.model_dump(exclude_unset=True)
     revision_reason = changes.pop("revision_reason", None)
     if "requirement_type" in changes and "budget_frequency" not in changes:
@@ -357,6 +360,9 @@ def update_buyer_requirement(
             setattr(requirement, field, changes[field])
 
         db.flush()
+        recalculate_lead_by_id(db, tenant_id, requirement.lead_id)
+        if previous_lead_id and previous_lead_id != requirement.lead_id:
+            recalculate_lead_by_id(db, tenant_id, previous_lead_id)
         record_requirement_revision(db, requirement, user_id, revision_reason or "Buyer requirement updated")
 
         log_audit(
@@ -403,6 +409,7 @@ def delete_buyer_requirement(
     before_data = requirement_snapshot(requirement)
 
     try:
+        deleted_lead_id = requirement.lead_id
         log_audit(
             db,
             tenant_id,
@@ -415,6 +422,8 @@ def delete_buyer_requirement(
         )
 
         db.delete(requirement)
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, deleted_lead_id)
         db.commit()
 
     except Exception:

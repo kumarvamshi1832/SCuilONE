@@ -16,6 +16,7 @@ export interface SoftwareProjectFilterParams {
   status?: string;
   priority?: string;
   contract_id?: string;
+  deal_id?: string;
   project_manager_id?: string;
   search?: string;
   skip?: number;
@@ -37,11 +38,12 @@ export const getSoftwareProjects = async (
   const query = new URLSearchParams();
   if (params?.status) query.append("status", params.status);
   if (params?.priority) query.append("priority", params.priority);
-  if (params?.contract_id) query.append("contract_id", params.contract_id);
+  if (params?.contract_id) query.append("software_contract_id", params.contract_id);
+  if (params?.deal_id) query.append("deal_id", params.deal_id);
   if (params?.project_manager_id) query.append("project_manager_id", params.project_manager_id);
   if (params?.search) query.append("search", params.search);
-  if (params?.skip !== undefined) query.append("skip", String(params.skip));
-  if (params?.offset !== undefined) query.append("offset", String(params.offset));
+  const offsetVal = params?.offset ?? params?.skip;
+  if (offsetVal !== undefined) query.append("offset", String(offsetVal));
   if (params?.limit !== undefined) query.append("limit", String(params.limit));
 
   const qs = query.toString();

@@ -1,7 +1,12 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatBookingDate, parseBackendDate } from "../../utils/bookingJourney";
 import { groupPortalVisits, visitNumbers, type PortalVisitGroup } from "../../utils/siteVisitHelpers";
 import { SiteVisitStatusBadge } from "./SiteVisitWidgets";
+import PropertyGoogleMap, {
+  formatPropertyAddress,
+  getGoogleMapsSearchUrl,
+} from "../common/PropertyGoogleMap";
 import type { PortalSiteVisit } from "../../types/customerPortal";
 import "./SiteVisitWidgets.css";
 
@@ -35,9 +40,33 @@ const timeText = (start?: string, end?: string): string => {
 export default function PortalSiteVisitSections({ visits }: { visits: PortalSiteVisit[] }) {
   const groups = groupPortalVisits(visits);
   const numbers = visitNumbers(visits);
+  const [expandedMapVisitId, setExpandedMapVisitId] = useState<string | null>(null);
 
   return (
     <div>
+      <div className="svp-kpi-strip" aria-label="Site visit summary">
+        <div className="svp-kpi-chip">
+          <span>Total Visits</span>
+          <strong>{visits.length}</strong>
+        </div>
+        <div className="svp-kpi-chip">
+          <span>Upcoming</span>
+          <strong>{groups.upcoming.length}</strong>
+        </div>
+        <div className="svp-kpi-chip">
+          <span>Rescheduled</span>
+          <strong>{groups.rescheduled.length}</strong>
+        </div>
+        <div className="svp-kpi-chip">
+          <span>Completed</span>
+          <strong>{groups.completed.length}</strong>
+        </div>
+        <div className="svp-kpi-chip">
+          <span>Cancelled</span>
+          <strong>{groups.cancelled.length}</strong>
+        </div>
+      </div>
+
       {SECTIONS.map(({ key, title, empty }) => (
         <section key={key} className="svp-section" aria-label={title}>
           <h3>
@@ -48,12 +77,18 @@ export default function PortalSiteVisitSections({ visits }: { visits: PortalSite
           ) : (
             <div className="svp-grid">
               {groups[key].map((v) => {
-                const location = [v.property?.address, v.property?.city, v.property?.state].filter(Boolean).join(", ");
+                const location = formatPropertyAddress({
+                  address: v.property?.address,
+                  city: v.property?.city,
+                  state: v.property?.state,
+                });
+                const isMapOpen = expandedMapVisitId === v.id;
+                const propertyName = v.property?.name || v.property_title || "Property visit";
                 return (
                   <article key={v.id} className="svp-card">
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
                       <div>
-                        <h4>{v.property?.name || v.property_title || "Property visit"}</h4>
+                        <h4>{propertyName}</h4>
                         <div className="svp-muted">
                           {v.property?.property_type || "Property"} · Site visit {numbers.get(v.id) ?? 1}
                         </div>
@@ -67,7 +102,43 @@ export default function PortalSiteVisitSections({ visits }: { visits: PortalSite
                       {v.status === "Requested" && <div className="svp-muted">Waiting for our team to confirm this time.</div>}
                     </div>
 
-                    <div className="svp-muted">{location || "Location details on file"}</div>
+                    <div className="svp-location-row">
+                      <span className="svp-muted">{location || "Location details on file"}</span>
+                      {location && (
+                        <div className="svp-map-actions">
+                          <button
+                            type="button"
+                            className="svp-map-btn"
+                            onClick={() =>
+                              setExpandedMapVisitId((prev) => (prev === v.id ? null : v.id))
+                            }
+                          >
+                            {isMapOpen ? "Hide Map" : "View Google Map"}
+                          </button>
+                          <a
+                            href={getGoogleMapsSearchUrl(location)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="svp-map-link"
+                          >
+                            Directions &#8599;
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
+                    {location && isMapOpen && (
+                      <div className="svp-map-expand">
+                        <PropertyGoogleMap
+                          propertyName={propertyName}
+                          address={v.property?.address}
+                          city={v.property?.city}
+                          state={v.property?.state}
+                          height={210}
+                          compact
+                        />
+                      </div>
+                    )}
 
                     {(v.outcome || v.interest_level) && (
                       <div style={{ fontSize: "0.85rem" }}>

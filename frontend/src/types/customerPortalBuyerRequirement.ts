@@ -66,6 +66,10 @@ export interface PortalMatchedProperty {
   country: string;
   postal_code: string | null;
   price: string;
+  price_frequency?: string;
+  security_deposit?: string | null;
+  minimum_term_months?: number | null;
+  maximum_term_months?: number | null;
   currency: string;
   area: string | null;
   area_unit: string;

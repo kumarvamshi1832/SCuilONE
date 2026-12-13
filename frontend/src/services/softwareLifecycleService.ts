@@ -124,8 +124,17 @@ export const upsertProjectHandover = async (
 ): Promise<ProjectHandoverResult> =>
   (await apiClient.put<ProjectHandoverResult>(`${PROJECTS}/${projectId}/handover`, payload)).data;
 
-export const completeProjectHandover = async (projectId: string): Promise<ProjectHandoverCompleteResult> =>
-  (await apiClient.post<ProjectHandoverCompleteResult>(`${PROJECTS}/${projectId}/handover/complete`)).data;
+export const completeProjectHandover = async (
+  projectId: string,
+  overrideUnpaid?: boolean
+): Promise<ProjectHandoverCompleteResult> =>
+  (
+    await apiClient.post<ProjectHandoverCompleteResult>(
+      `${PROJECTS}/${projectId}/handover/complete`,
+      undefined,
+      overrideUnpaid !== undefined ? { params: { override_unpaid: overrideUnpaid } } : undefined
+    )
+  ).data;
 
 /* ------------------------------------------------------------------ warranties, AMCs, SLA, tickets */
 

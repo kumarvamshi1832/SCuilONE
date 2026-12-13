@@ -22,6 +22,7 @@ from app.schemas.property_offer import (
 )
 from app.services.audit_service import log_audit
 from app.services.customer_portal_notifications import notify_customer
+from app.services.lead_scoring import recalculate_lead_for_property_match
 from app.services.real_estate_lifecycle import apply_offer_acceptance, utcnow
 
 router = APIRouter(
@@ -120,6 +121,7 @@ def create_offer(
         description="Staff rental/property offer submitted",
         after_data={"offered_price": str(row.offered_price), "property_match_id": str(row.property_match_id), "status": row.status, "offer_type": "Seller"},
     )
+    recalculate_lead_for_property_match(db, tenant_id, row.property_match_id)
     db.commit()
     db.refresh(row)
     return row
@@ -240,6 +242,8 @@ def decide_offer(
         description=f"Offer {payload.decision.lower()}",
         after_data={"status": row.status, "response_notes": row.response_notes, "counter_price": str(payload.counter_price) if payload.counter_price else None},
     )
+    db.flush()
+    recalculate_lead_for_property_match(db, tenant_id, row.property_match_id)
     db.commit()
     db.refresh(row)
     return row
@@ -324,6 +328,7 @@ def record_walk_in_offer_response(
             "counter_offer_id": counter_id,
         },
     )
+    recalculate_lead_for_property_match(db, tenant_id, row.property_match_id)
     db.commit()
     db.refresh(row)
     return row
@@ -397,6 +402,8 @@ def approve_offer_as_owner(
         description="Owner approval decision recorded",
         after_data={"status": row.status, "approved": approved},
     )
+    db.flush()
+    recalculate_lead_for_property_match(db, tenant_id, row.property_match_id)
     db.commit()
     db.refresh(row)
     return row
@@ -446,6 +453,7 @@ def record_staff_buyer_offer(
         description="Staff recorded buyer's verbal/walk-in offer",
         after_data={"status": row.status, "offer_type": row.offer_type, "offered_price": str(row.offered_price)},
     )
+    recalculate_lead_for_property_match(db, tenant_id, row.property_match_id)
     db.commit()
     db.refresh(row)
     return row

@@ -642,3 +642,34 @@
 .cp-req-scope-notice a {
   color: var(--cp-accent);
 }
+
+/* Modal section tabs (Details & Photos / Location & Map) */
+.cp-modal-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 10px 24px 0;
+  border-bottom: 1px solid var(--cp-border);
+  background: var(--cp-bg-subtle, rgba(148, 163, 184, 0.04));
+}
+
+.cp-modal-tab-btn {
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--cp-text-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.cp-modal-tab-btn:hover {
+  color: var(--cp-text);
+}
+
+.cp-modal-tab-btn.active {
+  color: var(--cp-primary, #3b82f6);
+  border-bottom-color: var(--cp-primary, #3b82f6);
+  font-weight: 600;
+}

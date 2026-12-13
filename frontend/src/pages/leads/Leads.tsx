@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type { Lead, LeadConvertResponse } from "../../types/lead";
 import { User } from "../../types/user";
-import { getLeads } from "../../services/leadService";
+import { getLeads, updateLead } from "../../services/leadService";
 import { buildPublicLeadCaptureUrl } from "../../services/publicLeadCaptureService";
+import { KanbanBoard, ViewModeToggle, type KanbanColumnConfig, type KanbanCardItem } from "../../components/common/KanbanBoard";
 import { getUsers } from "../../services/userService";
 import { getLeadLeaderboard } from "../../services/leadScoringService";
 import { getIndustryConfig, normalizeIndustrySlug } from "../../config/industryConfig";
@@ -66,6 +67,7 @@ export default function Leads() {
   const permissions = useMemo(() => getLeadPermissions(), []);
 
   const { industry } = useParams();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tenantStr = sessionStorage.getItem("tenant");
   let tenantIndustry = "real-estate";
@@ -80,9 +82,8 @@ export default function Leads() {
   const industrySlug = normalizeIndustrySlug(currentIndustry);
   const isSoftware = industrySlug === "software-company";
   const showDashboard = isSoftware || industrySlug === "real-estate";
-  // Real estate opens a full lead workspace; the other industries keep the details popup.
-  const hasWorkspace = industrySlug === "real-estate";
-  const navigate = useNavigate();
+  // All industries open the full lead workspace (calls, meetings, notes, timeline).
+  const hasWorkspace = true;
 
   /* ─── Lead scoring (read-only integration; the Leads API itself returns no score) ─── */
   const scoringEnabled =
@@ -113,6 +114,17 @@ export default function Leads() {
   // Pagination
   const ITEMS_PER_PAGE = 10;
   const [currentPage, setCurrentPage] = useState(1);
+  const [displayMode, setDisplayMode] = useState<"table" | "board">(() => {
+    try {
+      return localStorage.getItem("scuilone_view_leads") === "board" ? "board" : "table";
+    } catch {
+      return "table";
+    }
+  });
+  const handleDisplayModeChange = (next: "table" | "board") => {
+    setDisplayMode(next);
+    try { localStorage.setItem("scuilone_view_leads", next); } catch {}
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -222,7 +234,7 @@ export default function Leads() {
       return { name: "—", role: "" };
     }
 
-    const cleanRole = isValidReadableText(user.role) ? user.role.trim() : "";
+    const cleanRole = isValidReadableText(user.role) ? (user.role ?? "").trim() : "";
     return { name: user.full_name.trim(), role: cleanRole };
   };
 
@@ -278,7 +290,7 @@ export default function Leads() {
   // Collect unique sources from data
   const uniqueSources = Array.from(new Set(leads.map((l) => l.source).filter(Boolean))) as string[];
 
-  /* ├óΓÇ¥Γé¼├óΓÇ¥Γé¼├óΓÇ¥Γé¼ Action Handlers ├óΓÇ¥Γé¼├óΓÇ¥Γé¼├óΓÇ¥Γé¼ */
+  /* ─── Action Handlers ─── */
 
   const handleCreate = () => {
     setEditLead(null);
@@ -286,8 +298,12 @@ export default function Leads() {
   };
 
   const handleView = (lead: Lead) => {
-    if (hasWorkspace) navigate(`/${currentIndustry}/leads/${lead.id}`);
-    else setViewLead(lead);
+    const leadId = String(lead.id || (lead as any).lead_id || (lead as any)._id || (lead as any).uuid || "");
+    if (hasWorkspace && leadId) {
+      navigate(`/${currentIndustry}/leads/${leadId}`);
+    } else {
+      setViewLead(lead);
+    }
   };
 
   const handleEdit = (lead: Lead) => {
@@ -339,7 +355,61 @@ export default function Leads() {
     showToast("Lead deleted successfully");
   };
 
-  /* ├óΓÇ¥Γé¼├óΓÇ¥Γé¼├óΓÇ¥Γé¼ Render ├óΓÇ¥Γé¼├óΓÇ¥Γé¼├óΓÇ¥Γé¼ */
+  const handleMoveLeadStatus = async (leadId: string, newStatus: string) => {
+    const targetLead = leads.find(
+      (l) => String(l.id || (l as any).lead_id || (l as any)._id || (l as any).uuid || "") === leadId
+    );
+    if (newStatus === "Converted" && targetLead && canonicalLeadStatus(targetLead.status) !== "Converted") {
+      setConvertLeadTarget(targetLead);
+      return;
+    }
+    const prevLeads = leads;
+    setLeads((cur) => cur.map((l) => (l.id === leadId ? { ...l, status: newStatus } : l)));
+    try {
+      await updateLead(leadId, { status: newStatus });
+      showToast(`Lead moved to ${getLeadStatusLabel(newStatus)}`);
+    } catch (err: any) {
+      setLeads(prevLeads);
+      showToast(err?.response?.data?.detail || "Failed to update lead status", "error");
+    }
+  };
+
+  const leadKanbanColumns: KanbanColumnConfig[] = useMemo(() => {
+    const colors: Record<string, string> = {
+      New: "#3b82f6",
+      Contacted: "#f59e0b",
+      Qualified: "#10b981",
+      Converted: "#16a34a",
+      Lost: "#ef4444",
+    };
+    return LEAD_STATUSES.map((st) => ({
+      key: st,
+      label: getLeadStatusLabel(st),
+      color: colors[st] || "#64748b",
+    }));
+  }, []);
+
+  const leadKanbanItems: KanbanCardItem[] = useMemo(() => {
+    return filteredLeads.map((lead) => {
+      const leadId = String(lead.id || (lead as any).lead_id || (lead as any)._id || (lead as any).uuid || "");
+      const scored = scores?.[leadId];
+      const tone = (scored?.score_label || "").toLowerCase();
+      const owner = getUserDisplay(lead.assigned_to);
+      const canonStatus = canonicalLeadStatus(lead.status);
+      return {
+        id: leadId,
+        columnKey: LEAD_STATUSES.includes(canonStatus) ? canonStatus : "New",
+        title: lead.full_name,
+        subtitle: [lead.source, lead.phone || lead.email].filter(Boolean).join(" · "),
+        badgeText: scored ? `${scored.score_label} · ${scored.score}` : undefined,
+        badgeTone: tone === "hot" ? "hot" : tone === "warm" ? "warm" : tone === "cold" ? "cold" : "default",
+        dateText: formatDateTime(lead.created_at),
+        ownerName: owner.name !== "—" ? owner.name : undefined,
+      };
+    });
+  }, [filteredLeads, scores, users]);
+
+  /* ─── Render ─── */
 
   return (
     <div className="leads-page">
@@ -377,6 +447,7 @@ export default function Leads() {
           </p>
         </div>
         <div className="header-actions">
+          <ViewModeToggle mode={displayMode} onChange={handleDisplayModeChange} />
           {scoringEnabled && (
             <Link
               to={`/${currentIndustry}/lead-scoring`}
@@ -548,6 +619,21 @@ export default function Leads() {
               </button>
             )}
           </div>
+        ) : displayMode === "board" ? (
+          <KanbanBoard
+            columns={leadKanbanColumns}
+            items={leadKanbanItems}
+            canMove={permissions.canEdit}
+            onMoveCard={handleMoveLeadStatus}
+            onCardClick={(leadId) => {
+              const found = leads.find(
+                (l) => String(l.id || (l as any).lead_id || (l as any)._id || (l as any).uuid || "") === leadId
+              );
+              if (found) handleView(found);
+              else if (hasWorkspace) navigate(`/${currentIndustry}/leads/${leadId}`);
+            }}
+            emptyColumnText="Drop lead here"
+          />
         ) : (
           <>
             <div className="leads-table-wrapper">

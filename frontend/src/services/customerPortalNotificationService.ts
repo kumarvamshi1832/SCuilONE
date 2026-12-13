@@ -46,11 +46,26 @@ const MODULE_CATEGORY: Record<string, Exclude<NotificationCategory, 'all'>> = {
   payment_plan_installments: 'bookings',
   payment_refunds: 'bookings',
   cancellation_requests: 'bookings',
+  customer_booking_cancellations: 'bookings',
   property_handovers: 'bookings',
   customer_property_service_requests: 'bookings',
   site_visits: 'visits',
-  // Messages from the company use the existing "support" category (icon + label) rather than a new one.
+  // Messages from the company and support tickets use the "support" category.
   customer_chat: 'support',
+  support_tickets: 'support',
+  support_ticket_comments: 'support',
+  software_estimates: 'estimates',
+  software_contracts: 'contracts',
+  software_invoices: 'invoices',
+  software_invoice_payments: 'invoices',
+  software_requirements: 'projects',
+  software_projects: 'projects',
+  software_technical_milestones: 'projects',
+  software_project_handovers: 'projects',
+  software_change_requests: 'projects',
+  software_warranties: 'contracts',
+  software_amcs: 'contracts',
+  documents: 'documents',
 };
 
 function toPortalNotification(item: PortalNotificationApiItem): PortalNotification {
@@ -84,13 +99,44 @@ function getNotificationActionText(item: Pick<PortalNotificationApiItem, 'relate
     case 'rental_inspections':
     case 'rental_agreement_revisions':
     case 'rental_payment_schedules':
+    case 'rental_booking_requests':
       return 'View rental';
     case 'payment_plan_installments':
       return 'View payment schedule';
+    case 'cancellation_requests':
+    case 'customer_booking_cancellations':
+    case 'property_handovers':
+    case 'customer_property_service_requests':
+      return 'View booking details';
+    case 'payment_refunds':
+      return 'View refund status';
     case 'site_visits':
       return 'View site visits';
     case 'customer_chat':
       return 'Open messages';
+    case 'support_tickets':
+    case 'support_ticket_comments':
+      return 'View support ticket';
+    case 'software_estimates':
+      return 'View estimates';
+    case 'software_contracts':
+      return 'View contracts';
+    case 'software_invoices':
+    case 'software_invoice_payments':
+      return 'View invoices';
+    case 'software_requirements':
+      return 'View software requirements';
+    case 'software_projects':
+    case 'software_technical_milestones':
+    case 'software_project_handovers':
+      return 'View projects';
+    case 'software_change_requests':
+      return 'View change requests';
+    case 'software_warranties':
+    case 'software_amcs':
+      return 'View warranties';
+    case 'documents':
+      return 'View documents';
     default:
       return undefined;
   }
@@ -229,6 +275,46 @@ export const CustomerPortalNotificationService = {
     }
     if (module === 'customer_chat') {
       return '/portal/chat';
+    }
+    if (module === 'support_tickets' || module === 'support_ticket_comments') {
+      return recordId ? `/portal/tickets/${encodeURIComponent(recordId)}` : '/portal/tickets';
+    }
+    if (module === 'software_estimates') {
+      return '/portal/estimates';
+    }
+    if (module === 'software_contracts') {
+      return '/portal/contracts';
+    }
+    if (module === 'software_invoices' || module === 'software_invoice_payments') {
+      return '/portal/invoices';
+    }
+    if (module === 'software_requirements') {
+      return '/portal/software-requirements';
+    }
+    if (
+      module === 'software_projects' ||
+      module === 'software_technical_milestones' ||
+      module === 'software_project_handovers'
+    ) {
+      return '/portal/projects';
+    }
+    if (module === 'software_change_requests') {
+      return '/portal/change-requests';
+    }
+    if (module === 'software_warranties' || module === 'software_amcs') {
+      return '/portal/warranties';
+    }
+    if (module === 'documents') {
+      return '/portal/documents';
+    }
+    if (
+      module === 'cancellation_requests' ||
+      module === 'customer_booking_cancellations' ||
+      module === 'payment_refunds' ||
+      module === 'property_handovers' ||
+      module === 'customer_property_service_requests'
+    ) {
+      return '/portal/booking-requests';
     }
     return null;
   },

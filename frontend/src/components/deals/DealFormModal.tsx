@@ -316,7 +316,7 @@ export default function DealFormModal({
     if (leadId && accountId) {
       const selectedLead = leads.find((l) => l.id === leadId);
 
-      if (selectedLead && selectedLead.account_id !== accountId) {
+      if (selectedLead && selectedLead.account_id && selectedLead.account_id !== accountId) {
         errors.leadId =
           "Selected Lead does not belong to the selected Account.";
       }

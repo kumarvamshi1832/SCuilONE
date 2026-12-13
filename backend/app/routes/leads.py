@@ -1229,6 +1229,27 @@ def capture_public_lead(
                 lead_id=lead.id,
             )
         )
+        from app.models.notification import Notification
+
+        assignee = (
+            db.query(User)
+            .filter(User.id == assigned_to, User.tenant_id == tenant.id, User.status == "Active")
+            .first()
+        )
+        if assignee:
+            db.add(
+                Notification(
+                    tenant_id=tenant.id,
+                    recipient_user_id=assignee.id,
+                    workflow_id=None,
+                    title=f"New website lead assigned: {lead.full_name}"[:200],
+                    message=f"Public lead '{lead.full_name}' from {lead.source} was assigned to you.",
+                    notification_type="assignment",
+                    related_module="leads",
+                    related_record_id=lead.id,
+                    is_read=False,
+                )
+            )
 
     log_audit(
         db=db,
@@ -1241,6 +1262,21 @@ def capture_public_lead(
         after_data={"source": lead.source, "assigned_to": str(assigned_to) if assigned_to else None},
     )
     db.commit()
+    db.refresh(lead)
+
+    try:
+        dispatch_workflows(
+            db=db,
+            tenant_id=tenant.id,
+            module_name="leads",
+            trigger_event="record_created",
+            record=lead,
+            event_id=str(lead.id),
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Public lead workflow dispatch failed for lead %s", lead.id)
 
     if lead.email:
         try:

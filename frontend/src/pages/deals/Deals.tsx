@@ -5,7 +5,10 @@ import { User } from "../../types/user";
 import { Lead } from "../../types/lead";
 import { Contact } from "../../types/contact";
 import { Account } from "../../types/account";
-import { getDeals } from "../../services/dealService";
+import { getDeals, updateDeal } from "../../services/dealService";
+import { getPipelines, getPipelineStages } from "../../services/pipelineService";
+import type { PipelineStage } from "../../types/pipeline";
+import { KanbanBoard, ViewModeToggle, type KanbanColumnConfig, type KanbanCardItem } from "../../components/common/KanbanBoard";
 import { getUsers } from "../../services/userService";
 import { getLeads } from "../../services/leadService";
 import { getContacts } from "../../services/contactService";
@@ -31,6 +34,19 @@ export default function Deals() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [activePipelineId, setActivePipelineId] = useState<string | null>(null);
+  const [pipelineStages, setPipelineStages] = useState<PipelineStage[]>([]);
+  const [displayMode, setDisplayMode] = useState<"table" | "board">(() => {
+    try {
+      return localStorage.getItem("scuilone_view_deals") === "board" ? "board" : "table";
+    } catch {
+      return "table";
+    }
+  });
+  const handleDisplayModeChange = (next: "table" | "board") => {
+    setDisplayMode(next);
+    try { localStorage.setItem("scuilone_view_deals", next); } catch {}
+  };
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -71,18 +87,33 @@ export default function Deals() {
     setLoading(true);
     setError(null);
     try {
-      const [dealsData, usersData, leadsData, contactsData, accountsData] = await Promise.all([
+      const [dealsData, usersData, leadsData, contactsData, accountsData, pipelinesData] = await Promise.all([
         getDeals(),
         getUsers().catch(() => []),
         getLeads().catch(() => []),
         getContacts().catch(() => []),
         getAccounts().catch(() => []),
+        getPipelines().catch(() => []),
       ]);
       setDeals(dealsData);
       setUsers(usersData);
       setLeads(leadsData);
       setContacts(contactsData);
       setAccounts(accountsData);
+      const pipes = Array.isArray(pipelinesData) ? pipelinesData : [];
+      const activePipe = pipes.find((p) => p.is_default && p.is_active) || pipes.find((p) => p.is_active) || pipes[0];
+      if (activePipe) {
+        setActivePipelineId(activePipe.id);
+        if (activePipe.stages?.length) {
+          setPipelineStages(activePipe.stages);
+        } else {
+          const fetchedStages = await getPipelineStages(activePipe.id).catch(() => [] as PipelineStage[]);
+          setPipelineStages(Array.isArray(fetchedStages) ? fetchedStages : []);
+        }
+      } else {
+        setActivePipelineId(null);
+        setPipelineStages([]);
+      }
     } catch (err: any) {
       console.error("Fetch deals error:", err);
       if (err?.response?.status === 401 || err?.status === 401) {
@@ -132,7 +163,7 @@ export default function Deals() {
     if (!userId) return { name: "—", role: "" };
     const user = users.find((u) => u.id === userId);
     return user
-      ? { name: user.full_name, role: user.role }
+      ? { name: user.full_name, role: user.role ?? "" }
       : { name: "—", role: "" };
   };
 
@@ -248,6 +279,107 @@ export default function Deals() {
     return "";
   };
 
+  const handleMoveDealStage = async (dealId: string, newStage: string) => {
+    const prevDeals = deals;
+    const targetDeal = deals.find((d) => d.id === dealId);
+    if (!targetDeal) return;
+
+    let payload: { stage?: string; pipeline_stage_id?: string };
+    let nextPipelineStageId = targetDeal.pipeline_stage_id;
+
+    if (targetDeal.pipeline_id) {
+      let stagesForDeal = targetDeal.pipeline_id === activePipelineId ? pipelineStages : [];
+      if (stagesForDeal.length === 0) {
+        stagesForDeal = await getPipelineStages(targetDeal.pipeline_id).catch(() => [] as PipelineStage[]);
+      }
+      const matchedStage = stagesForDeal.find(
+        (s) => s.is_active !== false && s.name.toLowerCase() === newStage.toLowerCase()
+      );
+      if (!matchedStage) {
+        showToast(`Stage "${newStage}" is not part of this deal's pipeline.`, "error");
+        return;
+      }
+      nextPipelineStageId = matchedStage.id;
+      payload = { pipeline_stage_id: matchedStage.id };
+    } else {
+      payload = { stage: newStage };
+    }
+
+    setDeals((cur) =>
+      cur.map((d) =>
+        d.id === dealId
+          ? {
+              ...d,
+              stage: newStage,
+              pipeline_stage_id: nextPipelineStageId,
+            }
+          : d
+      )
+    );
+    try {
+      await updateDeal(dealId, payload);
+      showToast(`Deal moved to ${newStage}`);
+    } catch (err: any) {
+      setDeals(prevDeals);
+      showToast(err?.response?.data?.detail || "Failed to update deal stage", "error");
+    }
+  };
+
+  const dealKanbanColumns: KanbanColumnConfig[] = useMemo(() => {
+    const DEFAULT_DEAL_STAGES = ["New", "Discovery", "Proposal", "Negotiation", "Won", "Lost"];
+    const stageNames: string[] = [];
+    if (pipelineStages.length > 0) {
+      [...pipelineStages]
+        .filter((s) => s.is_active !== false)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        .forEach((s) => {
+          if (s.name && !stageNames.includes(s.name)) stageNames.push(s.name);
+        });
+    } else {
+      DEFAULT_DEAL_STAGES.forEach((st) => stageNames.push(st));
+    }
+    uniqueStages.forEach((st) => {
+      if (st && !stageNames.some((n) => n.toLowerCase() === st.toLowerCase())) {
+        stageNames.push(st);
+      }
+    });
+    const palette = ["#3b82f6", "#8b5cf6", "#f59e0b", "#0ea5e9", "#16a34a", "#ef4444"];
+    return stageNames.map((name, idx) => {
+      const colTotal = filteredDeals
+        .filter((d) => (d.stage || "New").toLowerCase() === name.toLowerCase())
+        .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
+      return {
+        key: name,
+        label: name,
+        color: palette[idx % palette.length],
+        summaryText: colTotal > 0 ? `₹${colTotal.toLocaleString("en-IN")}` : undefined,
+      };
+    });
+  }, [pipelineStages, uniqueStages, filteredDeals]);
+
+  const dealKanbanItems: KanbanCardItem[] = useMemo(() => {
+    return filteredDeals.map((deal) => {
+      const owner = getUserDisplay(deal.assigned_to);
+      const acct = getAccountName(deal.account_id);
+      const contact = getContactName(deal.contact_id);
+      return {
+        id: deal.id,
+        columnKey:
+          dealKanbanColumns.find(
+            (c) => c.key.toLowerCase() === (deal.stage || "New").toLowerCase()
+          )?.key ||
+          deal.stage ||
+          dealKanbanColumns[0]?.key ||
+          "New",
+        title: deal.name,
+        subtitle: [acct, contact].filter(Boolean).join(" · ") || undefined,
+        valueText: deal.amount ? `₹${Number(deal.amount).toLocaleString("en-IN")}` : undefined,
+        dateText: deal.expected_close_date ? formatDateTime(deal.expected_close_date) : undefined,
+        ownerName: owner.name !== "—" ? owner.name : undefined,
+      };
+    });
+  }, [filteredDeals, dealKanbanColumns, users, accounts, contacts]);
+
   if (!permissions.view) {
     return (
       <div className="leads-page">
@@ -288,6 +420,7 @@ export default function Deals() {
           <p className="text-muted">Manage and track your sales opportunities.</p>
         </div>
         <div className="header-actions">
+          <ViewModeToggle mode={displayMode} onChange={handleDisplayModeChange} />
           <ImportExportActions
             moduleId="deals"
             records={filteredDeals}
@@ -402,6 +535,18 @@ export default function Deals() {
               : "Get started by adding your first deal."}
           </p>
         </div>
+      ) : displayMode === "board" ? (
+        <KanbanBoard
+          columns={dealKanbanColumns}
+          items={dealKanbanItems}
+          canMove={permissions.update}
+          onMoveCard={handleMoveDealStage}
+          onCardClick={(dealId) => {
+            const found = deals.find((d) => d.id === dealId);
+            if (found) handleView(found);
+          }}
+          emptyColumnText="Drop deal here"
+        />
       ) : (
         <>
           <div className="leads-table-wrapper">
@@ -593,6 +738,7 @@ export default function Deals() {
           contacts={contacts}
           accounts={accounts}
           onClose={() => setViewDeal(null)}
+          onEdit={() => handleEdit(viewDeal)}
         />
       )}
 

@@ -92,7 +92,7 @@ class OwnerPayoutRecordIn(BaseModel):
     mandate_id: UUID
     rental_agreement_id: UUID
     rental_payment_id: UUID | None = None
-    rent_collected: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    rent_collected: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     commission_deduction: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2)
     approved_expenses: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2)
     notes: str | None = Field(default=None, max_length=1000)

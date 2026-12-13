@@ -120,7 +120,7 @@ export interface TokenResponse {
   access_token?: string;
   refresh_token?: string | null;
   refresh_token_expires_at?: string | null;
-  token_type: string;
+  token_type?: string;
   expires_in?: number;
   temp_token?: string;
 
@@ -181,7 +181,7 @@ export interface MFAEnrollmentVerifyResponse extends TokenResponse {
 }
 
 export interface MessageResponse {
-  success: boolean;
+  success?: boolean;
   message: string;
   data?: unknown;
 }

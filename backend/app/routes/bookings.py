@@ -797,6 +797,7 @@ def replace_booking_nominees(
         return [
             {
                 "id": str(nominee.id),
+                "tenant_id": str(nominee.tenant_id),
                 "booking_id": str(nominee.booking_id),
                 "nominee_name": nominee.nominee_name,
                 "relationship": nominee.relationship,
@@ -810,6 +811,8 @@ def replace_booking_nominees(
                     else None
                 ),
                 "remarks": nominee.remarks,
+                "created_at": nominee.created_at,
+                "updated_at": nominee.updated_at,
             }
             for nominee in booking.nominees
         ]

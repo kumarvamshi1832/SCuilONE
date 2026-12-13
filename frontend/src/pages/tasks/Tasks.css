@@ -6,19 +6,19 @@
    ══════════════════════════════════════════════════════════════════════════ */
 
 .tasks-page {
-  --tk-surface: #ffffff;
-  --tk-surface-2: #f8fafc;
-  --tk-hover: #f1f5f9;
-  --tk-border: #e2e8f0;
-  --tk-text: #0f172a;
-  --tk-text-2: #334155;
-  --tk-muted: #64748b;
-  --tk-input-bg: #ffffff;
-  --tk-input-border: #cbd5e1;
-  --tk-primary: #0ea5e9;
-  --tk-primary-soft: rgba(14, 165, 233, 0.12);
-  --tk-focus: rgba(14, 165, 233, 0.22);
-  --tk-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --tk-surface: var(--ui-surface, #ffffff);
+  --tk-surface-2: var(--ui-surface-2, #f8fafc);
+  --tk-hover: var(--ui-surface-hover, #f1f5f9);
+  --tk-border: var(--ui-border, #e2e8f0);
+  --tk-text: var(--ui-text, #0f172a);
+  --tk-text-2: var(--ui-text-2, #334155);
+  --tk-muted: var(--ui-text-3, #64748b);
+  --tk-input-bg: var(--ui-input-bg, #ffffff);
+  --tk-input-border: var(--ui-border-strong, #cbd5e1);
+  --tk-primary: var(--ui-primary, #2563eb);
+  --tk-primary-soft: var(--ui-primary-soft, rgba(37, 99, 235, 0.12));
+  --tk-focus: var(--ui-primary-ring, rgba(37, 99, 235, 0.28));
+  --tk-shadow: var(--ui-shadow-raised, 0 4px 18px rgba(15, 23, 42, 0.05));
   --tk-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
 
   display: flex;
@@ -34,18 +34,18 @@
 
 .dashboard-wrapper.dark .tasks-page,
 body.dark .tasks-page {
-  --tk-surface: #111a2e;
-  --tk-surface-2: #141f36;
-  --tk-hover: rgba(255, 255, 255, 0.04);
-  --tk-border: rgba(255, 255, 255, 0.09);
-  --tk-text: #f8fafc;
-  --tk-text-2: #cbd5e1;
-  --tk-muted: #94a3b8;
-  --tk-input-bg: #162036;
-  --tk-input-border: rgba(255, 255, 255, 0.14);
-  --tk-primary-soft: rgba(14, 165, 233, 0.18);
-  --tk-focus: rgba(14, 165, 233, 0.32);
-  --tk-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --tk-surface: var(--ui-surface, #0f1a33);
+  --tk-surface-2: var(--ui-surface-2, #162344);
+  --tk-hover: var(--ui-surface-hover, rgba(56, 189, 248, 0.07));
+  --tk-border: var(--ui-border, rgba(56, 189, 248, 0.14));
+  --tk-text: var(--ui-text, #e8edf5);
+  --tk-text-2: var(--ui-text-2, #b3bfd1);
+  --tk-muted: var(--ui-text-3, #8a98ae);
+  --tk-input-bg: var(--ui-input-bg, #0b1428);
+  --tk-input-border: var(--ui-border-strong, rgba(148, 163, 184, 0.28));
+  --tk-primary-soft: var(--ui-primary-soft, rgba(59, 130, 246, 0.16));
+  --tk-focus: var(--ui-primary-ring, rgba(96, 165, 250, 0.45));
+  --tk-shadow: var(--ui-shadow-raised);
   --tk-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
 }
 

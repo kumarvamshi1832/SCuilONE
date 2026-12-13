@@ -12,7 +12,13 @@ export const PAYMENT_METHODS = [
 export const PAYMENT_METHODS_REQUIRING_REFERENCE: readonly string[] = ["UPI", "Bank Transfer", "Cheque", "Demand Draft", "Card"];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export const PAYMENT_STATUSES = ["Pending", "Verified", "Rejected"] as const;
+export const PAYMENT_STATUSES = [
+  "Pending",
+  "Under Verification",
+  "Verified",
+  "Rejected",
+  "Failed",
+] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export interface Payment {
@@ -47,6 +53,6 @@ export interface PaymentCreate {
 }
 
 export interface PaymentDecision {
-  status: "Verified" | "Rejected";
+  status: "Under Verification" | "Verified" | "Rejected" | "Failed";
   notes?: string | null;
 }

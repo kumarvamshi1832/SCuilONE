@@ -197,7 +197,8 @@
 
 .dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-overlay {
   background: var(--ui-overlay);
-  backdrop-filter: none;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .dashboard-wrapper.ws-software-company .dashboard-content .sw-modal-card {

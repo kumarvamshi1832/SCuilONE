@@ -15,9 +15,11 @@ interface DealViewModalProps {
   contacts: Contact[];
   accounts: Account[];
   onClose: () => void;
+  onEdit?: () => void;
 }
 
-export default function DealViewModal({ deal, users, leads, contacts, accounts, onClose }: DealViewModalProps) {
+export default function DealViewModal({ deal, users, leads, contacts, accounts, onClose, onEdit }: DealViewModalProps) {
+  const permissions = getDealPermissions();
   const getAssignedUser = (userId: string | null) => {
     if (!userId) return "—";
     const user = users.find((u) => u.id === userId);
@@ -143,10 +145,15 @@ export default function DealViewModal({ deal, users, leads, contacts, accounts, 
           />
         </div>
 
-        <div className="modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #eaeaea", display: "flex", justifyContent: "flex-end" }}>
+        <div className="modal-footer" style={{ padding: "16px 24px", borderTop: "1px solid #eaeaea", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
           <button className="btn-secondary" onClick={onClose}>
             Close
           </button>
+          {permissions.update && onEdit && (
+            <button className="btn-primary" onClick={onEdit}>
+              Edit Deal
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -22,6 +22,7 @@ import type { PortalHandover } from "../../types/customerBookingJourney";
 import { describeHold, formatBookingDateTime } from "../../utils/bookingJourney";
 import type { PortalBooking, PortalSiteVisit } from "../../types/customerPortal";
 import PortalSiteVisitSections from "../../components/site-visits/PortalSiteVisitSections";
+import PropertyGoogleMap, { formatPropertyAddress } from "../../components/common/PropertyGoogleMap";
 import "./CustomerPortalTickets.css";
 
 const formatCurrency = (amount: number | string | undefined, currency = "USD") => {
@@ -48,6 +49,8 @@ interface PropertySummaryItem {
   propertyType?: string;
   unitNumber?: string;
   city?: string;
+  state?: string;
+  country?: string;
   address?: string;
   currency?: string;
   bookingId?: string;
@@ -88,6 +91,7 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
   const [search, setSearch] = useState("");
 
   const [selectedBooking, setSelectedBooking] = useState<PortalBooking | null>(null);
+  const [mapTargetProperty, setMapTargetProperty] = useState<PropertySummaryItem | null>(null);
   const [loadingBookingDetail, setLoadingBookingDetail] = useState(false);
   const [bookingHandover, setBookingHandover] = useState<PortalHandover | null>(null);
   const [acknowledgingHandover, setAcknowledgingHandover] = useState(false);
@@ -193,6 +197,8 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
           propertyType: b.property?.property_type || "Apartment / Unit",
           unitNumber: b.property?.unit_number || undefined,
           city: b.property?.city || undefined,
+          state: b.property?.state || undefined,
+          country: b.property?.country || undefined,
           address: b.property?.address || undefined,
           currency: b.property?.currency || "USD",
           bookingId: b.id,
@@ -212,6 +218,7 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
           name: v.property?.name || v.property_title || "Property Visit Location",
           propertyType: v.property?.property_type || "Residential",
           city: v.property?.city || undefined,
+          state: v.property?.state || undefined,
           address: v.property?.address || undefined,
           currency: "USD",
         });
@@ -460,31 +467,71 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
                       )}
                     </td>
                     <td style={{ textAlign: "right" }}>
-                      {p.bookingId ? (
-                        <button
-                          type="button"
-                          className="btn-action"
-                          onClick={() => handleOpenBooking(p.bookingId!)}
-                          disabled={loadingBookingDetail}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            padding: "6px 12px",
-                            borderRadius: 6,
-                            border: "1px solid var(--cp-border)",
-                            background: "var(--cp-bg-surface)",
-                            color: "var(--cp-text-main)",
-                            fontSize: 13,
-                            cursor: "pointer",
-                          }}
-                        >
-                          <EyeIcon size={14} />
-                          <span>Inspect</span>
-                        </button>
-                      ) : (
-                        <span style={{ fontSize: 12, color: "var(--cp-text-muted)" }}>—</span>
-                      )}
+                      <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
+                        {Boolean(
+                          formatPropertyAddress({
+                            unitNumber: p.unitNumber,
+                            address: p.address,
+                            city: p.city,
+                            state: p.state,
+                            country: p.country,
+                          })
+                        ) && (
+                          <button
+                            type="button"
+                            className="btn-action"
+                            onClick={() => setMapTargetProperty(p)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 5,
+                              padding: "6px 11px",
+                              borderRadius: 6,
+                              border: "1px solid rgba(59, 130, 246, 0.35)",
+                              background: "rgba(59, 130, 246, 0.08)",
+                              color: "#3b82f6",
+                              fontSize: 13,
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            <span>Location Map</span>
+                          </button>
+                        )}
+                        {p.bookingId && (
+                          <button
+                            type="button"
+                            className="btn-action"
+                            onClick={() => handleOpenBooking(p.bookingId!)}
+                            disabled={loadingBookingDetail}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              padding: "6px 12px",
+                              borderRadius: 6,
+                              border: "1px solid var(--cp-border)",
+                              background: "var(--cp-bg-surface)",
+                              color: "var(--cp-text-main)",
+                              fontSize: 13,
+                              cursor: "pointer",
+                            }}
+                          >
+                            <EyeIcon size={14} />
+                            <span>Inspect</span>
+                          </button>
+                        )}
+                        {!p.bookingId &&
+                          !formatPropertyAddress({
+                            unitNumber: p.unitNumber,
+                            address: p.address,
+                            city: p.city,
+                            state: p.state,
+                            country: p.country,
+                          }) && (
+                            <span style={{ fontSize: 12, color: "var(--cp-text-muted)" }}>—</span>
+                          )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -850,9 +897,9 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
                       </div>
                     </div>
                     <div style={{ padding: 12, borderRadius: 6, background: "var(--cp-bg-muted)", border: "1px solid var(--cp-border)" }}>
-                      <div style={{ fontSize: 11, color: "var(--cp-text-muted)" }}>Handover Location</div>
+                      <div style={{ fontSize: 11, color: "var(--cp-text-muted)" }}>Property Condition</div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: "var(--cp-text-main)", marginTop: 2 }}>
-                        {bookingHandover.location || "On-site Property Address"}
+                        {bookingHandover.property_condition || "Pending Inspection"}
                       </div>
                     </div>
                     <div style={{ padding: 12, borderRadius: 6, background: "var(--cp-bg-muted)", border: "1px solid var(--cp-border)" }}>
@@ -864,7 +911,7 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
                   </div>
 
                   {!bookingHandover.customer_acknowledged_at &&
-                    ["Scheduled", "Rescheduled", "In Progress"].includes(bookingHandover.status) && (
+                    ["Scheduled", "In Progress"].includes(bookingHandover.status) && (
                       <div style={{ display: "flex", justifyContent: "flex-end" }}>
                         <button
                           type="button"
@@ -878,6 +925,25 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
                         </button>
                       </div>
                     )}
+                </div>
+              )}
+
+              {/* Property Location & Google Map */}
+              {selectedBooking.property && (
+                <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--cp-border)" }}>
+                  <h3 style={{ fontSize: 15, fontWeight: 600, color: "var(--cp-text-main)", marginBottom: 12 }}>
+                    Property Location &amp; Google Map
+                  </h3>
+                  <PropertyGoogleMap
+                    propertyName={selectedBooking.property.name || selectedBooking.property_title || "Booked Property"}
+                    unitNumber={selectedBooking.property.unit_number}
+                    address={selectedBooking.property.address}
+                    city={selectedBooking.property.city}
+                    state={selectedBooking.property.state}
+                    country={selectedBooking.property.country}
+                    height={250}
+                    compact
+                  />
                 </div>
               )}
             </div>
@@ -894,6 +960,109 @@ export default function CustomerPortalRealEstate({ initialTab }: CustomerPortalR
               <button
                 type="button"
                 onClick={() => setSelectedBooking(null)}
+                style={{
+                  padding: "8px 18px",
+                  borderRadius: 6,
+                  border: "1px solid var(--cp-border)",
+                  background: "var(--cp-bg-surface)",
+                  color: "var(--cp-text-main)",
+                  cursor: "pointer",
+                  fontSize: 14,
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Property Location & Google Map Modal */}
+      {mapTargetProperty && (
+        <div
+          className="modal-overlay"
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0,0,0,0.65)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 20,
+          }}
+          onClick={() => setMapTargetProperty(null)}
+        >
+          <div
+            className="modal-card"
+            style={{
+              backgroundColor: "var(--cp-bg-surface)",
+              borderRadius: 12,
+              border: "1px solid var(--cp-border)",
+              width: "100%",
+              maxWidth: 720,
+              maxHeight: "90vh",
+              overflowY: "auto",
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.4)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "18px 24px",
+                borderBottom: "1px solid var(--cp-border)",
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: 18, color: "var(--cp-text-main)" }}>
+                  {mapTargetProperty.name}
+                </h2>
+                <span style={{ fontSize: 12, color: "var(--cp-text-muted)" }}>
+                  {mapTargetProperty.propertyType || "Property"}
+                  {mapTargetProperty.unitNumber ? ` • Unit ${mapTargetProperty.unitNumber}` : ""}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMapTargetProperty(null)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  color: "var(--cp-text-muted)",
+                }}
+              >
+                <XIcon size={20} />
+              </button>
+            </div>
+
+            <div style={{ padding: 24 }}>
+              <PropertyGoogleMap
+                propertyName={mapTargetProperty.name}
+                unitNumber={mapTargetProperty.unitNumber}
+                address={mapTargetProperty.address}
+                city={mapTargetProperty.city}
+                state={mapTargetProperty.state}
+                country={mapTargetProperty.country}
+                height={340}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                padding: "14px 24px",
+                borderTop: "1px solid var(--cp-border)",
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setMapTargetProperty(null)}
                 style={{
                   padding: "8px 18px",
                   borderRadius: 6,

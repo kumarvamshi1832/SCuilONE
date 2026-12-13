@@ -116,6 +116,23 @@ def test_building_generate_units_release_and_project_revenue_summary(db_session,
     assert bdata["total_agreed_value"] == "8500000.00"
     assert bdata["total_earned"] == "500000.00"
 
+    # 7b. Verify unit-level inventory blocks & buyer purchase ledger endpoint
+    bu = client.get(f"/api/v1/buildings/{building_id}/units")
+    assert bu.status_code == 200, bu.text
+    bu_data = bu.json()
+    assert len(bu_data["units"]) == 4
+    u101 = next(u for u in bu_data["units"] if u["unit_number"] == "A-101")
+    u201 = next(u for u in bu_data["units"] if u["unit_number"] == "A-201")
+    assert u101["floor_number"] == 1
+    assert u101["status_code"] == "A"
+    assert u101["unit_revenue_collected"] == "500000.00"
+    assert u101["booking"]["buyer_name"] == "Priya Buyer"
+    assert u101["booking"]["agreed_price"] == "8500000.00"
+    assert u101["booking"]["total_paid"] == "500000.00"
+    assert u101["booking"]["last_payment_method"] == "NEFT"
+    assert u201["floor_number"] == 2
+    assert u201["status_code"] == "I"
+
     ps = client.get(f"/api/v1/projects/{project_id}/summary")
     assert ps.status_code == 200, ps.text
     pdata = ps.json()

@@ -6,7 +6,8 @@ import type { Lead } from "../../types/lead";
 import type { Contact } from "../../types/contact";
 import type { Account } from "../../types/account";
 import type { Deal } from "../../types/deal";
-import { getActivities, getMyTasks } from "../../services/activityService";
+import { getActivities, getMyTasks, updateActivity } from "../../services/activityService";
+import { KanbanBoard, ViewModeToggle, type KanbanColumnConfig, type KanbanCardItem } from "../../components/common/KanbanBoard";
 import { getUsers } from "../../services/userService";
 import { getLeads } from "../../services/leadService";
 import { getContacts } from "../../services/contactService";
@@ -78,6 +79,18 @@ export default function Activities() {
   });
 
   // Filters
+  const [displayMode, setDisplayMode] = useState<"table" | "board">(() => {
+    try {
+      return localStorage.getItem("scuilone_view_activities") === "board" ? "board" : "table";
+    } catch {
+      return "table";
+    }
+  });
+  const handleDisplayModeChange = (next: "table" | "board") => {
+    setDisplayMode(next);
+    try { localStorage.setItem("scuilone_view_activities", next); } catch {}
+  };
+
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -206,7 +219,7 @@ export default function Activities() {
   const getUserDisplay = (userId?: string | null): { name: string; role: string } => {
     if (!userId) return { name: "—", role: "" };
     const user = users.find((u) => areIdsEqual(u.id, userId));
-    return user ? { name: user.full_name, role: user.role } : { name: "—", role: "" };
+    return user ? { name: user.full_name, role: user.role ?? "" } : { name: "—", role: "" };
   };
 
   const getAccountName = (accountId: string | null) => {
@@ -303,6 +316,73 @@ export default function Activities() {
     return true;
   });
 
+  const handleMoveActivityStatus = async (actId: string, newStatus: string) => {
+    const target = activities.find((a) => a.id === actId);
+    if (!target) return;
+    const currentNorm = normalizeTaskStatus(target.status);
+    const targetNorm = normalizeTaskStatus(newStatus);
+
+    if (currentNorm === "completed" || currentNorm === "cancelled") {
+      showToast(`${target.status} items cannot be moved to ${newStatus}.`, "error");
+      return;
+    }
+
+    const prev = activities;
+    setActivities((cur) => cur.map((a) => (a.id === actId ? { ...a, status: newStatus as any } : a)));
+    try {
+      // Backend requires Pending -> In Progress -> Completed for Task activities.
+      if (currentNorm === "pending" && targetNorm === "completed") {
+        await updateActivity(actId, { status: "In Progress" });
+      }
+      await updateActivity(actId, { status: newStatus as any });
+      showToast(`Status updated to ${newStatus}.`);
+    } catch (err: any) {
+      setActivities(prev);
+      showToast(
+        err?.response?.data?.detail ||
+          err?.response?.data?.message ||
+          (isTasksRoute ? "Failed to update task status." : "Failed to update activity status."),
+        "error"
+      );
+    }
+  };
+
+  const activityKanbanColumns: KanbanColumnConfig[] = useMemo(
+    () => [
+      { key: "Pending", label: "Pending", color: "#f59e0b" },
+      { key: "In Progress", label: "In Progress", color: "#3b82f6" },
+      { key: "Completed", label: "Completed", color: "#16a34a" },
+      { key: "Cancelled", label: "Cancelled", color: "#ef4444" },
+    ],
+    []
+  );
+
+  const activityKanbanItems: KanbanCardItem[] = useMemo(() => {
+    return filteredActivities.map((act) => {
+      const owner = getUserDisplay(act.assigned_to);
+      const norm = normalizeTaskStatus(act.status);
+      const colKey =
+        norm === "in_progress"
+          ? "In Progress"
+          : norm === "completed"
+            ? "Completed"
+            : norm === "cancelled"
+              ? "Cancelled"
+              : "Pending";
+      const pr = (act.priority || "Medium").toLowerCase();
+      return {
+        id: act.id,
+        columnKey: colKey,
+        title: act.title,
+        subtitle: [act.activity_type, getAccountName(act.account_id) || getLeadName(act.lead_id, act.title)].filter(Boolean).join(" · "),
+        badgeText: act.priority || "Medium",
+        badgeTone: pr === "high" ? "high" : pr === "low" ? "low" : "medium",
+        dateText: act.due_date ? formatDateTime(act.due_date) : undefined,
+        ownerName: owner.name && owner.name !== "—" ? owner.name : undefined,
+      };
+    });
+  }, [filteredActivities, users, accounts, leads]);
+
   const getStatusBadgeClass = (st: string) => {
     const normalized = normalizeTaskStatus(st);
     switch (normalized) {
@@ -395,6 +475,7 @@ export default function Activities() {
             </div>
           )}
 
+          <ViewModeToggle mode={displayMode} onChange={handleDisplayModeChange} />
           <ImportExportActions
             moduleId="activities"
             records={filteredActivities}
@@ -610,6 +691,18 @@ export default function Activities() {
               </button>
             ) : null}
           </div>
+        ) : displayMode === "board" ? (
+          <KanbanBoard
+            columns={activityKanbanColumns}
+            items={activityKanbanItems}
+            canMove={permissions.update}
+            onMoveCard={handleMoveActivityStatus}
+            onCardClick={(actId) => {
+              const found = activities.find((a) => a.id === actId);
+              if (found) setViewActivity(found);
+            }}
+            emptyColumnText="Drop task here"
+          />
         ) : (
           <div className="activities-table-wrapper">
             <table className="activities-table">

@@ -1389,7 +1389,7 @@ export default function AgencyRequirementsMatches() {
                                   propertyLocation: location,
                                   companyName: partnerName,
                                   listingType: match.listing_type,
-                                  suggestedPrice: match.price,
+                                  suggestedPrice: match.price ?? undefined,
                                   leadId: req.agency_lead_id,
                                   leadName: lead?.full_name || clientName,
                                   leadPhone: lead?.phone,

@@ -30,6 +30,9 @@ export interface PaymentPlanInstallment {
   total_processed_refunds?: number | string;
   net_collected?: number | string;
   outstanding_balance?: number | string;
+  pending_amount?: number | string;
+  payable_amount?: number | string;
+  payment_state?: string;
   notes?: string | null;
 }
 
@@ -81,19 +84,4 @@ export interface OverdueCollectionsResponse {
   installments: OverdueInstallmentRow[];
 }
 
-export interface OverdueInstallmentItem {
-  installment: PaymentPlanInstallment;
-  payment_plan: {
-    id: string;
-    total_amount: number | string;
-    status: string;
-  };
-  booking: {
-    id: string;
-    buyer_name: string;
-    buyer_email?: string | null;
-    buyer_phone?: string | null;
-    property_id: string;
-    agreed_price: number | string;
-  };
-}
+export type OverdueInstallmentItem = OverdueInstallmentRow;

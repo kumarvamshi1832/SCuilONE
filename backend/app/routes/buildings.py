@@ -351,7 +351,20 @@ def delete_building(
         raise
 
 from decimal import Decimal
+import re
 from pydantic import BaseModel, Field, model_validator
+
+
+def _parse_floor_from_unit(unit_number: str | None) -> int | None:
+    if not unit_number:
+        return None
+    m = re.search(r"(\d+)$", unit_number.strip())
+    if not m:
+        return None
+    digits = m.group(1)
+    if len(digits) >= 3:
+        return int(digits[:-2])
+    return None
 
 
 class BuildingGenerateUnitsIn(BaseModel):
@@ -377,6 +390,7 @@ def _compute_building_summary(db: Session, tenant_id: UUID, building: Building) 
     from app.models.booking import Booking
     from app.models.payment import Payment
     from app.models.payment_refund import PaymentRefund
+    from app.models.property_image import PropertyImage
     from app.models.rental import RentalAgreement, RentalPayment
 
     props = (
@@ -645,3 +659,240 @@ def get_building_summary(
     tenant_id, _ = get_tenant_and_user(current_user)
     building = get_building_or_404(db, building_id, tenant_id)
     return _compute_building_summary(db, tenant_id, building)
+
+
+@router.get("/{building_id}/units")
+def get_building_units(
+    building_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+    _: None = Depends(require_permission("building.view")),
+):
+    """Return every flat/unit in the building along with live status code (A/R/B/S/L/I),
+    editable specs, and buyer/tenant purchase & verified revenue details."""
+    from app.models.booking import Booking
+    from app.models.payment import Payment
+    from app.models.payment_refund import PaymentRefund
+    from app.models.property_image import PropertyImage
+    from app.models.rental import RentalAgreement, RentalPayment
+
+    tenant_id, _ = get_tenant_and_user(current_user)
+    building = get_building_or_404(db, building_id, tenant_id)
+
+    props = (
+        db.query(Property)
+        .filter(Property.tenant_id == tenant_id, Property.building_id == building.id)
+        .order_by(Property.unit_number.asc(), Property.name.asc())
+        .all()
+    )
+    prop_ids = [p.id for p in props]
+
+    bookings_by_prop: dict[UUID, list] = {}
+    sale_paid_by_booking: dict[UUID, Decimal] = {}
+    last_payment_by_booking: dict[UUID, object] = {}
+    rentals_by_prop: dict[UUID, list] = {}
+    rent_paid_by_ag: dict[UUID, Decimal] = {}
+    images_by_prop: dict[UUID, list] = {}
+
+    if prop_ids:
+        all_images = (
+            db.query(PropertyImage)
+            .filter(PropertyImage.tenant_id == tenant_id, PropertyImage.property_id.in_(prop_ids))
+            .order_by(
+                PropertyImage.is_primary.desc(),
+                PropertyImage.sort_order.asc(),
+                PropertyImage.created_at.asc(),
+            )
+            .all()
+        )
+        for img in all_images:
+            images_by_prop.setdefault(img.property_id, []).append(img)
+        all_bookings = (
+            db.query(Booking)
+            .filter(Booking.tenant_id == tenant_id, Booking.property_id.in_(prop_ids))
+            .order_by(Booking.booking_date.desc(), Booking.created_at.desc())
+            .all()
+        )
+        for b in all_bookings:
+            bookings_by_prop.setdefault(b.property_id, []).append(b)
+
+        booking_ids = [b.id for b in all_bookings]
+        if booking_ids:
+            verified_payments = (
+                db.query(Payment)
+                .filter(
+                    Payment.tenant_id == tenant_id,
+                    Payment.booking_id.in_(booking_ids),
+                    Payment.status == "Verified",
+                )
+                .order_by(Payment.payment_date.desc(), Payment.created_at.desc())
+                .all()
+            )
+            refund_by_pay: dict[UUID, Decimal] = {}
+            pay_ids = [p.id for p in verified_payments]
+            if pay_ids:
+                refunds = (
+                    db.query(PaymentRefund)
+                    .filter(
+                        PaymentRefund.tenant_id == tenant_id,
+                        PaymentRefund.payment_id.in_(pay_ids),
+                        PaymentRefund.status == "Processed",
+                    )
+                    .all()
+                )
+                for r in refunds:
+                    refund_by_pay[r.payment_id] = refund_by_pay.get(r.payment_id, Decimal("0.00")) + Decimal(str(r.amount or 0))
+
+            for pay in verified_payments:
+                net_amt = max(
+                    Decimal("0.00"),
+                    Decimal(str(pay.amount or 0)) - refund_by_pay.get(pay.id, Decimal("0.00")),
+                )
+                sale_paid_by_booking[pay.booking_id] = sale_paid_by_booking.get(pay.booking_id, Decimal("0.00")) + net_amt
+                if pay.booking_id not in last_payment_by_booking:
+                    last_payment_by_booking[pay.booking_id] = pay
+
+        all_rentals = (
+            db.query(RentalAgreement)
+            .filter(RentalAgreement.tenant_id == tenant_id, RentalAgreement.property_id.in_(prop_ids))
+            .order_by(RentalAgreement.agreement_start.desc(), RentalAgreement.created_at.desc())
+            .all()
+        )
+        for ag in all_rentals:
+            rentals_by_prop.setdefault(ag.property_id, []).append(ag)
+
+        ag_ids = [ag.id for ag in all_rentals]
+        if ag_ids:
+            r_payments = (
+                db.query(RentalPayment)
+                .filter(
+                    RentalPayment.tenant_id == tenant_id,
+                    RentalPayment.agreement_id.in_(ag_ids),
+                    RentalPayment.status == "Verified",
+                )
+                .all()
+            )
+            for rp in r_payments:
+                rent_paid_by_ag[rp.agreement_id] = rent_paid_by_ag.get(rp.agreement_id, Decimal("0.00")) + Decimal(str(rp.amount or 0))
+
+    booking_priority = {"Completed": 0, "Confirmed": 1, "Pending": 2}
+    rental_priority = {"Active": 0, "Termination Requested": 1, "Completed": 2, "Pending Signature": 3}
+    status_letter_map = {
+        "Available": "A",
+        "Reserved": "R",
+        "Booked": "B",
+        "Sold": "S",
+        "Rented": "L",
+        "Leased": "L",
+        "Inactive": "I",
+    }
+
+    units_out = []
+    for prop in props:
+        prop_bookings = bookings_by_prop.get(prop.id, [])
+        chosen_booking = None
+        if prop_bookings:
+            chosen_booking = min(
+                prop_bookings,
+                key=lambda b: (booking_priority.get(b.status, 99),),
+            )
+
+        prop_rentals = rentals_by_prop.get(prop.id, [])
+        chosen_rental = None
+        if prop_rentals:
+            chosen_rental = min(
+                prop_rentals,
+                key=lambda ag: (rental_priority.get(ag.status, 99),),
+            )
+
+        unit_sale_collected = Decimal("0.00")
+        for b in prop_bookings:
+            if b.status in ("Confirmed", "Completed"):
+                unit_sale_collected += sale_paid_by_booking.get(b.id, Decimal("0.00"))
+
+        unit_rental_collected = Decimal("0.00")
+        for ag in prop_rentals:
+            unit_rental_collected += rent_paid_by_ag.get(ag.id, Decimal("0.00"))
+
+        booking_payload = None
+        if chosen_booking is not None:
+            agreed = Decimal(str(chosen_booking.agreed_price or chosen_booking.booking_amount or 0))
+            paid = sale_paid_by_booking.get(chosen_booking.id, Decimal("0.00"))
+            balance = max(Decimal("0.00"), agreed - paid)
+            last_pay = last_payment_by_booking.get(chosen_booking.id)
+            booking_payload = {
+                "id": str(chosen_booking.id),
+                "status": chosen_booking.status,
+                "buyer_name": chosen_booking.buyer_name,
+                "buyer_email": chosen_booking.buyer_email,
+                "buyer_phone": chosen_booking.buyer_phone,
+                "payment_preference": chosen_booking.payment_preference,
+                "booking_amount": f"{Decimal(str(chosen_booking.booking_amount or 0)):.2f}",
+                "agreed_price": f"{agreed:.2f}",
+                "total_paid": f"{paid:.2f}",
+                "balance_due": f"{balance:.2f}",
+                "booking_date": chosen_booking.booking_date.isoformat() if chosen_booking.booking_date else None,
+                "updated_at": chosen_booking.updated_at.isoformat() if chosen_booking.updated_at else None,
+                "last_payment_date": last_pay.payment_date.isoformat() if last_pay and last_pay.payment_date else None,
+                "last_payment_method": last_pay.payment_method if last_pay else None,
+                "last_payment_reference": last_pay.transaction_reference if last_pay else None,
+            }
+
+        rental_payload = None
+        if chosen_rental is not None:
+            rental_payload = {
+                "id": str(chosen_rental.id),
+                "agreement_type": chosen_rental.agreement_type,
+                "status": chosen_rental.status,
+                "customer_name": chosen_rental.customer_name,
+                "customer_email": chosen_rental.customer_email,
+                "customer_phone": chosen_rental.customer_phone,
+                "rent_amount": f"{Decimal(str(chosen_rental.rent_amount or 0)):.2f}",
+                "deposit_amount": f"{Decimal(str(chosen_rental.deposit_amount or 0)):.2f}",
+                "agreement_start": chosen_rental.agreement_start.isoformat() if chosen_rental.agreement_start else None,
+                "agreement_end": chosen_rental.agreement_end.isoformat() if chosen_rental.agreement_end else None,
+                "total_rent_collected": f"{rent_paid_by_ag.get(chosen_rental.id, Decimal('0.00')):.2f}",
+            }
+
+        st_str = (prop.status or "Inactive").strip()
+        prop_imgs = images_by_prop.get(prop.id, [])
+        units_out.append({
+            "id": str(prop.id),
+            "unit_number": prop.unit_number,
+            "name": prop.name,
+            "floor_number": _parse_floor_from_unit(prop.unit_number),
+            "property_type": prop.property_type,
+            "listing_type": prop.listing_type,
+            "status": st_str,
+            "status_code": status_letter_map.get(st_str, "I"),
+            "price": f"{Decimal(str(prop.price or 0)):.2f}",
+            "price_frequency": prop.price_frequency,
+            "currency": prop.currency,
+            "area": float(prop.area) if prop.area is not None else None,
+            "area_unit": prop.area_unit,
+            "bedrooms": prop.bedrooms,
+            "bathrooms": prop.bathrooms,
+            "furnishing": prop.furnishing,
+            "description": prop.description,
+            "primary_image_url": prop_imgs[0].image_url if prop_imgs else None,
+            "image_count": len(prop_imgs),
+            "unit_revenue_collected": f"{(unit_sale_collected + unit_rental_collected):.2f}",
+            "booking": booking_payload,
+            "rental": rental_payload,
+        })
+
+    units_out.sort(
+        key=lambda u: (
+            -(u["floor_number"] if u["floor_number"] is not None else -1),
+            str(u["unit_number"] or u["name"]),
+        )
+    )
+
+    summary = _compute_building_summary(db, tenant_id, building)
+    return {
+        "building_id": str(building.id),
+        "building_name": building.name,
+        "building_code": building.building_code,
+        "summary": summary,
+        "units": units_out,
+    }

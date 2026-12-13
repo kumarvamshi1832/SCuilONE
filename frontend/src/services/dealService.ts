@@ -18,6 +18,7 @@ const getHeaders = () => {
 
 const DEALS_ENDPOINTS = {
   LIST: "/api/v1/deals/",
+  MY_DEALS: "/api/v1/deals/my-deals",
   DETAIL: (id: string) => `/api/v1/deals/${id}`,
 } as const;
 
@@ -37,6 +38,14 @@ export const getDeals = async (): Promise<Deal[]> => {
   if (response.data && Array.isArray(response.data.results)) {
     return response.data.results;
   }
+  return [];
+};
+
+export const getMyDeals = async (): Promise<Deal[]> => {
+  const response = await apiClient.get<any>(DEALS_ENDPOINTS.MY_DEALS, getHeaders());
+  if (Array.isArray(response.data)) return response.data;
+  if (response.data && Array.isArray(response.data.data)) return response.data.data;
+  if (response.data && Array.isArray(response.data.items)) return response.data.items;
   return [];
 };
 

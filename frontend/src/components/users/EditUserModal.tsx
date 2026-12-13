@@ -67,7 +67,7 @@ export default function EditUserModal({ user, onClose, onSuccess }: EditUserModa
             <label>Role & Permissions</label>
             <select value={role} onChange={(e) => setRole(e.target.value as any)}>
               {/* A user whose current role is outside the seven tenant roles keeps it until changed. */}
-              {!catalog.some(entry => entry.name === user.role) && (
+              {user.role && !catalog.some(entry => entry.name === user.role) && (
                 <option value={user.role}>{user.role} (current)</option>
               )}
               {catalog.map(entry => (

@@ -74,6 +74,7 @@ export const getBookingRequests = async (): Promise<BookingRequest[]> => {
 
 interface RawCustomerPayment {
   id: string;
+  installment_id?: string | null;
   amount: string;
   method?: string | null;
   reference?: string | null;
@@ -92,6 +93,7 @@ export const getBookingRequest = async (requestId: string): Promise<BookingReque
   const raw = response.data;
   const payments: JourneyPayment[] = (raw.payments ?? []).map((p) => ({
     id: p.id,
+    installment_id: p.installment_id ?? null,
     amount: p.amount,
     method: p.method ?? null,
     reference: p.reference ?? null,

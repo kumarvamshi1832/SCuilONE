@@ -30,10 +30,10 @@ export const getSoftwareSprints = async (
   options?: SoftwareRequestOptions
 ): Promise<SoftwareSprint[]> => {
   const query = new URLSearchParams();
-  if (params?.project_id) query.append("project_id", params.project_id);
-  if (params?.status) query.append("status_filter", params.status);
+  if (params?.project_id) query.append("software_project_id", params.project_id);
+  if (params?.status) query.append("status", params.status);
   if (params?.search) query.append("search", params.search);
-  if (params?.skip !== undefined) query.append("skip", String(params.skip));
+  if (params?.skip !== undefined) query.append("offset", String(params.skip));
   if (params?.limit !== undefined) query.append("limit", String(params.limit));
 
   const qs = query.toString();

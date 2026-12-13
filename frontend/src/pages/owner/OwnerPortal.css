@@ -254,20 +254,20 @@
 .owner-portal-shell {
   min-height: 100vh;
   display: flex;
-  background: #0b1120;
+  background: #091124;
   color: #f8fafc;
 }
 
 .owner-portal-shell.light {
-  background: #f8fafc;
+  background: #f4f7fb;
   color: #0f172a;
 }
 
 .owner-sidebar {
   width: 256px;
   flex-shrink: 0;
-  background: #0f172a;
-  border-right: 1px solid #1e293b;
+  background: #0b152c;
+  border-right: 1px solid rgba(56, 189, 248, 0.14);
   display: flex;
   flex-direction: column;
   justify-content: space-between;

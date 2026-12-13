@@ -12,6 +12,7 @@ from app.core.permissions import require_permission
 from app.database.connection import SessionLocal
 from app.models.buyer_requirement import BuyerRequirement
 from app.models.property import Property
+from app.models.property_image import PropertyImage
 from app.models.property_match import PropertyMatch
 from app.models.user import User
 from app.schemas.property_match import PropertyMatchCreate, PropertyMatchResponse
@@ -484,10 +485,61 @@ def list_matches_for_requirement(
             detail="Buyer requirement not found in this tenant.",
         )
 
-    return db.query(PropertyMatch).filter(
-        PropertyMatch.tenant_id == tenant_id,
-        PropertyMatch.buyer_requirement_id == requirement_id,
-    ).order_by(PropertyMatch.created_at.desc()).all()
+    matches = (
+        db.query(PropertyMatch)
+        .filter(
+            PropertyMatch.tenant_id == tenant_id,
+            PropertyMatch.buyer_requirement_id == requirement_id,
+        )
+        .order_by(PropertyMatch.created_at.desc())
+        .all()
+    )
+    if not matches:
+        return []
+
+    prop_ids = list({m.property_id for m in matches if m.property_id})
+    props_by_id = {
+        p.id: p
+        for p in db.query(Property)
+        .filter(Property.tenant_id == tenant_id, Property.id.in_(prop_ids))
+        .all()
+    }
+    primary_img_by_prop: dict[UUID, str] = {}
+    for img in (
+        db.query(PropertyImage)
+        .filter(PropertyImage.tenant_id == tenant_id, PropertyImage.property_id.in_(prop_ids))
+        .order_by(PropertyImage.is_primary.desc(), PropertyImage.sort_order.asc(), PropertyImage.created_at.asc())
+        .all()
+    ):
+        if img.property_id not in primary_img_by_prop:
+            primary_img_by_prop[img.property_id] = img.image_url
+
+    enriched = []
+    for m in matches:
+        p = props_by_id.get(m.property_id)
+        enriched.append({
+            "id": m.id,
+            "tenant_id": m.tenant_id,
+            "buyer_requirement_id": m.buyer_requirement_id,
+            "property_id": m.property_id,
+            "assigned_to": m.assigned_to,
+            "created_by": m.created_by,
+            "status": m.status,
+            "property_name": p.name if p else None,
+            "property_unit_number": p.unit_number if p else None,
+            "property_address": p.address if p else None,
+            "property_city": p.city if p else None,
+            "property_state": p.state if p else None,
+            "property_postal_code": p.postal_code if p else None,
+            "property_price": float(p.price) if p and p.price is not None else None,
+            "property_bedrooms": p.bedrooms if p else None,
+            "property_area": float(p.area) if p and p.area is not None else None,
+            "property_area_unit": p.area_unit if p else None,
+            "property_primary_image_url": primary_img_by_prop.get(m.property_id),
+            "created_at": m.created_at,
+            "updated_at": m.updated_at,
+        })
+    return enriched
 
 
 @router.get(

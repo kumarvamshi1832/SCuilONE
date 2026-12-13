@@ -195,6 +195,7 @@ def customer_create_cancellation_request(request: Request, response: Response, b
     row = CustomerBookingCancellationRequest(tenant_id=portal["tenant_id"], portal_user_id=portal["portal_user_id"],
                                              booking_id=booking.id, reason=payload.reason.strip(), status="Pending")
     db.add(row)
+    db.flush()
     _notify_staff_user(db, portal["tenant_id"], booking.created_by, "Customer requested booking cancellation",
                        f"A cancellation request was submitted for booking {booking.id}.", "customer_booking_cancellations", row.id)
     log_audit(db, portal["tenant_id"], None, "CREATE", "customer_booking_cancellations", row.id,
@@ -235,6 +236,7 @@ def customer_create_refund_request(request: Request, response: Response, booking
     row = PaymentRefund(tenant_id=portal["tenant_id"], booking_id=booking.id, payment_id=payment.id,
                         amount=amount, reason=payload.reason.strip(), status="Pending", created_by=None)
     db.add(row)
+    db.flush()
     _notify_staff_user(db, portal["tenant_id"], booking.created_by, "Customer refund requested",
                        f"A refund request for {amount:.2f} was submitted for booking {booking.id}.", "payment_refunds", row.id)
     log_audit(db, portal["tenant_id"], None, "CREATE", "payment_refunds", row.id,
@@ -242,7 +244,9 @@ def customer_create_refund_request(request: Request, response: Response, booking
     db.commit()
     db.refresh(row)
     return {"id": str(row.id), "booking_id": str(row.booking_id), "payment_id": str(row.payment_id),
-            "amount": str(row.amount), "reason": row.reason, "status": row.status, "created_at": row.created_at}
+            "amount": str(row.amount), "reason": row.reason, "status": row.status,
+            "external_reference": row.external_reference, "processed_at": row.processed_at,
+            "created_at": row.created_at}
 
 
 @router.get("/api/v1/customer-portal/bookings/{booking_id}/refund-requests")
@@ -251,8 +255,9 @@ def customer_list_refund_requests(request: Request, response: Response, booking_
     customer_booking(db, portal, booking_id)
     rows = db.query(PaymentRefund).filter(PaymentRefund.tenant_id == portal["tenant_id"],
         PaymentRefund.booking_id == booking_id).order_by(PaymentRefund.created_at.desc()).all()
-    return [{"id": str(r.id), "payment_id": str(r.payment_id), "amount": str(r.amount), "reason": r.reason,
-             "status": r.status, "external_reference": r.external_reference, "processed_at": r.processed_at,
+    return [{"id": str(r.id), "booking_id": str(r.booking_id), "payment_id": str(r.payment_id),
+             "amount": str(r.amount), "reason": r.reason, "status": r.status,
+             "external_reference": r.external_reference, "processed_at": r.processed_at,
              "created_at": r.created_at} for r in rows]
 
 
@@ -470,10 +475,13 @@ def customer_get_handover(request: Request, response: Response, booking_id: UUID
 
 @router.get("/api/v1/customer-booking-workflow/handovers", dependencies=[Depends(require_permission("booking.view"))])
 def staff_list_handovers(current_user: dict = Depends(require_active_user), db: Session = Depends(get_db),
+                         booking_id: UUID | None = Query(default=None),
                          handover_status: str | None = Query(default=None, alias="status"),
                          handover_mode: str | None = Query(default=None)):
     tenant_id, _ = staff_context(current_user)
     query = db.query(PropertyHandover).filter(PropertyHandover.tenant_id == tenant_id)
+    if booking_id:
+        query = query.filter(PropertyHandover.booking_id == booking_id)
     if handover_status:
         query = query.filter(PropertyHandover.status == handover_status)
     if handover_mode:
@@ -775,6 +783,7 @@ def customer_create_service_request(request: Request, response: Response, bookin
         booking_id=booking.id, property_id=booking.property_id, category=payload.category.strip(), subject=payload.subject.strip(),
         description=payload.description.strip(), priority=payload.priority, status="Open")
     db.add(row)
+    db.flush()
     _notify_staff_user(db, portal["tenant_id"], booking.created_by, "New property after-sales request",
         f"{payload.subject.strip()} was submitted for booking {booking.id}.", "customer_property_service_requests", row.id)
     log_audit(db, portal["tenant_id"], None, "CREATE", "customer_property_service_requests", row.id, "Customer submitted a property after-sales service request.")

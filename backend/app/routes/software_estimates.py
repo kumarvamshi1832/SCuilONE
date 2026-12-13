@@ -30,6 +30,7 @@ from app.schemas.software_estimate import (
     SoftwareEstimateUpdate,
 )
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 from app.core.timeutils import utcnow_naive
 
 
@@ -550,6 +551,7 @@ def create_estimate(
             },
         )
 
+        recalculate_lead_by_id(db, tenant_id, estimate.lead_id or requirement.lead_id)
         db.commit()
     except Exception:
         db.rollback()
@@ -568,6 +570,7 @@ def list_estimates(
     software_requirement_id: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
     deal_id: uuid.UUID | None = None,
+    search: str | None = Query(default=None, max_length=200),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -600,6 +603,14 @@ def list_estimates(
 
     if deal_id:
         query = query.filter(SoftwareEstimate.deal_id == deal_id)
+
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            SoftwareEstimate.title.ilike(term)
+            | SoftwareEstimate.estimate_number.ilike(term)
+            | SoftwareEstimate.description.ilike(term)
+        )
 
     return query.order_by(
         SoftwareEstimate.created_at.desc()
@@ -664,6 +675,7 @@ def update_estimate(
     require_software_industry(db, tenant_id)
 
     estimate = get_estimate(db, tenant_id, estimate_id)
+    previous_lead_id = estimate.lead_id
     before_data = estimate_snapshot(estimate)
 
     changes = payload.model_dump(exclude_unset=True)
@@ -911,6 +923,19 @@ def update_estimate(
                         "on_software_estimate_accepted failed for estimate %s", estimate.id
                     )
 
+        db.flush()
+        target_lead_id = estimate.lead_id
+        if not target_lead_id and estimate.software_requirement_id:
+            req_row = db.query(SoftwareRequirement.lead_id).filter(
+                SoftwareRequirement.id == estimate.software_requirement_id,
+                SoftwareRequirement.tenant_id == tenant_id,
+            ).first()
+            if req_row:
+                target_lead_id = req_row[0]
+        recalculate_lead_by_id(db, tenant_id, target_lead_id)
+        if previous_lead_id and previous_lead_id != target_lead_id:
+            recalculate_lead_by_id(db, tenant_id, previous_lead_id)
+
         db.commit()
     except Exception:
         db.rollback()
@@ -1031,6 +1056,7 @@ def create_estimate_revision(
                 "source_estimate_id": str(source.id),
             },
         )
+        recalculate_lead_by_id(db, tenant_id, revision.lead_id or requirement.lead_id)
         db.commit()
     except Exception:
         db.rollback()
@@ -1090,6 +1116,14 @@ def delete_estimate(
     before_data = estimate_snapshot(estimate)
 
     try:
+        deleted_lead_id = estimate.lead_id
+        if not deleted_lead_id and estimate.software_requirement_id:
+            req_row = db.query(SoftwareRequirement.lead_id).filter(
+                SoftwareRequirement.id == estimate.software_requirement_id,
+                SoftwareRequirement.tenant_id == tenant_id,
+            ).first()
+            if req_row:
+                deleted_lead_id = req_row[0]
         log_audit(
             db,
             tenant_id=tenant_id,
@@ -1102,6 +1136,8 @@ def delete_estimate(
         )
 
         db.delete(estimate)
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, deleted_lead_id)
         db.commit()
     except IntegrityError:
         db.rollback()

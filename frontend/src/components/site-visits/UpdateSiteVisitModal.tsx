@@ -22,14 +22,22 @@ import "../../pages/site-visits/SiteVisits.css";
  */
 export default function UpdateSiteVisitModal({
   visit,
+  initialStatusOverride,
   onClose,
   onSaved,
 }: {
   visit: SiteVisit;
+  initialStatusOverride?: string;
   onClose: () => void;
   onSaved: (updated: SiteVisit) => void | Promise<void>;
 }) {
-  const [form, setForm] = useState<VisitUpdateForm>(() => initialUpdateForm(visit));
+  const [form, setForm] = useState<VisitUpdateForm>(() => {
+    const init = initialUpdateForm(visit);
+    if (initialStatusOverride) {
+      init.status = initialStatusOverride;
+    }
+    return init;
+  });
   const [errors, setErrors] = useState<VisitUpdateErrors>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -3,6 +3,7 @@ import type {
   DepositLedger,
   RentalAgreement,
   RentalAgreementCreate,
+  RentalAgreementUpdate,
   RentalAgreementStatus,
   RentalAgreementType,
   RentalDashboardSummary,
@@ -53,7 +54,7 @@ export const createRentalAgreement = async (data: RentalAgreementCreate): Promis
 
 export const updateRentalAgreementDraft = async (
   id: string,
-  data: Partial<RentalAgreementCreate>
+  data: RentalAgreementUpdate
 ): Promise<RentalAgreement> =>
   (await apiClient.patch<RentalAgreement>(`${BASE}/agreements/${id}`, data)).data;
 
@@ -139,8 +140,10 @@ export const decideRentalExitRequest = async (
   }
 ) => (await apiClient.post<Record<string, unknown>>(`${BASE}/exit-requests/${exitId}/decision`, data)).data;
 
-export const completeRentalHandover = async (exitId: string) =>
-  (await apiClient.post<Record<string, unknown>>(`${BASE}/exit-requests/${exitId}/complete-handover`)).data;
+export const completeRentalHandover = async (
+  exitId: string,
+  data?: { allow_exception?: boolean; exception_reason?: string | null }
+) => (await apiClient.post<Record<string, unknown>>(`${BASE}/exit-requests/${exitId}/complete-handover`, data)).data;
 
 export const listRentalInspections = async (id: string): Promise<RentalInspection[]> => {
   const response = await apiClient.get<RentalInspection[]>(`${BASE}/agreements/${id}/inspections`);
@@ -155,6 +158,9 @@ export const createRentalInspection = async (
     condition: "Excellent" | "Good" | "Fair" | "Damaged";
     damage_details?: string | null;
     damage_amount?: number;
+    photographs?: string[];
+    meter_readings?: Record<string, unknown> | null;
+    tenant_acknowledged?: boolean;
     notes?: string | null;
   }
 ) => (await apiClient.post<RentalInspection>(`${BASE}/agreements/${id}/inspections`, data)).data;
@@ -185,7 +191,13 @@ export const recordRentalRefund = async (settlementId: string, data: { amount: n
 
 export const collectRentalSettlement = async (
   settlementId: string,
-  data: { amount: number; payment_method: RentalPaymentCreate["payment_method"]; transaction_reference?: string | null; notes?: string | null }
+  data: {
+    amount: number;
+    payment_method: RentalPaymentCreate["payment_method"];
+    transaction_reference?: string | null;
+    payment_date?: string;
+    notes?: string | null;
+  }
 ): Promise<RentalPayment> => (await apiClient.post<RentalPayment>(`${BASE}/settlements/${settlementId}/collect`, data)).data;
 
 export const listRentalRenewals = async (status?: string): Promise<RentalRenewal[]> => {

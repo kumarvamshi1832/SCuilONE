@@ -34,6 +34,7 @@ from app.schemas.activity import (
 
 from app.services.notification_service import notify_assignment
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 
 
 TASK_STATUS_TRANSITIONS = {
@@ -320,6 +321,7 @@ def create_activity(
             after_data=activity_audit_data(activity),
         )
 
+        recalculate_lead_by_id(db, tenant_id, activity.lead_id)
         db.commit()
         db.refresh(activity)
 
@@ -441,6 +443,7 @@ def update_activity(
         )
 
     previous_assigned_to = activity.assigned_to
+    previous_lead_id = activity.lead_id
     creator_user_id = activity.created_by
     before_data = activity_audit_data(activity)
 
@@ -450,20 +453,19 @@ def update_activity(
         activity.activity_type == "Task"
         and requested_status is not None
         and requested_status != activity.status
-        ):
+    ):
         allowed = TASK_STATUS_TRANSITIONS.get(
             activity.status,
             set(),
-            )
-
-    if requested_status not in allowed:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Cannot change task status from "
-                f"'{activity.status}' to '{requested_status}'."
-            ),
         )
+        if requested_status not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Cannot change task status from "
+                    f"'{activity.status}' to '{requested_status}'."
+                ),
+            )
 
     requested_links = None
     links_were_supplied = "related_records" in changes
@@ -475,13 +477,18 @@ def update_activity(
                 detail="related_records must be a list; use an empty list to remove all links",
             )
 
+    non_nullable_fields = {"title", "activity_type", "status", "priority"}
     changed_fields = {}
     for field, value in changes.items():
-        if value is not None:
-            old_value = getattr(activity, field)
-            if old_value != value:
-                changed_fields[field] = (old_value, value)
-                setattr(activity, field, value)
+        if field in non_nullable_fields and value is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"{field} cannot be null",
+            )
+        old_value = getattr(activity, field)
+        if old_value != value:
+            changed_fields[field] = (old_value, value)
+            setattr(activity, field, value)
 
     updated_data = ActivityCreate(
         title=activity.title,
@@ -522,6 +529,10 @@ def update_activity(
             sync_activity_links(activity, validated_links, tenant_id)
 
         db.flush()
+        recalculate_lead_by_id(db, tenant_id, activity.lead_id)
+        if previous_lead_id and previous_lead_id != activity.lead_id:
+            recalculate_lead_by_id(db, tenant_id, previous_lead_id)
+
         after_data = activity_audit_data(activity)
         has_changes = before_data != after_data
 
@@ -612,6 +623,7 @@ def delete_activity(
         )
 
     try:
+        deleted_lead_id = activity.lead_id
         log_audit(
             db=db,
             tenant_id=tenant_id,
@@ -623,6 +635,8 @@ def delete_activity(
             before_data=activity_audit_data(activity),
         )
         db.delete(activity)
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, deleted_lead_id)
         db.commit()
     except Exception:
         db.rollback()

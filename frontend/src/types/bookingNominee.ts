@@ -23,6 +23,7 @@ export const NOMINEE_RELATIONSHIPS = ["Father", "Mother", "Sister", "Brother", "
 /** A nominee as returned by the API. `allocation_percentage` is a Decimal - serialised as a string or a number. */
 export interface BookingNominee {
   id: string;
+  tenant_id?: string;
   booking_id?: string;
   nominee_name: string;
   relationship: string;
@@ -44,7 +45,7 @@ export interface BookingNomineeInput {
   email?: string | null;
   date_of_birth?: string | null;
   address?: string | null;
-  allocation_percentage?: string | null;
+  allocation_percentage?: string | number | null;
   remarks?: string | null;
 }
 

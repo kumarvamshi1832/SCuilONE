@@ -16,6 +16,7 @@ from app.models.email_log import EmailLog
 from app.models.tenant import Tenant
 from app.services import email_log_service as svc
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +192,8 @@ def log_email_manually(
     if not created:
         raise HTTPException(status_code=409, detail="An email with this Message-ID is already logged.")
     log_audit(db, tenant_id, current_user["user_id"], "CREATE", "email", row.id, description="Logged an email manually")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, row.lead_id)
     db.commit()
     return svc.detail(row)
 
@@ -247,6 +250,8 @@ def send_email(
         links=links, sent_by=user_id,
     )
     log_audit(db, tenant_id, user_id, "SEND", "email", row.id, description=f"Sent email to {len(to)} recipient(s)")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, row.lead_id)
     db.commit()
     return svc.detail(row)
 
@@ -262,11 +267,16 @@ def relink_email(
     """Attach (or change) the records an email belongs to, e.g. for unmatched inbound mail."""
     tenant_id = UUID(str(current_user["tenant_id"]))
     row = _get_email(db, tenant_id, email_id)
+    previous_lead_id = row.lead_id
     links = payload.as_dict()
     _require_links_valid(db, tenant_id, links)
     for key in ("lead_id", "contact_id", "account_id", "deal_id"):
         setattr(row, key, links.get(key))
     log_audit(db, tenant_id, current_user["user_id"], "UPDATE", "email", row.id, description="Changed email links")
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, row.lead_id)
+    if previous_lead_id and previous_lead_id != row.lead_id:
+        recalculate_lead_by_id(db, tenant_id, previous_lead_id)
     db.commit()
     return svc.summary(row)
 
@@ -280,9 +290,12 @@ def delete_email(
 ):
     tenant_id = UUID(str(current_user["tenant_id"]))
     row = _get_email(db, tenant_id, email_id)
+    deleted_lead_id = row.lead_id
     log_audit(db, tenant_id, current_user["user_id"], "DELETE", "email", row.id,
               description="Deleted an email from the timeline", before_data={"subject": row.subject, "direction": row.direction})
     db.delete(row)
+    db.flush()
+    recalculate_lead_by_id(db, tenant_id, deleted_lead_id)
     db.commit()
 
 
@@ -343,6 +356,8 @@ def inbound_email_webhook(
             in_reply_to=svc.clean_message_id(payload.in_reply_to),
             links=svc.auto_link(db, tenant_id, [from_email]), occurred_at=occurred,
         )
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, row.lead_id)
         db.commit()
     except IntegrityError:  # same Message-ID delivered twice at the same moment
         db.rollback()

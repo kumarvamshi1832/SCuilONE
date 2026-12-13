@@ -6,7 +6,7 @@ import { createLead, updateLead } from "../../services/leadService";
 import { createActivity, getActivities } from "../../services/activityService";
 import type { Activity } from "../../types/activity";
 import { getUsers } from "../../services/userService";
-import { getAccounts } from "../../services/accountService";
+import { getAccounts, linkLeadToAccount } from "../../services/accountService";
 import { friendlyAssignmentError } from "../../utils/leadPermissions";
 import UserSearchDropdown from "./UserSearchDropdown";
 import { Account } from "../../types/account";
@@ -100,17 +100,18 @@ export default function LeadFormModal({ lead, onClose, onSuccess }: LeadFormModa
       if (isEdit && lead) {
         const data: UpdateLeadRequest = {
           full_name: fullName.trim(),
-          email: email.trim() || undefined,
-          phone: phone.trim() || undefined,
-          source: source || undefined,
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          source: source || null,
           status,
-          assigned_to: assignedTo || undefined,
-          account_id: accountId || undefined,
-          notes: notes.trim() || undefined,
+          assigned_to: assignedTo || null,
+          notes: notes.trim() || null,
         };
-        if (!assignedTo) data.assigned_to = null;
-        if (!accountId) data.account_id = null;
         savedLead = await updateLead(lead.id, data);
+        if (accountId && accountId !== lead.account_id) {
+          await linkLeadToAccount(accountId, savedLead.id);
+          savedLead = { ...savedLead, account_id: accountId };
+        }
       } else {
         // Prevent duplicate Lead creation on repeated submissions or retry
         if (createdLead) {
@@ -118,17 +119,18 @@ export default function LeadFormModal({ lead, onClose, onSuccess }: LeadFormModa
         } else {
           const data: CreateLeadRequest = {
             full_name: fullName.trim(),
-            email: email.trim() || undefined,
-            phone: phone.trim() || undefined,
-            source: source || undefined,
+            email: email.trim() || null,
+            phone: phone.trim() || null,
+            source: source || null,
             status,
-            assigned_to: assignedTo || undefined,
-            account_id: accountId || undefined,
-            notes: notes.trim() || undefined,
+            assigned_to: assignedTo || null,
+            notes: notes.trim() || null,
           };
-          if (!assignedTo) data.assigned_to = null;
-          if (!accountId) data.account_id = null;
           savedLead = await createLead(data);
+          if (accountId && accountId !== savedLead.account_id) {
+            await linkLeadToAccount(accountId, savedLead.id);
+            savedLead = { ...savedLead, account_id: accountId };
+          }
           setCreatedLead(savedLead);
         }
 

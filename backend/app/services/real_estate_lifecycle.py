@@ -30,6 +30,7 @@ from app.models.rental import (
 )
 from app.models.user import User
 from app.services.audit_service import log_audit
+from app.services.customer_portal_notifications import notify_customer
 from app.services.payment_allocation import IN_FLIGHT_STATUSES
 from app.services.rental_calculations import ZERO, add_months, money, period_months
 from app.core.timeutils import utcnow_naive
@@ -525,6 +526,21 @@ def expire_single_customer_booking_request(
                     is_read=False,
                 )
             )
+
+    notify_customer(
+        db,
+        row.tenant_id,
+        row.portal_user_id,
+        "Booking hold expired",
+        (
+            "Your booking hold has expired. Verified funds on file remain queued for staff review."
+            if payment_review_required
+            else "Your temporary booking hold has expired and the property reservation was released."
+        ),
+        "customer_booking_hold_expired",
+        "customer_booking_requests",
+        row.id,
+    )
 
     log_audit(
         db,

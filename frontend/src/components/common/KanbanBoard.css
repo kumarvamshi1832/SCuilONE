@@ -1,0 +1,320 @@
+/* ─── View Mode Toggle (Table | Board) ─── */
+
+.crm-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  padding: 3px;
+  gap: 2px;
+}
+.dashboard-wrapper.dark .crm-view-toggle {
+  background: var(--ui-surface-2);
+  border-color: var(--ui-border);
+}
+
+.crm-view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ui-text-3);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.crm-view-toggle-btn.active {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--ui-shadow-raised);
+}
+.dashboard-wrapper.dark .crm-view-toggle-btn {
+  color: var(--ui-text-3);
+}
+.dashboard-wrapper.dark .crm-view-toggle-btn.active {
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  color: #ffffff;
+}
+
+/* ─── Kanban Board Layout ─── */
+
+.crm-kanban-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 4px 2px 16px;
+  min-height: 440px;
+}
+
+.crm-kanban-column {
+  flex: 1 0 280px;
+  max-width: 340px;
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 260px);
+  min-height: 360px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.dashboard-wrapper.dark .crm-kanban-column {
+  background: rgba(15, 26, 51, 0.72);
+  border-color: var(--ui-border);
+}
+
+.crm-kanban-column.drag-over {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+.dashboard-wrapper.dark .crm-kanban-column.drag-over {
+  border-color: var(--ui-primary);
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.crm-kanban-col-header {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dashboard-wrapper.dark .crm-kanban-col-header {
+  border-bottom-color: var(--ui-border);
+}
+
+.crm-kanban-col-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crm-kanban-col-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.crm-kanban-col-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dashboard-wrapper.dark .crm-kanban-col-title {
+  color: #f1f5f9;
+}
+
+.crm-kanban-col-count {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-2);
+  flex-shrink: 0;
+}
+.dashboard-wrapper.dark .crm-kanban-col-count {
+  background: rgba(30, 41, 79, 0.85);
+  border-color: var(--ui-border);
+  color: var(--ui-text-2);
+}
+
+.crm-kanban-col-summary {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #16a34a;
+  white-space: nowrap;
+}
+.dashboard-wrapper.dark .crm-kanban-col-summary {
+  color: #4ade80;
+}
+
+.crm-kanban-cards {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.crm-kanban-empty {
+  padding: 24px 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+}
+.dashboard-wrapper.dark .crm-kanban-empty {
+  border-color: #333;
+  color: #64748b;
+}
+
+/* ─── Kanban Card ─── */
+
+.crm-kanban-card {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 12px 13px;
+  box-shadow: var(--ui-shadow-raised);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.crm-kanban-card:hover {
+  border-color: var(--ui-primary-ring);
+  box-shadow: var(--ui-shadow-overlay);
+  transform: translateY(-2px);
+}
+.crm-kanban-card.dragging {
+  opacity: 0.55;
+}
+.dashboard-wrapper.dark .crm-kanban-card {
+  background: linear-gradient(160deg, rgba(20, 34, 68, 0.94) 0%, rgba(13, 22, 46, 0.96) 100%);
+  border-color: var(--ui-border);
+}
+.dashboard-wrapper.dark .crm-kanban-card:hover {
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.crm-kanban-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.crm-kanban-card-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+  word-break: break-word;
+}
+.dashboard-wrapper.dark .crm-kanban-card-title {
+  color: #f8fafc;
+}
+
+.crm-kanban-card-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: #eff6ff;
+  color: #2563eb;
+}
+.crm-kanban-card-badge.hot,
+.crm-kanban-card-badge.high {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.crm-kanban-card-badge.warm,
+.crm-kanban-card-badge.medium {
+  background: #fef3c7;
+  color: #b45309;
+}
+.crm-kanban-card-badge.cold,
+.crm-kanban-card-badge.low {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.crm-kanban-card-badge.green {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.crm-kanban-card-sub {
+  font-size: 0.78rem;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dashboard-wrapper.dark .crm-kanban-card-sub {
+  color: #94a3b8;
+}
+
+.crm-kanban-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border);
+  font-size: 0.75rem;
+  color: var(--ui-text-3);
+}
+.dashboard-wrapper.dark .crm-kanban-card-meta {
+  border-top-color: var(--ui-border);
+  color: var(--ui-text-3);
+}
+
+.crm-kanban-card-meta-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crm-kanban-card-value {
+  font-weight: 700;
+  color: #0f172a;
+}
+.dashboard-wrapper.dark .crm-kanban-card-value {
+  color: #e2e8f0;
+}
+
+.crm-kanban-card-date {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+.dashboard-wrapper.dark .crm-kanban-card-date {
+  color: #94a3b8;
+}
+
+.crm-kanban-card-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crm-kanban-owner-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e0edff;
+  color: #2563eb;
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dashboard-wrapper.dark .crm-kanban-owner-dot {
+  background: rgba(59, 130, 246, 0.25);
+  color: #93c5fd;
+}

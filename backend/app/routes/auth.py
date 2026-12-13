@@ -294,6 +294,7 @@ def complete_mfa_login(db: Session, user: User):
             "name": tenant.name if tenant else None,
             "industry": tenant.industry if tenant else None,
             "business_type": tenant.business_type if tenant else None,
+            "logo_url": tenant.logo_url if tenant else None,
             "dashboard_type": (
                 __import__("app.services.agency_collaboration", fromlist=["resolve_dashboard_type"]).resolve_dashboard_type(tenant)
                 if tenant else "standard_crm"
@@ -941,6 +942,7 @@ def login(
             "id": str(tenant.id),
             "name": tenant.name,
             "industry": tenant.industry,
+            "logo_url": tenant.logo_url,
         },
         "role": role.name if role else None,
     }
@@ -1759,5 +1761,6 @@ def unified_login(
             "id": str(tenant.id),
             "name": tenant.name,
             "industry": tenant.industry,
+            "logo_url": tenant.logo_url,
         },
     }

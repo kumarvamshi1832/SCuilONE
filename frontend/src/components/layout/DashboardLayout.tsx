@@ -7,6 +7,7 @@ import { motion, AnimatePresence, useReducedMotion, MotionConfig } from "motion/
 import { useTheme } from "../../context/ThemeContext";
 
 import { getTenantDetails } from "../../services/dashboardService";
+import { getCompanyDetails } from "../../services/companyService";
 import MyStoreDropdown from "./MyStoreDropdown";
 
 import { getMyProfile } from "../../services/profileService";
@@ -249,7 +250,7 @@ export default function DashboardLayout({
 
   const industryConfig = getIndustryConfig(currentIndustry);
 
-  const basePath = `/${currentIndustry}`;
+  const basePath = `/${currentIndustry || "real-estate"}`;
 
   const isSoftware = currentIndustry === "software-company" || currentIndustry === "software_company";
   const prefersReduced = useReducedMotion();
@@ -287,9 +288,17 @@ export default function DashboardLayout({
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsNotificationOpen(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isNotificationOpen]);
 
@@ -308,6 +317,8 @@ export default function DashboardLayout({
       return dateStr;
     }
   };
+
+  const [brandLogoFailed, setBrandLogoFailed] = useState(false);
 
   const [tenant, setTenant] = useState<TenantDetails | null>(() => {
     try {
@@ -431,14 +442,16 @@ export default function DashboardLayout({
   // dashboard does not count everything as new.
   const seenNotificationIds = useRef<Set<string> | null>(null);
 
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async (force = false) => {
     if (!sessionStorage.getItem("user") && !localStorage.getItem("user")) {
       setNotifications([]);
       setUnreadCount(0);
       return;
     }
 
-    if (consecutiveNotificationErrors.current >= 3) {
+    if (force) {
+      consecutiveNotificationErrors.current = 0;
+    } else if (consecutiveNotificationErrors.current >= 3) {
       return;
     }
 
@@ -473,17 +486,25 @@ export default function DashboardLayout({
   }, []);
 
   useEffect(() => {
-
     void loadNotifications();
 
     const intervalId = window.setInterval(() => {
-
-      void loadNotifications();
-
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void loadNotifications();
+      }
     }, 30000);
 
-    return () => window.clearInterval(intervalId);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadNotifications();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -579,6 +600,35 @@ export default function DashboardLayout({
     };
 
   }, [location.pathname, industry]);
+
+  useEffect(() => {
+    setBrandLogoFailed(false);
+  }, [tenant?.logo_url]);
+
+  useEffect(() => {
+    let isMounted = true;
+    const syncCompanyLogoFromServer = () => {
+      getCompanyDetails()
+        .then((companyInfo) => {
+          if (!isMounted || !companyInfo) return;
+          setTenant((prev) => ({
+            id: companyInfo.id || prev?.id || "",
+            name: companyInfo.name || prev?.name || "Unknown",
+            industry: companyInfo.industry || prev?.industry || "",
+            logo_url: companyInfo.logo_url ?? null,
+          }));
+        })
+        .catch(() => {});
+    };
+    syncCompanyLogoFromServer();
+    window.addEventListener("crm:tenant-updated", syncCompanyLogoFromServer);
+    window.addEventListener("crm:account-switched", syncCompanyLogoFromServer);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("crm:tenant-updated", syncCompanyLogoFromServer);
+      window.removeEventListener("crm:account-switched", syncCompanyLogoFromServer);
+    };
+  }, []);
 
   useEffect(() => {
     const storedUser = sessionStorage.getItem("user");
@@ -694,121 +744,140 @@ export default function DashboardLayout({
   };
 
   const handleNotificationClick = async (item: NotificationItem) => {
-
     setNotificationError("");
 
-    try {
-
-      if (!item.is_read) {
-
+    if (!item.is_read) {
+      try {
         await markNotificationAsRead(item.id);
-
         setNotifications((previous) =>
-
           previous.map((notification) =>
-
             notification.id === item.id
-
               ? { ...notification, is_read: true }
-
               : notification
-
           )
-
         );
-
         setUnreadCount((count) => Math.max(0, count - 1));
-
+      } catch (error: any) {
+        console.error("Failed to mark notification as read:", error);
       }
-
-      setIsNotificationOpen(false);
-
-      if (item.related_module && item.related_record_id) {
-
-        const moduleName = item.related_module.toLowerCase();
-
-        const routeMap: Record<string, string> = {
-          lead: "leads",
-          leads: "leads",
-          contact: "contacts",
-          contacts: "contacts",
-          account: "accounts",
-          accounts: "accounts",
-          deal: "deals",
-          deals: "deals",
-          task: "tasks",
-          tasks: "tasks",
-          activity: "activities",
-          activities: "activities",
-          project: "projects",
-          projects: "projects",
-          building: "buildings",
-          buildings: "buildings",
-          property: "properties",
-          properties: "properties",
-          buyer_requirement: "buyer-requirements",
-          buyer_requirements: "buyer-requirements",
-          "buyer-requirements": "buyer-requirements",
-          site_visit: "site-visits",
-          site_visits: "site-visits",
-          "site-visits": "site-visits",
-          booking: "bookings",
-          bookings: "bookings",
-          payment: "payments",
-          payments: "payments",
-          property_offer: "agencies",
-          property_offers: "agencies",
-          agency_sale_booking_requests: "agencies",
-          company_agency_connections: "agencies",
-          document: "documents",
-          documents: "documents",
-          audit_log: "audit-logs",
-          audit_logs: "audit-logs",
-          "audit-logs": "audit-logs",
-        };
-
-        const route = routeMap[moduleName];
-
-        if (moduleName === "customer_booking_requests") {
-          // Customer booking requests have a dedicated detail route keyed by the request id.
-          navigate(`${basePath}/customer-booking-requests/${encodeURIComponent(item.related_record_id)}`);
-        } else if (moduleName === "customer_chat") {
-          // related_record_id is the chat conversation id; the Customer Chat inbox opens it directly.
-          navigate(`${basePath}/customer-chat?conversation=${encodeURIComponent(item.related_record_id)}`);
-        } else if (moduleName === "property_offer" || moduleName === "property_offers") {
-          navigate(`${basePath}/agencies?tab=offers&recordId=${encodeURIComponent(item.related_record_id)}`);
-        } else if (moduleName === "agency_sale_booking_requests") {
-          navigate(`${basePath}/agencies?tab=booking-requests&recordId=${encodeURIComponent(item.related_record_id)}`);
-        } else if (moduleName === "company_agency_connections") {
-          navigate(`${basePath}/agencies?tab=connections&recordId=${encodeURIComponent(item.related_record_id)}`);
-        } else if (route) {
-
-          navigate(
-
-            `${basePath}/${route}?recordId=${encodeURIComponent(
-
-              item.related_record_id
-
-            )}`
-
-          );
-
-        }
-
-      }
-
-    } catch (error: any) {
-
-      console.error("Failed to update notification:", error);
-
-      setNotificationError(
-        error?.response?.status === 403
-          ? "You do not have permission to perform this action."
-          : "Could not update this notification."
-      );
-
     }
 
+    setIsNotificationOpen(false);
+
+    if (item.related_module) {
+      const moduleName = item.related_module.toLowerCase();
+      const recordId = item.related_record_id;
+      const encodedId = recordId ? encodeURIComponent(recordId) : "";
+
+      const routeMap: Record<string, string> = {
+        lead: "leads",
+        leads: "leads",
+        contact: "contacts",
+        contacts: "contacts",
+        account: "accounts",
+        accounts: "accounts",
+        deal: "deals",
+        deals: "deals",
+        task: "tasks",
+        tasks: "tasks",
+        activity: "activities",
+        activities: "activities",
+        project: isSoftware ? "software-projects" : "projects",
+        projects: isSoftware ? "software-projects" : "projects",
+        building: "buildings",
+        buildings: "buildings",
+        property: "properties",
+        properties: "properties",
+        buyer_requirement: "buyer-requirements",
+        buyer_requirements: "buyer-requirements",
+        "buyer-requirements": "buyer-requirements",
+        site_visit: "site-visits",
+        site_visits: "site-visits",
+        "site-visits": "site-visits",
+        customer_site_visit_feedback: "site-visits",
+        booking: "bookings",
+        bookings: "bookings",
+        customer_booking_cancellations: "bookings",
+        property_handover: "bookings",
+        property_handovers: "bookings",
+        payment: "payments",
+        payments: "payments",
+        payment_refund: "payments",
+        payment_refunds: "payments",
+        property_offer: "agencies",
+        property_offers: "agencies",
+        agency_sale_booking_requests: "agencies",
+        company_agency_connections: "agencies",
+        agency_agreement_versions: "agencies",
+        document: "documents",
+        documents: "documents",
+        audit_log: "audit-logs",
+        audit_logs: "audit-logs",
+        "audit-logs": "audit-logs",
+        support_ticket: "support-tickets",
+        support_tickets: "support-tickets",
+        support_ticket_comments: "support-tickets",
+        customer_property_service_requests: "support-tickets",
+        software_requirement: "software-requirements",
+        software_requirements: "software-requirements",
+        software_estimate: "software-estimates",
+        software_estimates: "software-estimates",
+        software_contract: "software-contracts",
+        software_contracts: "software-contracts",
+        software_project: "software-projects",
+        software_projects: "software-projects",
+        software_technical_milestones: "software-project-delivery",
+        software_project_handovers: "software-project-delivery",
+        software_change_request: "software-project-delivery",
+        software_change_requests: "software-project-delivery",
+        software_invoice: "software-invoices",
+        software_invoices: "software-invoices",
+        software_invoice_payments: "software-invoices",
+        software_meeting: "software-meetings",
+        software_meetings: "software-meetings",
+        software_warranty: "software-support-sla",
+        software_warranties: "software-support-sla",
+        software_amc: "software-support-sla",
+        software_amcs: "software-support-sla",
+        rental_payments: "rentals",
+        rental_inspections: "rentals",
+        rental_exit_requests: "rentals",
+        rental_agreement_revisions: "rentals",
+        rental_booking_requests: "rentals",
+        rental_payment_schedules: "rentals",
+        subscription: "subscription",
+        subscriptions: "subscription",
+      };
+
+      const route = routeMap[moduleName];
+
+      if (moduleName === "customer_booking_requests" && recordId) {
+        navigate(`${basePath}/customer-booking-requests/${encodedId}`);
+      } else if (moduleName === "customer_booking_requests" || moduleName === "customer_portal_journey_files") {
+        navigate(`${basePath}/customer-booking-requests`);
+      } else if (moduleName === "customer_chat") {
+        navigate(recordId ? `${basePath}/customer-chat?conversation=${encodedId}` : `${basePath}/customer-chat`);
+      } else if ((moduleName === "rental_agreement" || moduleName === "rental_agreements") && recordId) {
+        navigate(`${basePath}/rentals/${encodedId}`);
+      } else if (moduleName === "rental_agreement" || moduleName === "rental_agreements") {
+        navigate(`${basePath}/rentals`);
+      } else if (moduleName === "property_offer" || moduleName === "property_offers") {
+        const isPortalOffer =
+          item.notification_type === "customer_portal" ||
+          item.message?.toLowerCase().includes("customer");
+        if (isPortalOffer) {
+          navigate(recordId ? `${basePath}/buyer-requirements?recordId=${encodedId}` : `${basePath}/buyer-requirements`);
+        } else {
+          navigate(recordId ? `${basePath}/agencies?tab=offers&recordId=${encodedId}` : `${basePath}/agencies?tab=offers`);
+        }
+      } else if (moduleName === "agency_sale_booking_requests") {
+        navigate(recordId ? `${basePath}/agencies?tab=booking-requests&recordId=${encodedId}` : `${basePath}/agencies?tab=booking-requests`);
+      } else if (moduleName === "company_agency_connections" || moduleName === "agency_agreement_versions") {
+        navigate(recordId ? `${basePath}/agencies?tab=connections&recordId=${encodedId}` : `${basePath}/agencies?tab=connections`);
+      } else if (route) {
+        navigate(recordId ? `${basePath}/${route}?recordId=${encodedId}` : `${basePath}/${route}`);
+      }
+    }
   };
 
   const authoritativeRole = verifiedAuth?.role || user?.role || "";
@@ -1834,33 +1903,53 @@ return (
             <div className="brand-logo-container">
               <div
                 className="brand-logo-text"
-                style={{ display: "flex", alignItems: "center" }}
+                style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}
               >
-                {currentIndustry === "education-consulting" && (
-                  <svg
-                    className="brand-icon"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{
-                      marginRight: "8px",
-                      width: "24px",
-                      height: "24px",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                    <path d="M6 12v5c3 3 9 3 12 0v-5" />
-                  </svg>
-                )}
+                {tenant?.logo_url && !brandLogoFailed ? (
+                  <>
+                    <img
+                      src={tenant.logo_url}
+                      alt={tenant.name || "Company Logo"}
+                      className="brand-custom-logo"
+                      onError={() => setBrandLogoFailed(true)}
+                    />
+                    <h2
+                      className="brand-full-heading brand-company-heading"
+                      style={{ margin: 0 }}
+                      title={tenant.name}
+                    >
+                      {tenant.name && tenant.name !== "Unknown" ? tenant.name : "SCuilONE"}
+                    </h2>
+                  </>
+                ) : (
+                  <>
+                    {currentIndustry === "education-consulting" && (
+                      <svg
+                        className="brand-icon"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{
+                          marginRight: "8px",
+                          width: "24px",
+                          height: "24px",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                        <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                      </svg>
+                    )}
 
-                <h2 className="brand-full-heading" style={{ margin: 0 }}>
-                  <span className="text-blue">SCuil</span>
-                  <span className="text-white">ONE</span>
-                </h2>
+                    <h2 className="brand-full-heading" style={{ margin: 0 }}>
+                      <span className="text-blue">SCuil</span>
+                      <span className="text-white">ONE</span>
+                    </h2>
+                  </>
+                )}
               </div>
             </div>
 
@@ -2046,6 +2135,48 @@ return (
         </nav>
 
         <div className="sidebar-bottom">
+          {!isCollapsed && reportsItem && (currentIndustry === "software-company" || currentIndustry === "real-estate") && (
+            <div className="sidebar-promo-card">
+              <div className="sidebar-promo-top">
+                <div className="sidebar-promo-copy">
+                  <div className="sidebar-promo-title">
+                    {currentIndustry === "real-estate" ? (
+                      <>
+                        Grow Your <span>Real Estate Business</span>
+                      </>
+                    ) : (
+                      <>
+                        Grow Your Business with <span>SCuilONE</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <svg
+                  className="sidebar-promo-rocket"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+                  <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+                  <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+                  <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+                </svg>
+              </div>
+              <Link
+                to={reportsItem.path}
+                className="sidebar-promo-btn"
+                onClick={() => setIsSidebarOpen(false)}
+              >
+                View Reports &rarr;
+              </Link>
+            </div>
+          )}
+
           <Link
             to={`${basePath}/help`}
             className={`nav-item ${location.pathname.endsWith("/help") ? "active" : ""}`}
@@ -2222,7 +2353,7 @@ return (
                   const willOpen = !isNotificationOpen;
                   setIsNotificationOpen(willOpen);
                   if (willOpen) {
-                    void loadNotifications();
+                    void loadNotifications(true);
                   }
                 }}
               >
@@ -2285,7 +2416,7 @@ return (
 
                     <div className="notification-sub-bar">
                       <span className="notification-unread-count">
-                        {unreadCount} {unreadCount === 1 ? "unread" : "unread"}
+                        {unreadCount} unread
                       </span>
                       <button
                         type="button"
@@ -2305,7 +2436,7 @@ return (
                     </p>
                   )}
 
-                  {isNotificationLoading ? (
+                  {isNotificationLoading && notifications.length === 0 ? (
                     <div className="notification-empty" role="status">
                       <div className="notification-spinner" aria-hidden="true" />
                       <span>Loading notifications...</span>

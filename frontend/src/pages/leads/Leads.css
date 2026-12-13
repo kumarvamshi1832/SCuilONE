@@ -18,17 +18,17 @@
 .leads-search-box {
   display: flex;
   align-items: center;
-  background-color: #fff;
-  border: 1px solid #eaeaea;
-  border-radius: 8px;
-  padding: 8px 16px;
+  background-color: var(--ui-surface, #fff);
+  border: 1px solid var(--ui-border, #eaeaea);
+  border-radius: var(--ui-radius-sm, 8px);
+  padding: 8px 14px;
   min-width: 250px;
   flex: 1;
   max-width: 360px;
 }
 .dashboard-wrapper.dark .leads-search-box {
-  background-color: #1f1f1f;
-  border-color: #333;
+  background-color: var(--ui-input-bg);
+  border-color: var(--ui-border);
 }
 .leads-search-box svg {
   width: 16px;
@@ -48,17 +48,17 @@
 
 .filter-select {
   padding: 8px 12px;
-  border: 1px solid #eaeaea;
-  border-radius: 8px;
+  border: 1px solid var(--ui-border, #eaeaea);
+  border-radius: var(--ui-radius-sm, 8px);
   font-size: 0.875rem;
-  background: #fff;
+  background: var(--ui-surface, #fff);
   color: inherit;
   cursor: pointer;
   min-width: 140px;
 }
 .dashboard-wrapper.dark .filter-select {
-  background: #1f1f1f;
-  border-color: #333;
+  background: var(--ui-input-bg);
+  border-color: var(--ui-border);
 }
 .filter-select:focus {
   border-color: #4a90e2;
@@ -177,18 +177,18 @@
   right: 0;
   top: 100%;
   margin-top: 4px;
-  background: #fff;
-  border: 1px solid #eaeaea;
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  background: var(--ui-surface, #fff);
+  border: 1px solid var(--ui-border, #eaeaea);
+  border-radius: var(--ui-radius-sm, 10px);
+  box-shadow: var(--ui-shadow-overlay, 0 4px 16px rgba(0, 0, 0, 0.1));
   z-index: 100;
-  min-width: 140px;
+  min-width: 148px;
   overflow: hidden;
   animation: fadeIn 0.15s ease;
 }
 .dashboard-wrapper.dark .actions-dropdown {
-  background: #252525;
-  border-color: #333;
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
 }
 
 /* Fixed-position variant: renders outside the table to escape overflow clipping */
@@ -244,16 +244,16 @@
 /* ─── Leads Table Tweaks ─── */
 
 .leads-table-container {
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-  border: 1px solid #eaeaea;
+  background: var(--ui-surface, #fff);
+  border-radius: var(--ui-radius, 12px);
+  box-shadow: var(--ui-shadow-raised, 0 2px 10px rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--ui-border, #eaeaea);
   /* A table wider than the box must scroll, never be cut off. */
   overflow-x: auto;
 }
 .dashboard-wrapper.dark .leads-table-container {
-  background: #1f1f1f;
-  border-color: #333;
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
 }
 
 .leads-table {

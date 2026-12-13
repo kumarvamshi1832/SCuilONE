@@ -179,6 +179,7 @@ def get_agency_dashboard_summary(db: Session, agency_ctx: dict) -> dict:
 
     return {
         "agency_id": str(agency_id),
+        "agency_code": agency_ctx.get("agency_code"),
         "operating_mode": agency_ctx["operating_mode"],
         "can_manage_independent_crm": agency_ctx["operating_mode"] == "paid_tenant",
         "connections": {

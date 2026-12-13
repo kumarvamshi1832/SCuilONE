@@ -82,21 +82,21 @@
 }
 
 .sw-data-table.swg-sticky-actions td:last-child {
-  background: #ffffff;
+  background: var(--ui-surface, #ffffff);
 }
 
 .sw-data-table.swg-sticky-actions tr:hover td:last-child {
-  background: #f8fcfe;
+  background: var(--ui-surface-hover, #f8fcfe);
 }
 
 .dashboard-wrapper.dark .sw-data-table.swg-sticky-actions td:last-child,
 .dark .sw-data-table.swg-sticky-actions td:last-child {
-  background: #111a2e;
+  background: var(--ui-surface);
 }
 
 .dashboard-wrapper.dark .sw-data-table.swg-sticky-actions tr:hover td:last-child,
 .dark .sw-data-table.swg-sticky-actions tr:hover td:last-child {
-  background: #162035;
+  background: var(--ui-surface-2);
 }
 
 .swg-nowrap {

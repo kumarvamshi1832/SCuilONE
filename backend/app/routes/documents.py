@@ -28,6 +28,7 @@ from app.models.deal import Deal
 from app.models.document import Document
 from app.models.lead import Lead
 from app.services.audit_service import log_audit
+from app.services.customer_portal_notifications import notify_portal_users_for_contact_or_account
 
 
 logger = logging.getLogger(__name__)
@@ -346,6 +347,19 @@ async def upload_document(
         db.add(document)
         db.flush()
 
+        if document.shared_with_customer:
+            notify_portal_users_for_contact_or_account(
+                db,
+                tenant_id,
+                contact_id=document.contact_id,
+                account_id=document.account_id,
+                title=f"New document shared: {document.title}",
+                message=f"A document ({document.document_type}) was shared with your customer portal.",
+                notification_type="document_shared",
+                related_module="documents",
+                related_record_id=document.id,
+            )
+
         log_audit(
             db=db,
             tenant_id=tenant_id,
@@ -514,6 +528,19 @@ def update_document_sharing(
     before_data = document_audit_data(document)
     document.shared_with_customer = shared_with_customer
     document.updated_by = user_id
+
+    if shared_with_customer and not before_data.get("shared_with_customer"):
+        notify_portal_users_for_contact_or_account(
+            db,
+            tenant_id,
+            contact_id=document.contact_id,
+            account_id=document.account_id,
+            title=f"Document shared: {document.title}",
+            message=f"A document ({document.document_type}) is now available in your customer portal.",
+            notification_type="document_shared",
+            related_module="documents",
+            related_record_id=document.id,
+        )
 
     log_audit(
         db=db,

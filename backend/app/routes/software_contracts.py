@@ -399,7 +399,9 @@ def list_software_contracts(
     assigned_to: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
     software_estimate_id: uuid.UUID | None = None,
+    estimate_id: uuid.UUID | None = None,
     deal_id: uuid.UUID | None = None,
+    search: str | None = Query(default=None, max_length=200),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     current_user: dict = Depends(require_active_user),
@@ -421,13 +423,22 @@ def list_software_contracts(
     if account_id:
         query = query.filter(SoftwareContract.account_id == account_id)
 
-    if software_estimate_id:
+    effective_estimate_id = software_estimate_id or estimate_id
+    if effective_estimate_id:
         query = query.filter(
-            SoftwareContract.software_estimate_id == software_estimate_id
+            SoftwareContract.software_estimate_id == effective_estimate_id
         )
 
     if deal_id:
         query = query.filter(SoftwareContract.deal_id == deal_id)
+
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.filter(
+            SoftwareContract.title.ilike(term)
+            | SoftwareContract.contract_number.ilike(term)
+            | SoftwareContract.description.ilike(term)
+        )
 
     return (
         query.order_by(SoftwareContract.created_at.desc())

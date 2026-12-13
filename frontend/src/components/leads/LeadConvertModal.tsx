@@ -27,6 +27,7 @@ export default function LeadConvertModal({
 }: LeadConvertModalProps) {
   const industryConfig = getIndustryConfig(industrySlug);
   const isRealEstate = industrySlug === "real-estate";
+  const isSoftware = industrySlug.includes("software");
 
   const [createAccount, setCreateAccount] = useState(true);
   const [accountName, setAccountName] = useState(
@@ -39,6 +40,11 @@ export default function LeadConvertModal({
   const [dealAmount, setDealAmount] = useState("");
   const [dealStage, setDealStage] = useState("Qualification");
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
+  const [createSoftwareReq, setCreateSoftwareReq] = useState(false);
+  const [softwareReqTitle, setSoftwareReqTitle] = useState(
+    lead.full_name ? `${lead.full_name.trim()} — Software Requirement` : ""
+  );
+  const [softwareType, setSoftwareType] = useState("Web Application");
   const [notes, setNotes] = useState(lead.notes || "");
 
   const [loading, setLoading] = useState(false);
@@ -81,6 +87,10 @@ export default function LeadConvertModal({
         deal_stage: dealStage,
         expected_close_date: expectedCloseDate ? expectedCloseDate : null,
         notes: notes.trim() || null,
+        create_software_requirement: isSoftware ? createSoftwareReq : false,
+        software_requirement_title:
+          isSoftware && createSoftwareReq ? softwareReqTitle.trim() || null : null,
+        software_type: isSoftware && createSoftwareReq ? softwareType || null : null,
       };
       const response = await convertLead(lead.id, payload);
       setResult(response);
@@ -177,6 +187,14 @@ export default function LeadConvertModal({
                     <code>{result.deal_id}</code>
                   </div>
                 )}
+                {result.software_requirement_id && (
+                  <div className="lead-convert-result-item">
+                    <span className="label">
+                      Software Requirement ({result.software_requirement_created ? "Created" : "Linked"})
+                    </span>
+                    <code>{result.software_requirement_id}</code>
+                  </div>
+                )}
               </div>
 
               <div className="lead-convert-quick-links">
@@ -191,6 +209,11 @@ export default function LeadConvertModal({
                 {result.deal_id && (
                   <Link to={`/${industrySlug}/deals`} className="btn-secondary" onClick={onClose}>
                     View {industryConfig.dealLabel}
+                  </Link>
+                )}
+                {result.software_requirement_id && (
+                  <Link to={`/${industrySlug}/software-requirements`} className="btn-secondary" onClick={onClose}>
+                    View Software Requirements
                   </Link>
                 )}
                 {isRealEstate && (
@@ -312,6 +335,47 @@ export default function LeadConvertModal({
                   </div>
                 )}
               </div>
+
+              {isSoftware && (
+                <div className="lead-convert-section">
+                  <label className="lead-convert-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={createSoftwareReq}
+                      onChange={(e) => setCreateSoftwareReq(e.target.checked)}
+                      disabled={loading}
+                    />
+                    <span>Create Software Requirement from this lead</span>
+                  </label>
+
+                  {createSoftwareReq && (
+                    <div className="lead-convert-grid">
+                      <div className="form-group lead-convert-span-2">
+                        <label htmlFor="convert-sw-req-title">Requirement Title</label>
+                        <input
+                          id="convert-sw-req-title"
+                          type="text"
+                          value={softwareReqTitle}
+                          onChange={(e) => setSoftwareReqTitle(e.target.value)}
+                          placeholder="e.g. Web & Mobile Platform Build"
+                          disabled={loading}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="convert-sw-type">Software Type</label>
+                        <input
+                          id="convert-sw-type"
+                          type="text"
+                          value={softwareType}
+                          onChange={(e) => setSoftwareType(e.target.value)}
+                          placeholder="Web Application"
+                          disabled={loading}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="form-group">
                 <label htmlFor="convert-notes">Conversion Notes</label>

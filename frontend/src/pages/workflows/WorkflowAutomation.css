@@ -5,15 +5,15 @@
    ========================================================================== */
 
 .wa-section {
-  --wa-bg: var(--card-background, #ffffff);
-  --wa-text: var(--text-primary, #172033);
-  --wa-text-muted: var(--text-secondary, #64748b);
-  --wa-border: var(--border-color, #e2e8f0);
-  --wa-muted-bg: var(--muted-background, #f8fafc);
-  --wa-input-bg: var(--input-background, #ffffff);
-  --wa-hover-bg: var(--hover-background, #f1f5f9);
-  --wa-primary: #4f6bed;
-  --wa-primary-hover: #3d58d3;
+  --wa-bg: var(--ui-surface, #ffffff);
+  --wa-text: var(--ui-text, #172033);
+  --wa-text-muted: var(--ui-text-3, #64748b);
+  --wa-border: var(--ui-border, #e2e8f0);
+  --wa-muted-bg: var(--ui-surface-2, #f8fafc);
+  --wa-input-bg: var(--ui-input-bg, #ffffff);
+  --wa-hover-bg: var(--ui-surface-hover, #f1f5f9);
+  --wa-primary: var(--ui-primary, #2563eb);
+  --wa-primary-hover: var(--ui-primary-hover, #1d4ed8);
 
   margin-top: 36px;
   padding-top: 32px;
@@ -27,13 +27,13 @@
 body.dark .wa-section,
 .dashboard-wrapper.dark .wa-modal,
 body.dark .wa-modal {
-  --wa-bg: var(--card-background, #1e2430);
-  --wa-text: var(--text-primary, #f1f5f9);
-  --wa-text-muted: var(--text-secondary, #94a3b8);
-  --wa-border: var(--border-color, #2d3748);
-  --wa-muted-bg: var(--muted-background, #252d3d);
-  --wa-input-bg: var(--input-background, #252d3d);
-  --wa-hover-bg: var(--hover-background, #2a3447);
+  --wa-bg: var(--ui-surface, #0f1a33);
+  --wa-text: var(--ui-text, #f1f5f9);
+  --wa-text-muted: var(--ui-text-3, #94a3b8);
+  --wa-border: var(--ui-border, rgba(56, 189, 248, 0.14));
+  --wa-muted-bg: var(--ui-surface-2, #162344);
+  --wa-input-bg: var(--ui-input-bg, #0b1428);
+  --wa-hover-bg: var(--ui-surface-hover, rgba(56, 189, 248, 0.07));
 }
 
 /* ─── Header ─── */
@@ -80,18 +80,21 @@ body.dark .wa-modal {
   padding: 0 16px;
   border: none;
   border-radius: 8px;
-  background: var(--wa-primary);
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
   color: #ffffff;
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s ease;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+  transition: background 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
 }
 
 .wa-primary-button:hover:not(:disabled) {
-  background: var(--wa-primary-hover);
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+  transform: translateY(-1px);
 }
 
 .wa-primary-button:disabled {

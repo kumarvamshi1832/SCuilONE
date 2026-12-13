@@ -29,17 +29,12 @@ type View =
   | { name: "success"; duplicate: boolean; message?: string }
   | { name: "unavailable"; message: string };
 
-/**
- * Public enquiry form for a tenant: /public/leads/:tenantSlug.
- * No CRM, portal, agency or owner session is required or read. The tenant is whatever the URL says
- * (UUID, configured public slug or company name — the backend resolves it); no tenant lookup is made.
- */
+
 export default function PublicLeadCapture() {
   const { tenantSlug: pathTenant = "" } = useParams<{ tenantSlug: string }>();
   const [searchParams] = useSearchParams();
   const source = normalizeLeadSource(searchParams.get("source"));
-  // /public/leads/:tenantSlug and /public-url/:tenantSlug carry the tenant in the path;
-  // /public-url?tenant=<slug> carries it in the query string.
+ 
   const tenantSlug = (pathTenant || searchParams.get("tenant") || "").trim();
 
   const [values, setValues] = useState<PublicLeadFormValues>(EMPTY_VALUES);
@@ -56,7 +51,6 @@ export default function PublicLeadCapture() {
   const [submitError, setSubmitError] = useState<PublicLeadCaptureError | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
-  // A ref, not state: two quick clicks or Enter presses must not both reach the network.
   const inFlight = useRef(false);
   const fieldRefs = useRef<Partial<Record<keyof PublicLeadFormValues, HTMLElement | null>>>({});
 

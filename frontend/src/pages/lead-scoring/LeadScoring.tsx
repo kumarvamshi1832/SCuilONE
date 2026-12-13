@@ -35,6 +35,12 @@ const FACTOR_LABELS: Record<string, string> = {
   recent_activity: "Recent activity",
   open_deal: "Has an open deal",
   budget_known: "Budget known",
+  software_requirement: "Software requirement documented",
+  software_demo_completed: "Completed demo / workshop",
+  software_estimate_active: "Software estimate sent / accepted",
+  inbound_email: "Inbound email reply",
+  site_visit_completed: "Completed site visit",
+  property_offer_submitted: "Property offer submitted",
   stale: "No recent follow-up (penalty)",
 };
 

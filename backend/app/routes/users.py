@@ -15,8 +15,10 @@ from app.core.platform_rbac import ALL_PLATFORM_ROLE_NAMES
 from app.database.connection import SessionLocal
 from app.core.security import hash_password, verify_password
 from app.models.user import User
+from app.models.permission import Permission
 from app.models.refresh_session import RefreshSession
 from app.models.role import Role
+from app.models.role_permission import RolePermission
 from app.models.user_role import UserRole
 from app.models.user_invitation import UserInvitation
 from app.schemas.user import (
@@ -203,6 +205,7 @@ async def create_user(
 
     return {
         "message": "User created and invitation sent successfully",
+        "invitation_sent": True,
         "user": {
             "id": str(new_user.id),
             "full_name": new_user.full_name,
@@ -256,6 +259,137 @@ def get_roles(
         role.name
         for role in db.query(Role).order_by(Role.name).all()
     ]
+
+
+TENANT_ROLE_NAMES_ORDER = (
+    "Tenant Owner",
+    "Tenant Admin",
+    "Manager",
+    "Sales User",
+    "Operations User",
+    "Support User",
+    "Read-only / Auditor",
+)
+
+
+@router.get("/roles/catalog")
+def get_role_catalog(
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("user.view")),
+    db: Session = Depends(get_db),
+):
+    actor_id = UUID(str(current_user["user_id"]))
+    _, actor_role = get_user_role(db, actor_id)
+    actor_role_name = actor_role.name if actor_role else None
+    actor_perms = {
+        p.name
+        for p in (
+            db.query(Permission)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .filter(RolePermission.role_id == actor_role.id)
+            .all()
+        )
+    } if actor_role else set()
+    can_manage_users = bool({"user.create", "user.update"} & actor_perms)
+
+    roles = db.query(Role).filter(Role.name.in_(TENANT_ROLE_NAMES_ORDER)).all()
+    role_by_name = {r.name: r for r in roles}
+    entries = []
+    for role_name in TENANT_ROLE_NAMES_ORDER:
+        role = role_by_name.get(role_name)
+        if not role:
+            continue
+        perms = (
+            db.query(Permission)
+            .join(RolePermission, RolePermission.permission_id == Permission.id)
+            .filter(RolePermission.role_id == role.id)
+            .order_by(Permission.name.asc())
+            .all()
+        )
+        assignable = can_manage_users and (
+            role_name != "Tenant Owner" or actor_role_name == "Tenant Owner"
+        )
+        entries.append({
+            "name": role.name,
+            "assignable": assignable,
+            "permission_count": len(perms),
+            "permissions": [
+                {"name": p.name, "description": p.description}
+                for p in perms
+            ],
+        })
+    return entries
+
+
+@router.post("/{user_id}/resend-invitation")
+async def resend_user_invitation(
+    user_id: UUID,
+    current_user: dict = Depends(require_active_user),
+    _=Depends(require_permission("user.create")),
+    db: Session = Depends(get_db),
+):
+    tenant_id = UUID(str(current_user["tenant_id"]))
+    actor_id = UUID(str(current_user["user_id"]))
+
+    user = (
+        db.query(User)
+        .filter(User.id == user_id, User.tenant_id == tenant_id)
+        .first()
+    )
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.status == "Active" and not user.must_change_password:
+        raise HTTPException(
+            status_code=400,
+            detail="User has already completed onboarding",
+        )
+
+    db.query(UserInvitation).filter(
+        UserInvitation.user_id == user.id,
+        UserInvitation.used.is_(False),
+    ).update({"used": True}, synchronize_session=False)
+
+    invitation_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(invitation_token.encode("utf-8")).hexdigest()
+    invitation = UserInvitation(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+        used=False,
+    )
+    db.add(invitation)
+    db.flush()
+
+    try:
+        await send_user_invitation_email(
+            recipient_email=user.email,
+            full_name=user.full_name,
+            invitation_token=invitation_token,
+        )
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Invitation email could not be sent. Please try again.",
+        )
+
+    _, role = get_user_role(db, user.id)
+    log_audit(
+        db=db,
+        tenant_id=tenant_id,
+        user_id=actor_id,
+        action="update",
+        module="users",
+        record_id=user.id,
+        description=f"Resent invitation email to '{user.email}'",
+        after_data=user_audit_data(user, role.name if role else None),
+    )
+    db.commit()
+    return {
+        "message": f"Invitation resent to {user.email}",
+        "email": user.email,
+        "invitation_sent": True,
+    }
 
 
 @router.get("/me")

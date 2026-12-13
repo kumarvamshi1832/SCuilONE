@@ -6,15 +6,15 @@
 
 .pipelines-page {
   /* Default / Light theme tokens */
-  --pl-bg: var(--card-background, #ffffff);
-  --pl-text: var(--text-primary, #172033);
-  --pl-text-muted: var(--text-secondary, #64748b);
-  --pl-border: var(--border-color, #e2e8f0);
-  --pl-muted-bg: var(--muted-background, #f8fafc);
-  --pl-input-bg: var(--input-background, #ffffff);
-  --pl-hover-bg: var(--hover-background, #f1f5f9);
-  --pl-primary: #4f6bed;
-  --pl-primary-hover: #3d58d3;
+  --pl-bg: var(--ui-surface, #ffffff);
+  --pl-text: var(--ui-text, #172033);
+  --pl-text-muted: var(--ui-text-3, #64748b);
+  --pl-border: var(--ui-border, #e2e8f0);
+  --pl-muted-bg: var(--ui-surface-2, #f8fafc);
+  --pl-input-bg: var(--ui-input-bg, #ffffff);
+  --pl-hover-bg: var(--ui-surface-hover, #f1f5f9);
+  --pl-primary: var(--ui-primary, #2563eb);
+  --pl-primary-hover: var(--ui-primary-hover, #1d4ed8);
   --pl-toggle-off: #cbd5e1;
 
   /* Responsive centered container */
@@ -32,16 +32,16 @@
 body.dark .pipelines-page,
 .dark .pipelines-page,
 [data-theme="dark"] .pipelines-page {
-  --pl-bg: var(--card-background, #1e2430);
-  --pl-text: var(--text-primary, #f1f5f9);
-  --pl-text-muted: var(--text-secondary, #94a3b8);
-  --pl-border: var(--border-color, #2d3748);
-  --pl-muted-bg: var(--muted-background, #252d3d);
-  --pl-input-bg: var(--input-background, #252d3d);
-  --pl-hover-bg: var(--hover-background, #2a3447);
-  --pl-primary: #4f6bed;
-  --pl-primary-hover: #637df0;
-  --pl-toggle-off: #374151;
+  --pl-bg: var(--ui-surface, #0f1a33);
+  --pl-text: var(--ui-text, #f1f5f9);
+  --pl-text-muted: var(--ui-text-3, #94a3b8);
+  --pl-border: var(--ui-border, rgba(56, 189, 248, 0.14));
+  --pl-muted-bg: var(--ui-surface-2, #162344);
+  --pl-input-bg: var(--ui-input-bg, #0b1428);
+  --pl-hover-bg: var(--ui-surface-hover, rgba(56, 189, 248, 0.07));
+  --pl-primary: var(--ui-primary, #3b82f6);
+  --pl-primary-hover: var(--ui-primary-hover, #2563eb);
+  --pl-toggle-off: #334155;
 }
 
 /* ─── 1. Header (Two-Column Layout) ─── */

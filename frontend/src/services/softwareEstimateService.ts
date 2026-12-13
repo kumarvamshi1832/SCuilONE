@@ -18,6 +18,7 @@ import {
 export interface SoftwareEstimateFilterParams {
   status?: string;
   requirement_id?: string;
+  account_id?: string;
   deal_id?: string;
   assigned_to?: string;
   search?: string;
@@ -39,6 +40,7 @@ export const getSoftwareEstimates = async (
   const query = new URLSearchParams();
   if (params?.status) query.append("status", params.status);
   if (params?.requirement_id) query.append("software_requirement_id", params.requirement_id);
+  if (params?.account_id) query.append("account_id", params.account_id);
   if (params?.deal_id) query.append("deal_id", params.deal_id);
   if (params?.assigned_to) query.append("assigned_to", params.assigned_to);
   if (params?.search) query.append("search", params.search);

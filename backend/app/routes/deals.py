@@ -26,6 +26,7 @@ from app.schemas.deal import DealCreate, DealUpdate, DealResponse
 from app.services.notification_service import notify_assignment
 from app.services.workflow_engine import dispatch_workflows
 from app.services.audit_service import log_audit
+from app.services.lead_scoring import recalculate_lead_by_id
 from app.core.timeutils import utcnow_naive
 
 
@@ -380,6 +381,7 @@ def create_deal(
             after_data=deal_audit_data(deal),
         )
 
+        recalculate_lead_by_id(db, tenant_id, deal.lead_id)
         db.commit()
         db.refresh(deal)
 
@@ -505,6 +507,7 @@ def update_deal(
 
     creator_user_id = deal.created_by
     previous_assigned_to = deal.assigned_to
+    previous_lead_id = deal.lead_id
 
     update_data = data.model_dump(exclude_unset=True)
 
@@ -650,6 +653,9 @@ def update_deal(
             setattr(deal, field, update_data[field])
 
         db.flush()
+        recalculate_lead_by_id(db, tenant_id, deal.lead_id)
+        if previous_lead_id and previous_lead_id != deal.lead_id:
+            recalculate_lead_by_id(db, tenant_id, previous_lead_id)
 
         log_audit(
             db=db,
@@ -813,6 +819,8 @@ def delete_deal(
         )
 
         soft_delete_record(deal, current_user["user_id"])
+        db.flush()
+        recalculate_lead_by_id(db, tenant_id, deal.lead_id)
         db.commit()
 
     except Exception:

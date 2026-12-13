@@ -377,9 +377,7 @@ export default function CustomerPortalNotificationsPage() {
           )
         ) : (
           filteredNotifications.map((item) => {
-            const clickable = Boolean(
-              item.related_module && ['customer_booking_requests', 'bookings', 'site_visits', 'customer_chat'].includes(item.related_module)
-            );
+            const clickable = Boolean(item.actionText);
             return (
               <div
                 key={item.id}
