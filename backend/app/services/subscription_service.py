@@ -18,6 +18,7 @@ from app.core.subscription_config import (
     DEFAULT_PAYMENT_INSTRUCTIONS,
     DEFAULT_TAX_RATE_PCT,
     FREE_TRIAL_DAYS,
+    INSURANCE_CRM_MODULES,
     POST_TRIAL_REMINDER_SCHEDULE,
     REAL_ESTATE_CRM_MODULES,
     RENEWAL_INVOICE_LEAD_DAYS,
@@ -87,26 +88,27 @@ def ensure_subscription_infrastructure_seeded(db: Session) -> None:
         seed_platform_data(db)
 
     # Ensure annual_price and enabled_modules_json are populated on default plans
+    all_modules = COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES + INSURANCE_CRM_MODULES
     plan_defaults_by_key = {
         "free_trial": {
             "annual_price": Decimal("0.00"),
-            "enabled_modules": COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES,
+            "enabled_modules": all_modules,
         },
         "starter": {
             "annual_price": Decimal("49990.00"),
-            "enabled_modules": COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES,
+            "enabled_modules": all_modules,
         },
         "professional": {
             "annual_price": Decimal("129990.00"),
-            "enabled_modules": COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES,
+            "enabled_modules": all_modules,
         },
         "business": {
             "annual_price": Decimal("249990.00"),
-            "enabled_modules": COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES,
+            "enabled_modules": all_modules,
         },
         "enterprise": {
             "annual_price": Decimal("99999.00"),
-            "enabled_modules": COMMON_CRM_MODULES + REAL_ESTATE_CRM_MODULES + SOFTWARE_CRM_MODULES,
+            "enabled_modules": all_modules,
         },
     }
     for p_data in DEFAULT_PLANS:

@@ -171,27 +171,70 @@ permissions = [
     ("trash.purge", "Permanently delete records from the trash"),
     ("sales_target.manage", "Manage sales targets and view team forecast"),
     ("webhook.manage", "Manage outgoing and inbound webhooks"),
+
+   
+    ("ins_profile.view", "View insurer company profile"),
+    ("ins_profile.manage", "Create or update insurer company profile"),
+    ("ins_plan.view", "View health insurance plans"),
+    ("ins_plan.create", "Create health insurance plans"),
+    ("ins_plan.update", "Update health insurance plans"),
+    ("ins_plan.delete", "Delete health insurance plans"),
+    ("ins_rider.view", "View plan riders"),
+    ("ins_rider.create", "Create plan riders"),
+    ("ins_rider.update", "Update plan riders"),
+    ("ins_rider.delete", "Delete plan riders"),
+    ("ins_rate.view", "View premium rate tariff tables"),
+    ("ins_rate.create", "Create premium rate rows"),
+    ("ins_rate.update", "Update premium rate rows"),
+    ("ins_rate.delete", "Delete premium rate rows"),
+    ("ins_hospital.view", "View network hospitals"),
+    ("ins_hospital.create", "Add network hospitals"),
+    ("ins_hospital.update", "Update network hospitals"),
+    ("ins_hospital.delete", "Delete network hospitals"),
+    ("ins_commission.view", "View partner agency plan commissions"),
+    ("ins_commission.create", "Create partner agency plan commissions"),
+    ("ins_commission.update", "Update partner agency plan commissions"),
+    ("ins_commission.delete", "Delete partner agency plan commissions"),
+    ("ins_customer.view", "View insurance customers"),
+    ("ins_customer.create", "Create insurance customers"),
+    ("ins_customer.update", "Update insurance customers"),
+    ("ins_customer.delete", "Delete insurance customers"),
+    ("ins_member.view", "View insured family members"),
+    ("ins_member.create", "Create insured family members"),
+    ("ins_member.update", "Update insured family members"),
+    ("ins_member.delete", "Delete insured family members"),
+    ("ins_condition.view", "View member medical conditions (restricted)"),
+    ("ins_condition.create", "Create member medical conditions (restricted)"),
+    ("ins_condition.update", "Update member medical conditions (restricted)"),
+    ("ins_condition.delete", "Delete member medical conditions (restricted)"),
+    ("ins_lead.view", "View insurance leads"),
+    ("ins_lead.create", "Create insurance leads"),
+    ("ins_lead.update", "Update insurance leads"),
+    ("ins_lead.delete", "Delete insurance leads"),
+    ("ins_requirement.view", "View insurance plan requirements"),
+    ("ins_requirement.create", "Create insurance plan requirements"),
+    ("ins_requirement.update", "Update insurance plan requirements"),
+    ("ins_suggestion.view", "View insurance plan suggestions"),
+    ("ins_suggestion.create", "Create insurance plan suggestions"),
+    ("ins_suggestion.update", "Update insurance plan suggestions"),
 ]
 
+
+def seed_permissions_data(db) -> None:
+    for name, description in permissions:
+        existing_permission = db.query(Permission).filter(
+            Permission.name == name
+        ).first()
+        if not existing_permission:
+            db.add(Permission(name=name, description=description))
+    db.flush()
 
 
 if __name__ == "__main__":
     db = SessionLocal()
 
     try:
-        for name, description in permissions:
-            existing_permission = db.query(Permission).filter(
-                Permission.name == name
-            ).first()
-
-            if not existing_permission:
-                db.add(
-                    Permission(
-                        name=name,
-                        description=description
-                    )
-                )
-
+        seed_permissions_data(db)
         db.commit()
         print("Permissions seeded successfully")
 

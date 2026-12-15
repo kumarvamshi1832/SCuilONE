@@ -73,6 +73,8 @@ class LeadConvertResponse(BaseModel):
     deal_created: bool = False
     software_requirement_id: UUID | None = None
     software_requirement_created: bool = False
+    ins_customer_id: UUID | None = None
+    ins_customer_created: bool = False
 
 
 class PublicLeadCaptureRequest(BaseModel):

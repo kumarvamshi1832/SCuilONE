@@ -1076,7 +1076,7 @@ def convert_lead(
 
     sw_req_id = None
     sw_req_created = False
-    if data.create_software_requirement:
+    if data.create_software_requirement and industry_pack != "insurance_agencies":
         sw_req = SoftwareRequirement(
             tenant_id=tenant_id,
             created_by=user_id,
@@ -1096,6 +1096,32 @@ def convert_lead(
         sw_req_id = sw_req.id
         sw_req_created = True
 
+    ins_customer_id = None
+    ins_customer_created = False
+    if industry_pack == "insurance_agencies":
+        from app.services.insurance_bridge_service import bridge_converted_lead_to_insurance_customer
+
+        try:
+            ins_cust, ins_customer_created = bridge_converted_lead_to_insurance_customer(
+                db,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                contact=contact,
+                account_id=account_id,
+                deal_id=deal_id,
+                core_lead_id=lead.id,
+            )
+            ins_customer_id = ins_cust.id
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Failed to bridge converted lead to insurance customer: {exc}",
+            )
+
     lead.status = "Converted"
     if lead.first_contacted_at is None:
         lead.first_contacted_at = datetime.now(timezone.utc)
@@ -1112,6 +1138,7 @@ def convert_lead(
             "contact_id": str(contact.id),
             "account_id": str(account_id) if account_id else None,
             "deal_id": str(deal_id) if deal_id else None,
+            "ins_customer_id": str(ins_customer_id) if ins_customer_id else None,
         },
     )
     db.commit()
@@ -1126,6 +1153,8 @@ def convert_lead(
         deal_created=deal_created,
         software_requirement_id=sw_req_id,
         software_requirement_created=sw_req_created,
+        ins_customer_id=ins_customer_id,
+        ins_customer_created=ins_customer_created,
     )
 
 

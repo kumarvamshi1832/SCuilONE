@@ -125,6 +125,12 @@ SOFTWARE_CRM_MODULES: list[str] = [
     "software_delivery_reports",
 ]
 
+INSURANCE_CRM_MODULES: list[str] = [
+    "catalog",
+    "customers",
+    "agency_channel",
+]
+
 # Centralized Trial Resource Policy (PART 1 & PART 11)
 TRIAL_RESOURCE_POLICY: dict = {
     "trial_days": FREE_TRIAL_DAYS,
@@ -204,6 +210,8 @@ def get_industry_enabled_modules(industry: str | None) -> list[str]:
         modules.extend(SOFTWARE_CRM_MODULES)
     elif "real estate" in norm or "realestate" in norm:
         modules.extend(REAL_ESTATE_CRM_MODULES)
+    elif "insurance" in norm:
+        modules.extend(INSURANCE_CRM_MODULES)
     return modules
 
 

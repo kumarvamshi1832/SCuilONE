@@ -157,6 +157,18 @@ def seed_world(db_session: Session):
         "project.create", "project.view", "project.update", "project.delete",
         "building.create", "building.view",
         "software_requirement.view", "software_requirement.create", "software_requirement.update", "software_requirement.delete", "software_estimate.view", "software_estimate.create", "software_estimate.update", "software_estimate.delete", "software_contract.view", "software_contract.create", "software_contract.update", "software_contract.delete", "software_project.view", "software_project.create", "software_project.update", "software_project.delete", "software_invoice.view", "software_invoice.create", "software_invoice.cancel", "software_invoice.payment.create", "software_invoice.payment.reverse", "software_invoice.credit_note.create", "support_ticket.view", "support_ticket.create", "support_ticket.update", "support_ticket.delete", "document.create", "document.view", "document.update", "document.delete", "building.update", "building.delete",
+        "ins_profile.view", "ins_profile.manage",
+        "ins_plan.view", "ins_plan.create", "ins_plan.update", "ins_plan.delete",
+        "ins_rider.view", "ins_rider.create", "ins_rider.update", "ins_rider.delete",
+        "ins_rate.view", "ins_rate.create", "ins_rate.update", "ins_rate.delete",
+        "ins_hospital.view", "ins_hospital.create", "ins_hospital.update", "ins_hospital.delete",
+        "ins_commission.view", "ins_commission.create", "ins_commission.update", "ins_commission.delete",
+        "ins_customer.view", "ins_customer.create", "ins_customer.update", "ins_customer.delete",
+        "ins_member.view", "ins_member.create", "ins_member.update", "ins_member.delete",
+        "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
+        "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
+        "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
+        "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
     ]
     for pname in perm_names:
         perm = db_session.query(Permission).filter(Permission.name == pname).first()
@@ -329,6 +341,9 @@ def api_client_factory(db_session: Session):
         deals as deals_route,
         documents as documents_route,
         finance_portals as finance_portals_route,
+        insurance_catalog as insurance_catalog_route,
+        insurance_crm as insurance_crm_route,
+        insurance_agency as insurance_agency_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
         software_delivery_lifecycle as sw_lifecycle_route,
@@ -384,6 +399,9 @@ def api_client_factory(db_session: Session):
         sw_dashboards_route,
         support_tickets_route,
         leads_route,
+        insurance_catalog_route,
+        insurance_crm_route,
+        insurance_agency_route,
     ):
         if hasattr(mod, "get_db"):
             base_overrides[mod.get_db] = _override_db

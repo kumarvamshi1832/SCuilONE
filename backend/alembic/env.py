@@ -116,6 +116,22 @@ from app.models.agency import (
     AgencyPropertyAccess,
     AgencyNotification,
 )
+from app.models.insurance import (
+    InsInsurerProfile,
+    InsPlan,
+    InsPlanRider,
+    InsPremiumRate,
+    InsHospitalNetwork,
+    InsAgencyPlanCommission,
+    InsCustomer,
+    InsMember,
+    InsMemberCondition,
+    InsLead,
+    InsLeadMember,
+    InsLeadActivity,
+    InsPlanRequirement,
+    InsPlanSuggestion,
+)
 from app.models.agency_workflow import (
     AgencyLead,
     AgencyRequirement,

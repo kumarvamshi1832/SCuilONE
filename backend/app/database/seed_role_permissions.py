@@ -66,6 +66,18 @@ role_permissions = {
         "customer_portal.invite", "customer_portal.manage",
         "customer_chat.access",
         "customer_chat.manage",
+        "ins_profile.view", "ins_profile.manage",
+        "ins_plan.view", "ins_plan.create", "ins_plan.update", "ins_plan.delete",
+        "ins_rider.view", "ins_rider.create", "ins_rider.update", "ins_rider.delete",
+        "ins_rate.view", "ins_rate.create", "ins_rate.update", "ins_rate.delete",
+        "ins_hospital.view", "ins_hospital.create", "ins_hospital.update", "ins_hospital.delete",
+        "ins_commission.view", "ins_commission.create", "ins_commission.update", "ins_commission.delete",
+        "ins_customer.view", "ins_customer.create", "ins_customer.update", "ins_customer.delete",
+        "ins_member.view", "ins_member.create", "ins_member.update", "ins_member.delete",
+        "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
+        "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
+        "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
+        "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
     ],
 
     "Tenant Admin": [
@@ -129,6 +141,18 @@ role_permissions = {
         "customer_portal.invite", "customer_portal.manage",
         "customer_chat.access",
         "customer_chat.manage",
+        "ins_profile.view", "ins_profile.manage",
+        "ins_plan.view", "ins_plan.create", "ins_plan.update", "ins_plan.delete",
+        "ins_rider.view", "ins_rider.create", "ins_rider.update", "ins_rider.delete",
+        "ins_rate.view", "ins_rate.create", "ins_rate.update", "ins_rate.delete",
+        "ins_hospital.view", "ins_hospital.create", "ins_hospital.update", "ins_hospital.delete",
+        "ins_commission.view", "ins_commission.create", "ins_commission.update", "ins_commission.delete",
+        "ins_customer.view", "ins_customer.create", "ins_customer.update", "ins_customer.delete",
+        "ins_member.view", "ins_member.create", "ins_member.update", "ins_member.delete",
+        "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
+        "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
+        "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
+        "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
     ],
 
     "Manager": [
@@ -322,45 +346,72 @@ role_permissions = {
         "software_time.view", "software_invoice.view", "software_invoice.payment.view",
         "support_ticket.view",
     ],
+
+    "product_manager": [
+        "ins_profile.view", "ins_profile.manage",
+        "ins_plan.view", "ins_plan.create", "ins_plan.update", "ins_plan.delete",
+        "ins_rider.view", "ins_rider.create", "ins_rider.update", "ins_rider.delete",
+        "ins_rate.view", "ins_rate.create", "ins_rate.update", "ins_rate.delete",
+        "ins_hospital.view", "ins_hospital.create", "ins_hospital.update", "ins_hospital.delete",
+        "ins_commission.view", "ins_commission.create", "ins_commission.update", "ins_commission.delete",
+        "ins_requirement.view", "ins_suggestion.view",
+    ],
+
+    "sales_agent": [
+        "lead.view", "lead.create", "lead.update",
+        "contact.view", "contact.create", "contact.update",
+        "activity.view", "activity.create", "activity.update",
+        "ins_profile.view",
+        "ins_plan.view",
+        "ins_rider.view",
+        "ins_rate.view",
+        "ins_hospital.view",
+        "ins_commission.view",
+        "ins_customer.view", "ins_customer.create", "ins_customer.update",
+        "ins_member.view", "ins_member.create", "ins_member.update",
+        "ins_lead.view", "ins_lead.create", "ins_lead.update",
+        "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
+        "ins_suggestion.view", "ins_suggestion.create",
+    ],
+
+    "underwriter": [
+        "ins_profile.view",
+        "ins_plan.view",
+        "ins_rider.view",
+        "ins_rate.view",
+        "ins_hospital.view",
+        "ins_customer.view",
+        "ins_member.view",
+        "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
+        "ins_lead.view",
+        "ins_requirement.view", "ins_suggestion.view",
+    ],
 }
 
+
+def seed_role_permissions_data(db) -> None:
+    for role_name, permission_names in role_permissions.items():
+        role = db.query(Role).filter(Role.name == role_name).first()
+        if not role:
+            continue
+        for permission_name in permission_names:
+            permission = db.query(Permission).filter(Permission.name == permission_name).first()
+            if not permission:
+                continue
+            existing = db.query(RolePermission).filter(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id == permission.id,
+            ).first()
+            if not existing:
+                db.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    db.flush()
 
 
 if __name__ == "__main__":
     db = SessionLocal()
 
     try:
-        for role_name, permission_names in role_permissions.items():
-            role = db.query(Role).filter(
-                Role.name == role_name
-            ).first()
-
-            if not role:
-                print(f"Role not found: {role_name}")
-                continue
-
-            for permission_name in permission_names:
-                permission = db.query(Permission).filter(
-                    Permission.name == permission_name
-                ).first()
-
-                if not permission:
-                    print(f"Permission not found: {permission_name}")
-                    continue
-
-                existing = db.query(RolePermission).filter(
-                    RolePermission.role_id == role.id,
-                    RolePermission.permission_id == permission.id
-                ).first()
-
-                if not existing:
-                    db.add(
-                        RolePermission(
-                            role_id=role.id,
-                            permission_id=permission.id
-                        )
-                    )
-
+        seed_role_permissions_data(db)
         db.commit()
         print("Role permissions seeded successfully")
 
