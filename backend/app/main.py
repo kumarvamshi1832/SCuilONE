@@ -67,6 +67,9 @@ from app.routes.insurance_catalog import router as insurance_catalog_router
 from app.routes.insurance_crm import router as insurance_crm_router
 from app.routes.insurance_agency import router as insurance_agency_router
 from app.routes.insurance_requirements import router as insurance_requirements_router
+from app.routes.insurance_proposals import router as insurance_proposals_router
+from app.routes.insurance_policies import router as insurance_policies_router
+from app.routes.insurance_claims import router as insurance_claims_router
 from app.routes.customer_portal_insurance import router as customer_portal_insurance_router
 from app.routes.customer_chat import staff_router as customer_chat_staff_router, portal_router as customer_chat_portal_router
 from app.routes.customer_booking_journey import router as customer_booking_journey_router
@@ -257,6 +260,9 @@ app.include_router(insurance_catalog_router)
 app.include_router(insurance_crm_router)
 app.include_router(insurance_agency_router)
 app.include_router(insurance_requirements_router)
+app.include_router(insurance_proposals_router)
+app.include_router(insurance_policies_router)
+app.include_router(insurance_claims_router)
 app.include_router(customer_portal_insurance_router)
 # app.include_router(platform_admin_router)
 # app.include_router(platform_operations_router)

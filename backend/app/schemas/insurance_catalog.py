@@ -1,4 +1,3 @@
-"""Pydantic schemas for Health Insurance catalog (Checkpoint 2A)."""
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -70,6 +69,7 @@ class InsPlanCreate(BaseModel):
     proportionate_categories: list[str] | None = None
     floater_discount_percent: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("100"))
     gst_percent: Decimal = Field(default=Decimal("18.00"), ge=Decimal("0"), le=Decimal("100"))
+    deductible_amount: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"))
     sub_limits: dict | None = None
     exclusions: list[str] | None = None
     effective_from: date | None = None
@@ -104,6 +104,7 @@ class InsPlanUpdate(BaseModel):
     proportionate_categories: list[str] | None = None
     floater_discount_percent: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("100"))
     gst_percent: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("100"))
+    deductible_amount: Decimal | None = Field(default=None, ge=Decimal("0"))
     sub_limits: dict | None = None
     exclusions: list[str] | None = None
     effective_from: date | None = None
@@ -135,6 +136,7 @@ class InsPlanResponse(BaseModel):
     proportionate_categories: list | None
     floater_discount_percent: Decimal
     gst_percent: Decimal
+    deductible_amount: Decimal
     sub_limits: dict | None
     exclusions: list | None
     effective_from: date | None

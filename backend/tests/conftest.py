@@ -167,6 +167,10 @@ def seed_world(db_session: Session):
         "ins_member.view", "ins_member.create", "ins_member.update", "ins_member.delete",
         "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
         "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
+        "ins_proposal.view", "ins_proposal.create", "ins_proposal.update",
+        "ins_underwriting.view", "ins_underwriting.decide",
+        "ins_policy.view", "ins_policy.create", "ins_policy.update", "ins_policy.verify_payment",
+        "ins_claim.view", "ins_claim.create", "ins_claim.update", "ins_claim.adjudicate",
         "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
         "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
     ]
@@ -344,6 +348,10 @@ def api_client_factory(db_session: Session):
         insurance_catalog as insurance_catalog_route,
         insurance_crm as insurance_crm_route,
         insurance_agency as insurance_agency_route,
+        insurance_requirements as insurance_requirements_route,
+        insurance_proposals as insurance_proposals_route,
+        insurance_policies as insurance_policies_route,
+        insurance_claims as insurance_claims_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
         software_delivery_lifecycle as sw_lifecycle_route,
@@ -402,6 +410,10 @@ def api_client_factory(db_session: Session):
         insurance_catalog_route,
         insurance_crm_route,
         insurance_agency_route,
+        insurance_requirements_route,
+        insurance_proposals_route,
+        insurance_policies_route,
+        insurance_claims_route,
     ):
         if hasattr(mod, "get_db"):
             base_overrides[mod.get_db] = _override_db

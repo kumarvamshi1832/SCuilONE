@@ -171,3 +171,211 @@ def respond_to_suggestion(
     return svc.respond_to_suggestion(
         db, tenant_id, contact_id, portal_user_id, suggestion_id, payload.decision
     )
+
+
+# ─── Day 3 Phase 5: Customer Portal Proposals, Policies & Claims ────────────────
+from app.schemas.insurance_day3 import (  # noqa: E402
+    ClaimResubmitRequest,
+    InsClaimResponse,
+    InsClaimStatusHistoryResponse,
+    InsPolicyCancelRequest,
+    InsPolicyResponse,
+    InsProposalResponse,
+    ProposalTermsDecisionRequest,
+    ReimbursementClaimCreate,
+)
+
+
+@router.get(
+    "/proposals",
+    response_model=PaginatedResponse[InsProposalResponse],
+)
+@limiter.limit("60/minute")
+def list_portal_proposals(
+    request: Request,
+    response: Response,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.list_portal_proposals(db, tenant_id, contact_id, page=page, page_size=page_size)
+
+
+@router.get(
+    "/proposals/{proposal_id}",
+    response_model=InsProposalResponse,
+)
+@limiter.limit("60/minute")
+def get_portal_proposal(
+    request: Request,
+    response: Response,
+    proposal_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.get_portal_proposal(db, tenant_id, contact_id, proposal_id)
+
+
+@router.get(
+    "/policies",
+    response_model=PaginatedResponse[InsPolicyResponse],
+)
+@limiter.limit("60/minute")
+def list_portal_policies(
+    request: Request,
+    response: Response,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.list_portal_policies(db, tenant_id, contact_id, page=page, page_size=page_size)
+
+
+@router.get(
+    "/policies/{policy_id}",
+    response_model=InsPolicyResponse,
+)
+@limiter.limit("60/minute")
+def get_portal_policy(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.get_portal_policy(db, tenant_id, contact_id, policy_id)
+
+
+@router.post(
+    "/policies/{policy_id}/free-look-cancel",
+    response_model=InsPolicyResponse,
+)
+@limiter.limit("30/minute")
+def portal_free_look_cancel_policy(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: InsPolicyCancelRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.portal_free_look_cancel_policy(db, tenant_id, contact_id, policy_id, payload)
+
+
+@router.get(
+    "/claims",
+    response_model=PaginatedResponse[InsClaimResponse],
+)
+@limiter.limit("60/minute")
+def list_portal_claims(
+    request: Request,
+    response: Response,
+    policy_id: UUID | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.list_portal_claims(db, tenant_id, contact_id, policy_id=policy_id, page=page, page_size=page_size)
+
+
+@router.get(
+    "/claims/{claim_id}",
+    response_model=InsClaimResponse,
+)
+@limiter.limit("60/minute")
+def get_portal_claim(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.get_portal_claim(db, tenant_id, contact_id, claim_id)
+
+
+@router.get(
+    "/claims/{claim_id}/timeline",
+    response_model=list[InsClaimStatusHistoryResponse],
+)
+@limiter.limit("60/minute")
+def get_portal_claim_timeline(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.get_portal_claim_timeline(db, tenant_id, contact_id, claim_id)
+
+
+@router.post(
+    "/claims/reimbursement",
+    response_model=InsClaimResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("30/minute")
+def submit_portal_reimbursement_claim(
+    request: Request,
+    response: Response,
+    payload: ReimbursementClaimCreate,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.submit_portal_reimbursement_claim(db, tenant_id, contact_id, payload)
+
+
+@router.post(
+    "/claims/{claim_id}/resubmit",
+    response_model=InsClaimResponse,
+)
+@limiter.limit("30/minute")
+def resubmit_portal_claim(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    payload: ClaimResubmitRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.resubmit_portal_claim(db, tenant_id, contact_id, claim_id, payload)
+
+
+@router.post(
+    "/proposals/{proposal_id}/respond-terms",
+    response_model=InsProposalResponse,
+)
+@limiter.limit("30/minute")
+def respond_portal_proposal_terms(
+    request: Request,
+    response: Response,
+    proposal_id: UUID,
+    payload: ProposalTermsDecisionRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.respond_portal_proposal_terms(db, tenant_id, contact_id, proposal_id, payload)

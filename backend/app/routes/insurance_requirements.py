@@ -1,4 +1,3 @@
-"""Tenant-side Health Insurance requirements & suggestions routes (Checkpoint 2.3b)."""
 from __future__ import annotations
 
 from uuid import UUID
@@ -199,3 +198,24 @@ def list_suggestions(
 ):
     tenant_id, _ = _tenant_user(current_user)
     return svc.list_suggestions(db, tenant_id, requirement_id)
+
+
+from app.schemas.insurance_day2 import PortalInsSuggestionRespondRequest  # noqa: E402
+
+
+@router.post(
+    "/suggestions/{suggestion_id}/decision",
+    response_model=InsPlanSuggestionResponse,
+    dependencies=[Depends(require_permission("ins_suggestion.update"))],
+)
+@limiter.limit("30/minute")
+def record_suggestion_decision(
+    request: Request,
+    response: Response,
+    suggestion_id: UUID,
+    payload: PortalInsSuggestionRespondRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    return svc.record_suggestion_decision(db, tenant_id, user_id, suggestion_id, payload.decision)

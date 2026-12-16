@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import utcnow_naive
 from app.models.insurance import (
     InsCustomer,
     InsHospitalNetwork,
@@ -333,6 +334,7 @@ def list_portal_suggestions(
                 "breakdown_json": s.breakdown_json,
                 "staff_note": s.staff_note,
                 "customer_decision": s.customer_decision,
+                "valid_until": s.valid_until,
                 "plan": plan,
                 "cashless_hospitals": hospitals,
                 "created_at": s.created_at,
@@ -371,6 +373,11 @@ def respond_to_suggestion(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot respond to a suggestion on a closed requirement.",
         )
+    if suggestion.valid_until is not None and suggestion.valid_until < utcnow_naive():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This plan suggestion quote has expired.",
+        )
 
     prev = suggestion.customer_decision
     suggestion.customer_decision = decision
@@ -391,3 +398,251 @@ def respond_to_suggestion(
         if item["id"] == suggestion.id:
             return item
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan suggestion not found.")
+
+
+# ─── Day 3 Phase 5: Customer Portal Proposals, Policies & Claims ────────────────
+from app.models.insurance import (  # noqa: E402
+    InsClaim,
+    InsClaimStatusHistory,
+    InsPolicy,
+    InsProposal,
+)
+from app.schemas.insurance_day3 import (  # noqa: E402
+    ClaimResubmitRequest,
+    ProposalTermsDecisionRequest,
+    InsPolicyCancelRequest,
+    ReimbursementClaimCreate,
+)
+from app.services import insurance_claim_service as claim_svc  # noqa: E402
+from app.services import insurance_policy_service as policy_svc  # noqa: E402
+from app.services import insurance_proposal_service as proposal_svc  # noqa: E402
+
+
+def list_portal_proposals(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    query = (
+        db.query(InsProposal)
+        .filter(
+            InsProposal.tenant_id == tenant_id,
+            InsProposal.customer_id == customer.id,
+            InsProposal.deleted_at.is_(None),
+        )
+        .order_by(InsProposal.created_at.desc())
+    )
+    return _paginate(query, page, page_size)
+
+
+def get_portal_proposal(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    proposal_id: UUID,
+) -> InsProposal:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    prop = (
+        db.query(InsProposal)
+        .filter(
+            InsProposal.id == proposal_id,
+            InsProposal.tenant_id == tenant_id,
+            InsProposal.customer_id == customer.id,
+            InsProposal.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not prop:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Proposal not found.")
+    return prop
+
+
+def list_portal_policies(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    query = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .order_by(InsPolicy.created_at.desc())
+    )
+    page_data = _paginate(query, page, page_size)
+    page_data["items"] = [policy_svc._serialize_policy(db, tenant_id, p) for p in page_data["items"]]
+    return page_data
+
+
+def get_portal_policy(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    policy_id: UUID,
+) -> dict:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return policy_svc._serialize_policy(db, tenant_id, policy)
+
+
+def portal_free_look_cancel_policy(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    policy_id: UUID,
+    payload: InsPolicyCancelRequest,
+) -> dict:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return policy_svc.cancel_policy_free_look(db, tenant_id, None, policy.id, payload)
+
+
+def _get_owned_portal_claim(
+    db: Session,
+    tenant_id: UUID,
+    customer_id: UUID,
+    claim_id: UUID,
+) -> InsClaim:
+    claim = (
+        db.query(InsClaim)
+        .join(InsPolicy, InsClaim.policy_id == InsPolicy.id)
+        .filter(
+            InsClaim.id == claim_id,
+            InsClaim.tenant_id == tenant_id,
+            InsClaim.deleted_at.is_(None),
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer_id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not claim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
+    return claim
+
+
+def list_portal_claims(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    *,
+    policy_id: UUID | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    query = (
+        db.query(InsClaim)
+        .join(InsPolicy, InsClaim.policy_id == InsPolicy.id)
+        .filter(
+            InsClaim.tenant_id == tenant_id,
+            InsClaim.deleted_at.is_(None),
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+    )
+    if policy_id is not None:
+        query = query.filter(InsClaim.policy_id == policy_id)
+    query = query.order_by(InsClaim.created_at.desc())
+    return _paginate(query, page, page_size)
+
+
+def get_portal_claim(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    claim_id: UUID,
+) -> InsClaim:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    return _get_owned_portal_claim(db, tenant_id, customer.id, claim_id)
+
+
+def get_portal_claim_timeline(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    claim_id: UUID,
+) -> list[InsClaimStatusHistory]:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    _get_owned_portal_claim(db, tenant_id, customer.id, claim_id)
+    return claim_svc.get_claim_timeline(db, tenant_id, claim_id)
+
+
+def submit_portal_reimbursement_claim(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    payload: ReimbursementClaimCreate,
+) -> InsClaim:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == payload.policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return claim_svc.submit_reimbursement_claim(db, tenant_id, None, payload)
+
+
+def resubmit_portal_claim(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    claim_id: UUID,
+    payload: ClaimResubmitRequest,
+) -> InsClaim:
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    _get_owned_portal_claim(db, tenant_id, customer.id, claim_id)
+    return claim_svc.resubmit_queried_claim(db, tenant_id, None, claim_id, payload)
+
+
+def respond_portal_proposal_terms(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    proposal_id: UUID,
+    payload: ProposalTermsDecisionRequest,
+) -> InsProposal:
+    get_portal_proposal(db, tenant_id, contact_id, proposal_id)
+    return proposal_svc.respond_proposal_terms(
+        db, tenant_id, None, proposal_id, payload.decision, payload.note
+    )

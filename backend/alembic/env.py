@@ -131,6 +131,12 @@ from app.models.insurance import (
     InsLeadActivity,
     InsPlanRequirement,
     InsPlanSuggestion,
+    InsProposal,
+    InsPolicy,
+    InsPolicyMember,
+    InsPolicyPayment,
+    InsClaim,
+    InsClaimStatusHistory,
 )
 from app.models.agency_workflow import (
     AgencyLead,

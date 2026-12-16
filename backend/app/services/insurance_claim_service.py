@@ -1,0 +1,1002 @@
+from __future__ import annotations
+
+import calendar
+import math
+import uuid
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from uuid import UUID
+
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.models.insurance import (
+    InsClaim,
+    InsClaimStatusHistory,
+    InsHospitalNetwork,
+    InsPolicy,
+    InsPolicyMember,
+)
+from app.schemas.insurance_day3 import (
+    CashlessFinalBillRequest,
+    CashlessPreauthCreate,
+    ClaimAdjudicateRequest,
+    ClaimQueryRequest,
+    ClaimResubmitRequest,
+    ClaimRulePreviewRequest,
+    ClaimSettleRequest,
+    PreauthDecisionRequest,
+    ReimbursementClaimCreate,
+)
+from app.services.audit_service import log_audit
+
+TWO_DP = Decimal("0.01")
+
+
+def _q2(val: Decimal) -> Decimal:
+    return val.quantize(TWO_DP, rounding=ROUND_HALF_UP)
+
+
+def _add_months(d: date, months: int) -> date:
+    if months <= 0:
+        return d
+    total_months = (d.month - 1) + months
+    year = d.year + (total_months // 12)
+    month = (total_months % 12) + 1
+    max_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(d.day, max_day))
+
+
+def _calc_age(dob: date, on_date: date) -> int:
+    return on_date.year - dob.year - ((on_date.month, on_date.day) < (dob.month, dob.day))
+
+
+def _paginate(query, page: int, page_size: int) -> dict:
+    total = query.count()
+    items = query.offset((page - 1) * page_size).limit(page_size).all()
+    pages = max(1, math.ceil(total / page_size)) if total else 1
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
+def _generate_claim_number(claim_type: str, ref_date: date) -> str:
+    prefix = "INSCLM-CSH" if claim_type == "cashless" else "INSCLM-RMB"
+    return f"{prefix}-{ref_date.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def _get_active_policy(db: Session, tenant_id: UUID, policy_id: UUID) -> InsPolicy:
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return policy
+
+
+def _get_policy_member(db: Session, tenant_id: UUID, policy_id: UUID, policy_member_id: UUID) -> InsPolicyMember:
+    member = (
+        db.query(InsPolicyMember)
+        .filter(
+            InsPolicyMember.id == policy_member_id,
+            InsPolicyMember.policy_id == policy_id,
+            InsPolicyMember.tenant_id == tenant_id,
+            InsPolicyMember.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy member not found for this policy.")
+    return member
+
+
+def _get_claim(db: Session, tenant_id: UUID, claim_id: UUID) -> InsClaim:
+    claim = (
+        db.query(InsClaim)
+        .filter(
+            InsClaim.id == claim_id,
+            InsClaim.tenant_id == tenant_id,
+            InsClaim.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not claim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found.")
+    return claim
+
+
+def _record_timeline(
+    db: Session,
+    tenant_id: UUID,
+    claim_id: UUID,
+    from_status: str | None,
+    to_status: str,
+    user_id: UUID | None,
+    note: str | None = None,
+) -> InsClaimStatusHistory:
+    entry = InsClaimStatusHistory(
+        tenant_id=tenant_id,
+        claim_id=claim_id,
+        from_status=from_status,
+        to_status=to_status,
+        changed_by_user_id=user_id,
+        note=note,
+    )
+    db.add(entry)
+    return entry
+
+
+def evaluate_claim_rules(
+    policy: InsPolicy,
+    member: InsPolicyMember,
+    *,
+    diagnosis: str,
+    procedure_category: str | None,
+    is_ped_related: bool,
+    is_specific_disease: bool,
+    admission_date: date,
+    discharge_date: date | None,
+    room_rent_per_day: Decimal | None,
+    claimed_amount: Decimal,
+) -> dict:
+    """Deterministic health insurance claim rule engine (no AI, exact Decimal math)."""
+    claimed = _q2(Decimal(str(claimed_amount)))
+    blocking_reasons: list[str] = []
+
+    if policy.status != "active" or policy.is_free_look_cancel:
+        blocking_reasons.append(f"Policy is not active (status={policy.status}).")
+
+    if not policy.start_date or not policy.end_date:
+        blocking_reasons.append("Policy coverage period is not initialized.")
+    else:
+        if admission_date < policy.start_date or admission_date > policy.end_date:
+            blocking_reasons.append(
+                f"Admission date {admission_date.isoformat()} is outside policy period "
+                f"({policy.start_date.isoformat()} to {policy.end_date.isoformat()})."
+            )
+
+        if discharge_date is not None and discharge_date < admission_date:
+            blocking_reasons.append("Discharge date cannot be before admission date.")
+
+        # Waiting periods
+        days_since_start = (admission_date - policy.start_date).days
+        if days_since_start < int(policy.initial_waiting_days or 0):
+            blocking_reasons.append(
+                f"Initial waiting period of {policy.initial_waiting_days} days not completed "
+                f"({days_since_start} days elapsed)."
+            )
+
+        if is_ped_related:
+            ped_clear_date = _add_months(policy.start_date, int(policy.ped_waiting_months or 0))
+            if admission_date < ped_clear_date:
+                blocking_reasons.append(
+                    f"Pre-existing disease (PED) waiting period of {policy.ped_waiting_months} months "
+                    f"ends on {ped_clear_date.isoformat()}."
+                )
+
+        if is_specific_disease:
+            spec_clear_date = _add_months(policy.start_date, int(policy.specific_disease_waiting_months or 0))
+            if admission_date < spec_clear_date:
+                blocking_reasons.append(
+                    f"Specific disease waiting period of {policy.specific_disease_waiting_months} months "
+                    f"ends on {spec_clear_date.isoformat()}."
+                )
+
+    # Exclusions check
+    diag_lower = (diagnosis or "").strip().lower()
+    proc_lower = (procedure_category or "").strip().lower()
+    matched_exclusions: list[str] = []
+    for excl in policy.exclusions or []:
+        excl_str = str(excl).strip()
+        if not excl_str:
+            continue
+        excl_low = excl_str.lower()
+        if excl_low in diag_lower or (proc_lower and excl_low in proc_lower):
+            matched_exclusions.append(excl_str)
+    if matched_exclusions:
+        blocking_reasons.append(f"Claim matches policy exclusions: {', '.join(matched_exclusions)}.")
+
+    # Remaining Sum Insured check
+    rem_si = _q2(Decimal(str(policy.remaining_sum_insured)))
+    if rem_si <= Decimal("0.00"):
+        blocking_reasons.append("Remaining sum insured is exhausted (0.00).")
+
+    # Room rent cap & proportionate deduction
+    eligible_room_rent: Decimal | None = None
+    if policy.room_rent_cap_percent is not None and Decimal(str(policy.room_rent_cap_percent)) > Decimal("0"):
+        eligible_room_rent = _q2(
+            Decimal(str(policy.sum_insured)) * Decimal(str(policy.room_rent_cap_percent)) / Decimal("100")
+        )
+
+    room_rent_deduction = Decimal("0.00")
+    proportionate_ratio: Decimal | None = None
+    after_room_rent = claimed
+
+    if (
+        room_rent_per_day is not None
+        and eligible_room_rent is not None
+        and Decimal(str(room_rent_per_day)) > eligible_room_rent
+        and Decimal(str(room_rent_per_day)) > Decimal("0")
+    ):
+        actual_rr = _q2(Decimal(str(room_rent_per_day)))
+        if policy.proportionate_deduction:
+            proportionate_ratio = (eligible_room_rent / actual_rr).quantize(
+                Decimal("0.0001"), rounding=ROUND_HALF_UP
+            )
+            after_room_rent = _q2(claimed * eligible_room_rent / actual_rr)
+            room_rent_deduction = _q2(claimed - after_room_rent)
+        else:
+            stay_days = 1
+            if discharge_date is not None and discharge_date >= admission_date:
+                stay_days = max(1, (discharge_date - admission_date).days)
+            excess_total = _q2((actual_rr - eligible_room_rent) * Decimal(stay_days))
+            room_rent_deduction = min(claimed, excess_total)
+            after_room_rent = _q2(claimed - room_rent_deduction)
+
+    # Procedure sub-limits
+    sub_limit_cap: Decimal | None = None
+    sub_limit_deduction = Decimal("0.00")
+    after_sub_limit = after_room_rent
+    if proc_lower and isinstance(policy.sub_limits, dict):
+        for k, v in policy.sub_limits.items():
+            if str(k).strip().lower() == proc_lower and v is not None:
+                sub_limit_cap = _q2(Decimal(str(v)))
+                break
+        if sub_limit_cap is not None and after_room_rent > sub_limit_cap:
+            sub_limit_deduction = _q2(after_room_rent - sub_limit_cap)
+            after_sub_limit = sub_limit_cap
+
+    # Top-Up Deductible
+    deductible_amt = _q2(Decimal(str(getattr(policy, "deductible_amount", 0) or 0)))
+    deductible_deduction = Decimal("0.00")
+    after_deductible = after_sub_limit
+    if deductible_amt > Decimal("0.00"):
+        deductible_deduction = min(after_sub_limit, deductible_amt)
+        after_deductible = _q2(after_sub_limit - deductible_deduction)
+
+    # Co-pay
+    member_age = _calc_age(member.dob, admission_date)
+    copay_pct = _q2(Decimal(str(policy.copay_percent or 0)))
+    copay_applied = False
+    copay_deduction = Decimal("0.00")
+    after_copay = after_deductible
+    if (
+        after_deductible > Decimal("0.00")
+        and copay_pct > Decimal("0.00")
+        and (policy.copay_from_age is None or member_age >= int(policy.copay_from_age))
+    ):
+        copay_applied = True
+        copay_deduction = _q2(after_deductible * copay_pct / Decimal("100"))
+        after_copay = _q2(after_deductible - copay_deduction)
+
+    # Remaining Sum Insured Cap
+    si_cap_deduction = Decimal("0.00")
+    recommended_payable = after_copay
+    if recommended_payable > rem_si:
+        si_cap_deduction = _q2(recommended_payable - rem_si)
+        recommended_payable = max(Decimal("0.00"), rem_si)
+
+    eligible = len(blocking_reasons) == 0
+    if not eligible:
+        recommended_payable = Decimal("0.00")
+
+    breakdown = {
+        "eligible": eligible,
+        "blocking_reasons": blocking_reasons,
+        "claimed_amount": str(claimed),
+        "eligible_room_rent_per_day": str(eligible_room_rent) if eligible_room_rent is not None else None,
+        "actual_room_rent_per_day": str(_q2(Decimal(str(room_rent_per_day)))) if room_rent_per_day is not None else None,
+        "proportionate_deduction_applied": bool(
+            room_rent_deduction > Decimal("0.00") and policy.proportionate_deduction
+        ),
+        "proportionate_ratio": str(proportionate_ratio) if proportionate_ratio is not None else None,
+        "room_rent_deduction": str(room_rent_deduction),
+        "after_room_rent": str(after_room_rent),
+        "sub_limit_cap": str(sub_limit_cap) if sub_limit_cap is not None else None,
+        "sub_limit_deduction": str(sub_limit_deduction),
+        "after_sub_limit": str(after_sub_limit),
+        "deductible_amount": str(deductible_amt),
+        "deductible_deduction": str(deductible_deduction),
+        "after_deductible": str(after_deductible),
+        "member_age_at_admission": member_age,
+        "copay_percent": str(copay_pct),
+        "copay_applied": copay_applied,
+        "copay_deduction": str(copay_deduction),
+        "after_copay": str(after_copay),
+        "remaining_sum_insured": str(rem_si),
+        "sum_insured_cap_deduction": str(si_cap_deduction),
+        "recommended_payable": str(recommended_payable),
+    }
+
+    return {
+        "eligible": eligible,
+        "blocking_reasons": blocking_reasons,
+        "claimed_amount": claimed,
+        "eligible_room_rent_per_day": eligible_room_rent,
+        "recommended_payable": recommended_payable,
+        "breakdown": breakdown,
+    }
+
+
+def preview_claim_rules(
+    db: Session,
+    tenant_id: UUID,
+    payload: ClaimRulePreviewRequest,
+) -> dict:
+    policy = _get_active_policy(db, tenant_id, payload.policy_id)
+    member = _get_policy_member(db, tenant_id, policy.id, payload.policy_member_id)
+    return evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=payload.diagnosis,
+        procedure_category=payload.procedure_category,
+        is_ped_related=payload.is_ped_related,
+        is_specific_disease=payload.is_specific_disease,
+        admission_date=payload.admission_date,
+        discharge_date=payload.discharge_date,
+        room_rent_per_day=payload.room_rent_per_day,
+        claimed_amount=payload.claimed_amount,
+    )
+
+
+def list_claims(
+    db: Session,
+    tenant_id: UUID,
+    *,
+    status_filter: str | None = None,
+    claim_type: str | None = None,
+    policy_id: UUID | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    q = db.query(InsClaim).filter(InsClaim.tenant_id == tenant_id, InsClaim.deleted_at.is_(None))
+    if status_filter:
+        q = q.filter(InsClaim.status == status_filter)
+    if claim_type:
+        q = q.filter(InsClaim.claim_type == claim_type)
+    if policy_id:
+        q = q.filter(InsClaim.policy_id == policy_id)
+    q = q.order_by(InsClaim.created_at.desc())
+    return _paginate(q, page, page_size)
+
+
+def get_claim_detail(db: Session, tenant_id: UUID, claim_id: UUID) -> InsClaim:
+    return _get_claim(db, tenant_id, claim_id)
+
+
+def get_claim_timeline(db: Session, tenant_id: UUID, claim_id: UUID) -> list[InsClaimStatusHistory]:
+    _get_claim(db, tenant_id, claim_id)
+    return (
+        db.query(InsClaimStatusHistory)
+        .filter(
+            InsClaimStatusHistory.tenant_id == tenant_id,
+            InsClaimStatusHistory.claim_id == claim_id,
+            InsClaimStatusHistory.deleted_at.is_(None),
+        )
+        .order_by(InsClaimStatusHistory.created_at.asc())
+        .all()
+    )
+
+
+def submit_cashless_preauth(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    payload: CashlessPreauthCreate,
+) -> InsClaim:
+    policy = _get_active_policy(db, tenant_id, payload.policy_id)
+    if policy.status != "active" or policy.is_free_look_cancel:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Claims can only be filed against an active policy (current status: {policy.status}).",
+        )
+    member = _get_policy_member(db, tenant_id, policy.id, payload.policy_member_id)
+
+    hospital = (
+        db.query(InsHospitalNetwork)
+        .filter(
+            InsHospitalNetwork.id == payload.hospital_id,
+            InsHospitalNetwork.tenant_id == tenant_id,
+            InsHospitalNetwork.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not hospital or not hospital.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active network hospital not found.")
+    if not hospital.is_cashless:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Selected hospital does not support cashless claims.",
+        )
+
+    preauth_amt = _q2(payload.preauth_amount)
+    eval_res = evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=payload.diagnosis,
+        procedure_category=payload.procedure_category,
+        is_ped_related=payload.is_ped_related,
+        is_specific_disease=payload.is_specific_disease,
+        admission_date=payload.admission_date,
+        discharge_date=None,
+        room_rent_per_day=payload.room_rent_per_day,
+        claimed_amount=preauth_amt,
+    )
+    breakdown = dict(eval_res["breakdown"])
+    breakdown["stage"] = "preauth_requested"
+
+    claim = InsClaim(
+        tenant_id=tenant_id,
+        claim_number=_generate_claim_number("cashless", payload.admission_date),
+        policy_id=policy.id,
+        policy_member_id=member.id,
+        hospital_id=hospital.id,
+        claim_type="cashless",
+        diagnosis=payload.diagnosis,
+        procedure_category=payload.procedure_category,
+        is_ped_related=payload.is_ped_related,
+        is_specific_disease=payload.is_specific_disease,
+        admission_date=payload.admission_date,
+        discharge_date=None,
+        room_rent_per_day=payload.room_rent_per_day,
+        eligible_room_rent_per_day=eval_res["eligible_room_rent_per_day"],
+        preauth_amount=preauth_amt,
+        claimed_amount=preauth_amt,
+        approved_amount=None,
+        settled_amount=None,
+        breakdown_json=breakdown,
+        documents=payload.documents,
+        status="submitted",
+    )
+    db.add(claim)
+    db.flush()
+
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        None,
+        "submitted",
+        user_id,
+        f"Cashless pre-auth requested for {preauth_amt}.",
+    )
+
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="CREATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        after_data={
+            "claim_number": claim.claim_number,
+            "policy_id": str(policy.id),
+            "claim_type": "cashless",
+            "status": "submitted",
+            "preauth_amount": str(preauth_amt),
+        },
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def decide_cashless_preauth(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: PreauthDecisionRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.claim_type != "cashless":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pre-auth decision applies only to cashless claims.")
+    if claim.status not in ("submitted", "under_review"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Pre-auth cannot be decided from status '{claim.status}'.",
+        )
+
+    old_status = claim.status
+    breakdown = dict(claim.breakdown_json or {})
+
+    if payload.decision == "approve":
+        policy = _get_active_policy(db, tenant_id, claim.policy_id)
+        if not breakdown.get("eligible", False):
+            reasons = "; ".join(breakdown.get("blocking_reasons") or ["Claim failed eligibility rules."])
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot approve pre-auth because rule engine flagged blocking rules: {reasons}",
+            )
+        rec_amt = Decimal(str(breakdown.get("recommended_payable", "0.00")))
+        appr = _q2(payload.approved_amount) if payload.approved_amount is not None else rec_amt
+        if appr <= Decimal("0.00"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Approved pre-auth amount must be > 0.")
+        if appr > policy.remaining_sum_insured:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Approved pre-auth amount exceeds remaining sum insured.",
+            )
+        claim.approved_amount = appr
+        claim.status = "preauth_approved"
+        breakdown["stage"] = "preauth_approved"
+        note = payload.note or f"Cashless pre-auth approved for {appr}."
+    else:
+        if not payload.rejection_reason:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rejection_reason is required when denying pre-auth.")
+        claim.approved_amount = Decimal("0.00")
+        claim.rejection_reason = payload.rejection_reason
+        claim.status = "rejected"
+        breakdown["stage"] = "preauth_denied"
+        note = payload.note or f"Cashless pre-auth denied: {payload.rejection_reason}"
+
+    claim.breakdown_json = breakdown
+    _record_timeline(db, tenant_id, claim.id, old_status, claim.status, user_id, note)
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status},
+        after_data={"status": claim.status, "approved_amount": str(claim.approved_amount)},
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def submit_cashless_final_bill(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: CashlessFinalBillRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.claim_type != "cashless":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Final bill submission applies only to cashless claims.")
+    if claim.status != "preauth_approved":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Final bill requires 'preauth_approved' status (current: {claim.status}).",
+        )
+    if payload.discharge_date < claim.admission_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="discharge_date cannot be before admission_date.")
+
+    policy = _get_active_policy(db, tenant_id, claim.policy_id)
+    member = _get_policy_member(db, tenant_id, policy.id, claim.policy_member_id)
+
+    final_claimed = _q2(payload.claimed_amount)
+    room_rent = payload.room_rent_per_day if payload.room_rent_per_day is not None else claim.room_rent_per_day
+
+    eval_res = evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=claim.diagnosis,
+        procedure_category=claim.procedure_category,
+        is_ped_related=claim.is_ped_related,
+        is_specific_disease=claim.is_specific_disease,
+        admission_date=claim.admission_date,
+        discharge_date=payload.discharge_date,
+        room_rent_per_day=room_rent,
+        claimed_amount=final_claimed,
+    )
+    breakdown = dict(eval_res["breakdown"])
+    breakdown["stage"] = "final_bill_submitted"
+
+    old_status = claim.status
+    claim.discharge_date = payload.discharge_date
+    claim.room_rent_per_day = room_rent
+    claim.eligible_room_rent_per_day = eval_res["eligible_room_rent_per_day"]
+    claim.claimed_amount = final_claimed
+    if payload.documents:
+        claim.documents = list(claim.documents or []) + list(payload.documents)
+    claim.breakdown_json = breakdown
+    claim.status = "under_review"
+
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        old_status,
+        "under_review",
+        user_id,
+        payload.note or f"Final hospital bill submitted for {final_claimed}.",
+    )
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status},
+        after_data={"status": "under_review", "claimed_amount": str(final_claimed)},
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def submit_reimbursement_claim(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    payload: ReimbursementClaimCreate,
+) -> InsClaim:
+    policy = _get_active_policy(db, tenant_id, payload.policy_id)
+    if policy.status != "active" or policy.is_free_look_cancel:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Claims can only be filed against an active policy (current status: {policy.status}).",
+        )
+    member = _get_policy_member(db, tenant_id, policy.id, payload.policy_member_id)
+
+    if payload.hospital_id is not None:
+        hospital = (
+            db.query(InsHospitalNetwork)
+            .filter(
+                InsHospitalNetwork.id == payload.hospital_id,
+                InsHospitalNetwork.tenant_id == tenant_id,
+                InsHospitalNetwork.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if not hospital:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hospital not found.")
+
+    if payload.discharge_date is not None and payload.discharge_date < payload.admission_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="discharge_date cannot be before admission_date.")
+
+    claimed = _q2(payload.claimed_amount)
+    eval_res = evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=payload.diagnosis,
+        procedure_category=payload.procedure_category,
+        is_ped_related=payload.is_ped_related,
+        is_specific_disease=payload.is_specific_disease,
+        admission_date=payload.admission_date,
+        discharge_date=payload.discharge_date,
+        room_rent_per_day=payload.room_rent_per_day,
+        claimed_amount=claimed,
+    )
+    breakdown = dict(eval_res["breakdown"])
+    breakdown["stage"] = "reimbursement_submitted"
+
+    claim = InsClaim(
+        tenant_id=tenant_id,
+        claim_number=_generate_claim_number("reimbursement", payload.admission_date),
+        policy_id=policy.id,
+        policy_member_id=member.id,
+        hospital_id=payload.hospital_id,
+        claim_type="reimbursement",
+        diagnosis=payload.diagnosis,
+        procedure_category=payload.procedure_category,
+        is_ped_related=payload.is_ped_related,
+        is_specific_disease=payload.is_specific_disease,
+        admission_date=payload.admission_date,
+        discharge_date=payload.discharge_date,
+        room_rent_per_day=payload.room_rent_per_day,
+        eligible_room_rent_per_day=eval_res["eligible_room_rent_per_day"],
+        preauth_amount=None,
+        claimed_amount=claimed,
+        approved_amount=None,
+        settled_amount=None,
+        breakdown_json=breakdown,
+        documents=payload.documents,
+        status="submitted",
+    )
+    db.add(claim)
+    db.flush()
+
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        None,
+        "submitted",
+        user_id,
+        f"Reimbursement claim submitted for {claimed}.",
+    )
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="CREATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        after_data={
+            "claim_number": claim.claim_number,
+            "policy_id": str(policy.id),
+            "claim_type": "reimbursement",
+            "status": "submitted",
+            "claimed_amount": str(claimed),
+        },
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def raise_claim_query(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: ClaimQueryRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.status not in ("submitted", "under_review"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Query cannot be raised from status '{claim.status}'.",
+        )
+    old_status = claim.status
+    claim.query_message = payload.query_message
+    claim.status = "query_raised"
+    _record_timeline(db, tenant_id, claim.id, old_status, "query_raised", user_id, payload.query_message)
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status},
+        after_data={"status": "query_raised"},
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def resubmit_queried_claim(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: ClaimResubmitRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.status != "query_raised":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Only claims in 'query_raised' status can be resubmitted (current: {claim.status}).",
+        )
+
+    policy = _get_active_policy(db, tenant_id, claim.policy_id)
+    member = _get_policy_member(db, tenant_id, policy.id, claim.policy_member_id)
+
+    if payload.claimed_amount is not None:
+        claim.claimed_amount = _q2(payload.claimed_amount)
+    if payload.discharge_date is not None:
+        if payload.discharge_date < claim.admission_date:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="discharge_date cannot be before admission_date.")
+        claim.discharge_date = payload.discharge_date
+    if payload.room_rent_per_day is not None:
+        claim.room_rent_per_day = payload.room_rent_per_day
+    if payload.documents:
+        claim.documents = list(claim.documents or []) + list(payload.documents)
+
+    eval_res = evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=claim.diagnosis,
+        procedure_category=claim.procedure_category,
+        is_ped_related=claim.is_ped_related,
+        is_specific_disease=claim.is_specific_disease,
+        admission_date=claim.admission_date,
+        discharge_date=claim.discharge_date,
+        room_rent_per_day=claim.room_rent_per_day,
+        claimed_amount=claim.claimed_amount,
+    )
+    breakdown = dict(eval_res["breakdown"])
+    breakdown["stage"] = "resubmitted"
+    claim.eligible_room_rent_per_day = eval_res["eligible_room_rent_per_day"]
+    claim.breakdown_json = breakdown
+    old_status = claim.status
+    claim.status = "under_review"
+
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        old_status,
+        "under_review",
+        user_id,
+        payload.note or "Claim resubmitted with updated details/documents.",
+    )
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status},
+        after_data={"status": "under_review", "claimed_amount": str(claim.claimed_amount)},
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def adjudicate_claim(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: ClaimAdjudicateRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.status not in ("submitted", "under_review", "preauth_approved"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Claim cannot be adjudicated from status '{claim.status}'.",
+        )
+
+    policy = _get_active_policy(db, tenant_id, claim.policy_id)
+    member = _get_policy_member(db, tenant_id, policy.id, claim.policy_member_id)
+
+    eval_res = evaluate_claim_rules(
+        policy,
+        member,
+        diagnosis=claim.diagnosis,
+        procedure_category=claim.procedure_category,
+        is_ped_related=claim.is_ped_related,
+        is_specific_disease=claim.is_specific_disease,
+        admission_date=claim.admission_date,
+        discharge_date=claim.discharge_date,
+        room_rent_per_day=claim.room_rent_per_day,
+        claimed_amount=claim.claimed_amount,
+    )
+    breakdown = dict(eval_res["breakdown"])
+    old_status = claim.status
+
+    if payload.decision == "reject":
+        if not payload.rejection_reason:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="rejection_reason is required when rejecting a claim.")
+        claim.approved_amount = Decimal("0.00")
+        claim.rejection_reason = payload.rejection_reason
+        claim.status = "rejected"
+        breakdown["stage"] = "rejected"
+        breakdown["is_partial"] = False
+        note = payload.note or f"Claim rejected: {payload.rejection_reason}"
+    else:
+        if not eval_res["eligible"]:
+            reasons = "; ".join(eval_res["blocking_reasons"])
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot approve claim because rule engine flagged blocking rules: {reasons}",
+            )
+        rec = eval_res["recommended_payable"]
+        appr = _q2(payload.approved_amount) if payload.approved_amount is not None else rec
+        if appr <= Decimal("0.00"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="approved_amount must be greater than 0.")
+        if appr > claim.claimed_amount:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="approved_amount cannot exceed claimed_amount.")
+        if appr > policy.remaining_sum_insured:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="approved_amount cannot exceed policy remaining_sum_insured.",
+            )
+        if payload.decision == "partial_approve" and appr >= claim.claimed_amount:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="partial_approve requires approved_amount < claimed_amount.",
+            )
+
+        is_partial = (payload.decision == "partial_approve") or (appr < claim.claimed_amount)
+        claim.approved_amount = appr
+        claim.status = "approved"
+        breakdown["stage"] = "approved"
+        breakdown["is_partial"] = is_partial
+        note = payload.note or (
+            f"Claim partially approved for {appr} (claimed {claim.claimed_amount})."
+            if is_partial
+            else f"Claim approved for {appr}."
+        )
+
+    claim.eligible_room_rent_per_day = eval_res["eligible_room_rent_per_day"]
+    claim.breakdown_json = breakdown
+
+    _record_timeline(db, tenant_id, claim.id, old_status, claim.status, user_id, note)
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status},
+        after_data={"status": claim.status, "approved_amount": str(claim.approved_amount)},
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def settle_claim(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    payload: ClaimSettleRequest,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Only 'approved' claims can be settled (current status: {claim.status}).",
+        )
+    if claim.approved_amount is None or claim.approved_amount <= Decimal("0.00"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Claim has no positive approved_amount.")
+
+    policy = _get_active_policy(db, tenant_id, claim.policy_id)
+    settled = _q2(payload.settled_amount) if payload.settled_amount is not None else _q2(claim.approved_amount)
+    if settled <= Decimal("0.00") or settled > claim.approved_amount:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="settled_amount must be > 0 and <= approved_amount.",
+        )
+    if settled > policy.remaining_sum_insured:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="settled_amount exceeds policy remaining_sum_insured.",
+        )
+
+    old_status = claim.status
+    old_rem_si = _q2(Decimal(str(policy.remaining_sum_insured)))
+    new_rem_si = _q2(old_rem_si - settled)
+
+    policy.remaining_sum_insured = new_rem_si
+    claim.settled_amount = settled
+    claim.settlement_reference = payload.settlement_reference
+    claim.status = "settled"
+
+    breakdown = dict(claim.breakdown_json or {})
+    breakdown["stage"] = "settled"
+    breakdown["settled_amount"] = str(settled)
+    breakdown["remaining_sum_insured_after_settlement"] = str(new_rem_si)
+    claim.breakdown_json = breakdown
+
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        old_status,
+        "settled",
+        user_id,
+        payload.note or f"Claim settled for {settled} (ref: {payload.settlement_reference}).",
+    )
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        before_data={"status": old_status, "remaining_sum_insured": str(old_rem_si)},
+        after_data={
+            "status": "settled",
+            "settled_amount": str(settled),
+            "settlement_reference": payload.settlement_reference,
+            "remaining_sum_insured": str(new_rem_si),
+        },
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim

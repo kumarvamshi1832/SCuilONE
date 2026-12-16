@@ -95,6 +95,7 @@ class InsPlanSuggestionResponse(BaseModel):
     breakdown_json: dict
     staff_note: str | None
     customer_decision: str
+    valid_until: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -210,6 +211,7 @@ class PortalInsSuggestionResponse(BaseModel):
     breakdown_json: dict
     staff_note: str | None
     customer_decision: str
+    valid_until: datetime | None = None
     plan: PortalInsSuggestionPlanDetails
     cashless_hospitals: list[PortalCashlessHospitalSummary] = Field(default_factory=list)
     created_at: datetime

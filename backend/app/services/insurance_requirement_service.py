@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import utcnow_naive
 from app.models.insurance import (
     InsCustomer,
     InsMember,
@@ -309,6 +310,7 @@ def suggest_plan(
         breakdown_json=_json_safe(quote["breakdown_json"]),
         staff_note=payload.staff_note,
         customer_decision="pending",
+        valid_until=utcnow_naive() + timedelta(days=30),
     )
     db.add(suggestion)
 
@@ -378,3 +380,44 @@ def list_suggestions(db: Session, tenant_id: UUID, requirement_id: UUID) -> list
         .order_by(InsPlanSuggestion.created_at.desc())
         .all()
     )
+
+
+def record_suggestion_decision(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    suggestion_id: UUID,
+    decision: str,
+) -> InsPlanSuggestion:
+    suggestion = (
+        db.query(InsPlanSuggestion)
+        .filter(
+            InsPlanSuggestion.id == suggestion_id,
+            InsPlanSuggestion.tenant_id == tenant_id,
+            InsPlanSuggestion.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not suggestion:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan suggestion not found.")
+
+    if decision == "interested" and suggestion.valid_until and utcnow_naive() > suggestion.valid_until:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This quote has expired and can no longer be accepted.",
+        )
+
+    prev = suggestion.customer_decision
+    suggestion.customer_decision = decision
+    log_audit(
+        db,
+        tenant_id,
+        user_id,
+        "UPDATE",
+        "ins_plan_suggestions",
+        suggestion.id,
+        f"Staff recorded customer decision ({prev} -> {decision}) on suggestion {suggestion.id}.",
+    )
+    db.commit()
+    db.refresh(suggestion)
+    return suggestion

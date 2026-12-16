@@ -78,6 +78,10 @@ role_permissions = {
         "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
         "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
         "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
+        "ins_proposal.view", "ins_proposal.create", "ins_proposal.update",
+        "ins_underwriting.view", "ins_underwriting.decide",
+        "ins_policy.view", "ins_policy.create", "ins_policy.update", "ins_policy.verify_payment",
+        "ins_claim.view", "ins_claim.create", "ins_claim.update", "ins_claim.adjudicate",
     ],
 
     "Tenant Admin": [
@@ -153,6 +157,10 @@ role_permissions = {
         "ins_lead.view", "ins_lead.create", "ins_lead.update", "ins_lead.delete",
         "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
         "ins_suggestion.view", "ins_suggestion.create", "ins_suggestion.update",
+        "ins_proposal.view", "ins_proposal.create", "ins_proposal.update",
+        "ins_underwriting.view", "ins_underwriting.decide",
+        "ins_policy.view", "ins_policy.create", "ins_policy.update", "ins_policy.verify_payment",
+        "ins_claim.view", "ins_claim.create", "ins_claim.update", "ins_claim.adjudicate",
     ],
 
     "Manager": [
@@ -355,6 +363,7 @@ role_permissions = {
         "ins_hospital.view", "ins_hospital.create", "ins_hospital.update", "ins_hospital.delete",
         "ins_commission.view", "ins_commission.create", "ins_commission.update", "ins_commission.delete",
         "ins_requirement.view", "ins_suggestion.view",
+        "ins_proposal.view", "ins_policy.view", "ins_claim.view",
     ],
 
     "sales_agent": [
@@ -372,6 +381,9 @@ role_permissions = {
         "ins_lead.view", "ins_lead.create", "ins_lead.update",
         "ins_requirement.view", "ins_requirement.create", "ins_requirement.update",
         "ins_suggestion.view", "ins_suggestion.create",
+        "ins_proposal.view", "ins_proposal.create", "ins_proposal.update",
+        "ins_policy.view", "ins_policy.create",
+        "ins_claim.view", "ins_claim.create",
     ],
 
     "underwriter": [
@@ -385,6 +397,8 @@ role_permissions = {
         "ins_condition.view", "ins_condition.create", "ins_condition.update", "ins_condition.delete",
         "ins_lead.view",
         "ins_requirement.view", "ins_suggestion.view",
+        "ins_proposal.view", "ins_underwriting.view", "ins_underwriting.decide",
+        "ins_policy.view", "ins_claim.view", "ins_claim.adjudicate",
     ],
 }
 
@@ -394,7 +408,7 @@ def seed_role_permissions_data(db) -> None:
         role = db.query(Role).filter(Role.name == role_name).first()
         if not role:
             continue
-        for permission_name in permission_names:
+        for permission_name in dict.fromkeys(permission_names):
             permission = db.query(Permission).filter(Permission.name == permission_name).first()
             if not permission:
                 continue

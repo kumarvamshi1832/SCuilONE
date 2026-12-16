@@ -217,6 +217,19 @@ permissions = [
     ("ins_suggestion.view", "View insurance plan suggestions"),
     ("ins_suggestion.create", "Create insurance plan suggestions"),
     ("ins_suggestion.update", "Update insurance plan suggestions"),
+    ("ins_proposal.view", "View insurance proposals"),
+    ("ins_proposal.create", "Create insurance proposals"),
+    ("ins_proposal.update", "Update and submit insurance proposals"),
+    ("ins_underwriting.view", "View insurance underwriting queue"),
+    ("ins_underwriting.decide", "Decide insurance underwriting proposals"),
+    ("ins_policy.view", "View insurance policies"),
+    ("ins_policy.create", "Create insurance policies"),
+    ("ins_policy.update", "Update insurance policies"),
+    ("ins_policy.verify_payment", "Verify manual insurance policy payments"),
+    ("ins_claim.view", "View insurance claims"),
+    ("ins_claim.create", "Submit insurance claims"),
+    ("ins_claim.update", "Update insurance claims"),
+    ("ins_claim.adjudicate", "Adjudicate and settle insurance claims"),
 ]
 
 
