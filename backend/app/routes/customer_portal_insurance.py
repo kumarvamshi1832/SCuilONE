@@ -379,3 +379,65 @@ def respond_portal_proposal_terms(
     tenant_id, _, contact_id = _portal_ctx(portal)
     assert_tenant_modules_enabled(db, tenant_id, ("customers",))
     return svc.respond_portal_proposal_terms(db, tenant_id, contact_id, proposal_id, payload)
+
+
+# ─── Day 4 Phase 5: Customer Portal Renewals Due & Endorsements ──────────────
+from datetime import date as _date  # noqa: E402
+from app.schemas.insurance_day3 import InsRenewalDueItem  # noqa: E402
+from app.schemas.insurance_day4 import (  # noqa: E402
+    InsPolicyEndorsementCreate,
+    InsPolicyEndorsementResponse,
+)
+
+
+@router.get(
+    "/renewals-due",
+    response_model=list[InsRenewalDueItem],
+)
+@limiter.limit("60/minute")
+def list_portal_renewals_due(
+    request: Request,
+    response: Response,
+    days: int = Query(default=30, ge=0, le=365),
+    as_of: _date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.list_portal_renewals_due(db, tenant_id, contact_id, days=days, as_of=as_of)
+
+
+@router.get(
+    "/endorsements",
+    response_model=list[InsPolicyEndorsementResponse],
+)
+@limiter.limit("60/minute")
+def list_portal_endorsements(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.list_portal_endorsements(db, tenant_id, contact_id)
+
+
+@router.post(
+    "/policies/{policy_id}/endorsements",
+    response_model=InsPolicyEndorsementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("30/minute")
+def create_portal_endorsement(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: InsPolicyEndorsementCreate,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, portal_user_id, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    return svc.create_portal_endorsement(db, tenant_id, contact_id, portal_user_id, policy_id, payload)

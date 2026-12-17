@@ -82,6 +82,9 @@ role_permissions = {
         "ins_underwriting.view", "ins_underwriting.decide",
         "ins_policy.view", "ins_policy.create", "ins_policy.update", "ins_policy.verify_payment",
         "ins_claim.view", "ins_claim.create", "ins_claim.update", "ins_claim.adjudicate",
+        "ins_commission.payout",
+        "ins_endorsement.view", "ins_endorsement.create", "ins_endorsement.decide",
+        "ins_analytics.view",
     ],
 
     "Tenant Admin": [
@@ -161,6 +164,9 @@ role_permissions = {
         "ins_underwriting.view", "ins_underwriting.decide",
         "ins_policy.view", "ins_policy.create", "ins_policy.update", "ins_policy.verify_payment",
         "ins_claim.view", "ins_claim.create", "ins_claim.update", "ins_claim.adjudicate",
+        "ins_commission.payout",
+        "ins_endorsement.view", "ins_endorsement.create", "ins_endorsement.decide",
+        "ins_analytics.view",
     ],
 
     "Manager": [
@@ -384,6 +390,7 @@ role_permissions = {
         "ins_proposal.view", "ins_proposal.create", "ins_proposal.update",
         "ins_policy.view", "ins_policy.create",
         "ins_claim.view", "ins_claim.create",
+        "ins_endorsement.view", "ins_endorsement.create",
     ],
 
     "underwriter": [
@@ -399,6 +406,7 @@ role_permissions = {
         "ins_requirement.view", "ins_suggestion.view",
         "ins_proposal.view", "ins_underwriting.view", "ins_underwriting.decide",
         "ins_policy.view", "ins_claim.view", "ins_claim.adjudicate",
+        "ins_endorsement.view", "ins_analytics.view",
     ],
 }
 

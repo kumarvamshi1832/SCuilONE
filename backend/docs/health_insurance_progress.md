@@ -20,3 +20,37 @@
 - Added `app/schemas/insurance_day3.py`, `app/services/insurance_proposal_service.py`, `app/routes/insurance_proposals.py`, `tests/test_insurance_day3_proposals.py`; registered in `app/main.py` and `tests/conftest.py`.
 - Rules: proposal from `interested` unexpired suggestion only (`INSP-...`), document upload, `draft -> submitted -> under_review -> more_info_requested -> approved / rejected`, deterministic `Decimal` loading recalculation, exclusions, audit logs.
 - Verified: `tests/test_insurance_day3_proposals.py` (2 passed).
+
+## Day 3 — Phase 3 (Policy Issuance, Payment Verification, Documents & Free-Look Cancel) — DONE (pending Windows pytest)
+- Added Phase 3 schemas in `app/schemas/insurance_day3.py`, `app/services/insurance_policy_service.py`, `app/routes/insurance_policies.py`, and registered router in `app/main.py` and `tests/conftest.py`.
+- Features: policy issuance from approved proposal (`INSPOL-...`), `InsPolicyMember` + conditions snapshot, `start_date`/`end_date`/`free_look_end_date` (+15 days), nominee details, policy document upload, manual payment entry + finance verification (`verified -> active` / `rejected`), and 15-day free-look cancellation.
+- Added `tests/test_insurance_day3_policies.py`.
+- **Day 3 Phase 4 (Claims, Rule Engine & Timeline)**:
+  - Implemented deterministic Claim Rule Engine (`evaluate_claim_rules`, `Decimal` `ROUND_HALF_UP`, no AI) in `app/services/insurance_claim_service.py`: policy period/active check, initial/PED/specific-disease waiting periods, exclusions match, room rent cap + proportionate deduction, procedure sub-limits, age-based co-pay, and remaining sum insured cap.
+  - Added Cashless (`preauth` -> `preauth-decision` -> `final-bill` -> `adjudicate` -> `settle`) and Reimbursement (`reimbursement` -> `query` / `resubmit` -> `adjudicate` -> `settle`) flows plus `rule-preview` and `GET /{claim_id}/timeline` (`InsClaimStatusHistory`) in `app/routes/insurance_claims.py`.
+  - Registered `insurance_claims_router` in `app/main.py` and `tests/conftest.py`; added `tests/test_insurance_day3_claims.py`.
+- **Day 3 Phase 5 (Customer Portal Day 3, Tests & Swagger Docs)**:
+  - Extended `app/services/insurance_portal_service.py` and `app/routes/customer_portal_insurance.py` with customer-scoped proposals, policies + documents, 15-day free-look cancel, reimbursement claim submission/resubmission, and claim status timeline.
+  - Added `tests/test_insurance_day3_portal.py` and `docs/health_insurance_day3_swagger.md`.
+
+## Day 3 Enhancements (Top-Up Deductible, Loading Reason, Customer Terms & Free-Look Refund) — DONE (pending Windows alembic & pytest)
+- Migration `a1f001000006` (`alembic/versions/a1f001000006_insurance_day3_enhancements.py`, revises `a1f001000005`):
+  - Added `deductible_amount` (`Numeric(14, 2)`) on `ins_plans` & `ins_policies`.
+  - Added `loading_reason`, `customer_acceptance_status` (`pending|accepted|declined`), `customer_accepted_at` on `ins_proposals`.
+  - Added `refund_status` (`not_applicable|pending|processed`), `refund_amount`, `refund_mode`, `refund_reference`, `refunded_at` on `ins_policies`.
+- Implemented in `insurance_proposal_service.py`, `insurance_portal_service.py`, `insurance_policy_service.py`, `insurance_claim_service.py`, `insurance_proposals.py`, `insurance_policies.py`, `customer_portal_insurance.py`.
+- Added `tests/test_insurance_day3_enhancements.py`.
+
+## Day 4 — Phase 1 (Models, Migration `a1f001000007`, RBAC Permissions) — DONE (pending Windows alembic & pytest)
+- Migration `a1f001000007` (`alembic/versions/a1f001000007_insurance_day4_foundation.py`, revises `a1f001000006`):
+  - Added `selected_riders` (`JSONB`) on `ins_proposals` and `ins_policies`.
+  - Added `renewal_of_policy_id`, `cumulative_bonus_percent`, `grace_period_end_date`, and `'lapsed'` status on `ins_policies`.
+  - Created `ins_commission_ledger` (`InsCommissionLedger`) and `ins_policy_endorsements` (`InsPolicyEndorsement`).
+- Seeded Day 4 RBAC permissions: `ins_commission.payout`, `ins_endorsement.{view,create,decide}`, `ins_analytics.view`.
+- Added `tests/test_insurance_day4_phase1.py`.
+
+## Day 4 — Phase 2 (Rider-to-Policy Snapshot, Claim Waiver & Missing Room-Rent Warning) — DONE (pending Windows pytest)
+- Copied `breakdown_json["riders"]` into `InsProposal.selected_riders` (`insurance_proposal_service.py`) and `InsPolicy.selected_riders` (`insurance_policy_service.py`).
+- Exposed `selected_riders` on `InsProposalResponse` and `InsPolicyResponse` (`insurance_day3.py`).
+- Updated `evaluate_claim_rules` (`insurance_claim_service.py`) with `_has_room_rent_waiver_rider` to bypass room-rent cap & proportionate deduction when active, and flag `room_rent_missing_warning` + `warnings` when `room_rent_per_day` is omitted on a capped policy.
+- Added `tests/test_insurance_day4_phase2.py`.

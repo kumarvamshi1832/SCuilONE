@@ -1,3 +1,4 @@
+"""Health Insurance foundation models (ins_* prefix, SoftDeleteMixin, Decimal money/percentages)."""
 from __future__ import annotations
 
 import uuid
@@ -662,6 +663,7 @@ class InsProposal(SoftDeleteMixin, Base):
     medical_declaration: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     documents: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     exclusions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    selected_riders: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     underwriting_status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="draft", server_default="draft"
     )
@@ -683,7 +685,7 @@ class InsPolicy(SoftDeleteMixin, Base):
     __tablename__ = "ins_policies"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('pending_payment', 'active', 'grace_period', 'expired', 'cancelled')",
+            "status IN ('pending_payment', 'active', 'grace_period', 'lapsed', 'expired', 'cancelled')",
             name="ck_ins_policies_status",
         ),
         CheckConstraint(
@@ -698,6 +700,7 @@ class InsPolicy(SoftDeleteMixin, Base):
         CheckConstraint("deductible_amount >= 0", name="ck_ins_policies_deductible"),
         CheckConstraint("refund_status IN ('not_applicable', 'pending', 'processed')", name="ck_ins_policies_refund_status"),
         CheckConstraint("refund_amount IS NULL OR refund_amount >= 0", name="ck_ins_policies_refund_amt"),
+        CheckConstraint("cumulative_bonus_percent >= 0 AND cumulative_bonus_percent <= 100", name="ck_ins_policies_cb_pct"),
         Index(
             "uq_ins_policies_tenant_number_active",
             "tenant_id",
@@ -738,6 +741,12 @@ class InsPolicy(SoftDeleteMixin, Base):
     agency_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("agencies.id", ondelete="SET NULL"), nullable=True
     )
+    renewal_of_policy_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_policies.id", ondelete="SET NULL"), nullable=True
+    )
+    cumulative_bonus_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
     sum_insured: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     remaining_sum_insured: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     total_premium: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
@@ -745,6 +754,7 @@ class InsPolicy(SoftDeleteMixin, Base):
         Numeric(5, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
     )
     exclusions: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    selected_riders: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     sub_limits: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     deductible_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     copay_percent: Mapped[Decimal] = mapped_column(
@@ -760,6 +770,7 @@ class InsPolicy(SoftDeleteMixin, Base):
     start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     free_look_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    grace_period_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     nominee_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     nominee_relation: Mapped[str | None] = mapped_column(String(50), nullable=True)
     nominee_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -936,5 +947,120 @@ class InsClaimStatusHistory(SoftDeleteMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class InsCommissionLedger(SoftDeleteMixin, Base):
+    """Earned commission ledger entry created when a policy payment is verified."""
+
+    __tablename__ = "ins_commission_ledger"
+    __table_args__ = (
+        CheckConstraint("commission_type IN ('new', 'renewal')", name="ck_ins_comm_ledger_type"),
+        CheckConstraint("premium_amount >= 0", name="ck_ins_comm_ledger_prem"),
+        CheckConstraint("commission_percent >= 0 AND commission_percent <= 100", name="ck_ins_comm_ledger_pct"),
+        CheckConstraint("commission_amount >= 0", name="ck_ins_comm_ledger_amt"),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'paid', 'rejected')",
+            name="ck_ins_comm_ledger_status",
+        ),
+        Index(
+            "uq_ins_comm_ledger_payment_active",
+            "payment_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_ins_comm_ledger_tenant_status", "tenant_id", "status"),
+        Index("ix_ins_comm_ledger_tenant_agency", "tenant_id", "agency_id"),
+        Index("ix_ins_comm_ledger_tenant_policy", "tenant_id", "policy_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_policies.id", ondelete="CASCADE"), nullable=False
+    )
+    payment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_policy_payments.id", ondelete="CASCADE"), nullable=False
+    )
+    agency_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agencies.id", ondelete="SET NULL"), nullable=True
+    )
+    agent_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    commission_rule_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_agency_plan_commissions.id", ondelete="SET NULL"), nullable=True
+    )
+    commission_type: Mapped[str] = mapped_column(String(20), nullable=False, default="new", server_default="new")
+    premium_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    commission_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    commission_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", server_default="pending")
+    payout_mode: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    payout_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class InsPolicyEndorsement(SoftDeleteMixin, Base):
+    """Mid-term policy endorsement request (nominee update, add member, contact update)."""
+
+    __tablename__ = "ins_policy_endorsements"
+    __table_args__ = (
+        CheckConstraint(
+            "endorsement_type IN ('update_nominee', 'add_member', 'contact_update')",
+            name="ck_ins_endorsement_type",
+        ),
+        CheckConstraint("pro_rata_premium >= 0", name="ck_ins_endorsement_prorata"),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected')",
+            name="ck_ins_endorsement_status",
+        ),
+        Index(
+            "uq_ins_endorsement_tenant_number_active",
+            "tenant_id",
+            "endorsement_number",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_ins_endorsement_tenant_policy", "tenant_id", "policy_id"),
+        Index("ix_ins_endorsement_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_policies.id", ondelete="CASCADE"), nullable=False
+    )
+    endorsement_number: Mapped[str] = mapped_column(String(60), nullable=False)
+    endorsement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    request_data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    pro_rata_premium: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00"), server_default="0.00"
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", server_default="pending")
+    requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    requested_by_portal_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customer_portal_users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decision_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)

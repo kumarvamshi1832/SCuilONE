@@ -67,6 +67,7 @@ class InsProposalResponse(BaseModel):
     medical_declaration: dict
     documents: list
     exclusions: list
+    selected_riders: list = Field(default_factory=list)
     underwriting_status: str
     loading_reason: str | None
     underwriter_notes: str | None
@@ -175,11 +176,14 @@ class InsPolicyResponse(BaseModel):
     plan_id: UUID
     deal_id: UUID | None
     agency_id: UUID | None
+    renewal_of_policy_id: UUID | None = None
+    cumulative_bonus_percent: Decimal = Decimal("0.00")
     sum_insured: Decimal
     remaining_sum_insured: Decimal
     total_premium: Decimal
     loading_percent: Decimal
     exclusions: list
+    selected_riders: list = Field(default_factory=list)
     deductible_amount: Decimal
     sub_limits: dict | None
     copay_percent: Decimal
@@ -193,6 +197,7 @@ class InsPolicyResponse(BaseModel):
     start_date: date | None
     end_date: date | None
     free_look_end_date: date | None
+    grace_period_end_date: date | None = None
     nominee_name: str | None
     nominee_relation: str | None
     nominee_phone: str | None
@@ -227,6 +232,9 @@ class ClaimRulePreviewRequest(BaseModel):
     admission_date: date
     discharge_date: date | None = None
     room_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_days: int | None = Field(default=None, ge=1)
+    is_accident: bool = False
     claimed_amount: Decimal = Field(..., gt=Decimal("0"))
 
 
@@ -249,6 +257,9 @@ class CashlessPreauthCreate(BaseModel):
     is_specific_disease: bool = False
     admission_date: date
     room_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_days: int | None = Field(default=None, ge=1)
+    is_accident: bool = False
     preauth_amount: Decimal = Field(..., gt=Decimal("0"))
     documents: list[dict] = Field(default_factory=list)
 
@@ -263,6 +274,9 @@ class PreauthDecisionRequest(BaseModel):
 class CashlessFinalBillRequest(BaseModel):
     discharge_date: date
     room_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_days: int | None = Field(default=None, ge=1)
+    is_accident: bool | None = None
     claimed_amount: Decimal = Field(..., gt=Decimal("0"))
     documents: list[dict] = Field(default_factory=list)
     note: str | None = None
@@ -279,6 +293,9 @@ class ReimbursementClaimCreate(BaseModel):
     admission_date: date
     discharge_date: date | None = None
     room_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_days: int | None = Field(default=None, ge=1)
+    is_accident: bool = False
     claimed_amount: Decimal = Field(..., gt=Decimal("0"))
     documents: list[dict] = Field(..., min_length=1)
 
@@ -291,6 +308,9 @@ class ClaimResubmitRequest(BaseModel):
     claimed_amount: Decimal | None = Field(default=None, gt=Decimal("0"))
     discharge_date: date | None = None
     room_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_rent_per_day: Decimal | None = Field(default=None, ge=Decimal("0"))
+    icu_days: int | None = Field(default=None, ge=1)
+    is_accident: bool | None = None
     documents: list[dict] = Field(default_factory=list)
     note: str | None = None
 
@@ -367,3 +387,29 @@ class InsPolicyRefundRequest(BaseModel):
     refund_mode: PaymentModeLiteral
     refund_reference: str = Field(..., min_length=2, max_length=120)
     notes: str | None = None
+
+
+# ─── Day 4 Phase 3: Renewals, Grace Period & Cumulative Bonus (NCB) ───────────
+class InsPolicyRenewRequest(BaseModel):
+    renewal_date: date | None = None
+    tenure_years: int = Field(default=1, ge=1, le=5)
+    ncb_increment_percent: Decimal = Field(default=Decimal("10.00"), ge=Decimal("0"), le=Decimal("50"))
+    max_ncb_percent: Decimal = Field(default=Decimal("50.00"), ge=Decimal("0"), le=Decimal("100"))
+    nominee_name: str | None = Field(default=None, max_length=200)
+    nominee_relation: str | None = Field(default=None, max_length=50)
+    nominee_phone: str | None = Field(default=None, max_length=30)
+
+
+class InsRenewalDueItem(BaseModel):
+    policy_id: UUID
+    policy_number: str
+    customer_id: UUID
+    plan_id: UUID
+    status: str
+    end_date: date
+    grace_period_end_date: date
+    days_to_expiry: int
+    in_grace_period: bool
+    sum_insured: Decimal
+    cumulative_bonus_percent: Decimal
+    total_premium: Decimal

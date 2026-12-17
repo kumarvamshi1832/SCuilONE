@@ -1,5 +1,7 @@
+"""Tenant-side Health Insurance Policies, Payments & Free-Look Cancel routes (Day 3 Phase 3)."""
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -19,7 +21,9 @@ from app.schemas.insurance_day3 import (
     InsPolicyPaymentResponse,
     InsPolicyPaymentVerifyRequest,
     InsPolicyRefundRequest,
+    InsPolicyRenewRequest,
     InsPolicyResponse,
+    InsRenewalDueItem,
 )
 from app.services import insurance_policy_service as svc
 
@@ -72,6 +76,26 @@ def list_policies(
         page=page,
         page_size=page_size,
     )
+
+
+@router.get(
+    "/renewals-due",
+    response_model=PaginatedResponse[InsRenewalDueItem],
+    dependencies=[Depends(require_permission("ins_policy.view"))],
+)
+@limiter.limit("60/minute")
+def list_renewals_due(
+    request: Request,
+    response: Response,
+    days: int = Query(default=30, ge=0, le=365),
+    as_of: date | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    return svc.list_renewals_due(db, tenant_id, days=days, as_of=as_of, page=page, page_size=page_size)
 
 
 @router.get(
@@ -216,3 +240,22 @@ def record_policy_refund(
 ):
     tenant_id, user_id = _tenant_user(current_user)
     return svc.record_policy_refund(db, tenant_id, user_id, policy_id, payload)
+
+
+@router.post(
+    "/{policy_id}/renew",
+    response_model=InsPolicyResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("ins_policy.create"))],
+)
+@limiter.limit("30/minute")
+def renew_policy(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: InsPolicyRenewRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    return svc.renew_policy(db, tenant_id, user_id, policy_id, payload)

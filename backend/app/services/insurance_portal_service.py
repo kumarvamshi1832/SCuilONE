@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 import math
 from uuid import UUID
 
@@ -646,3 +647,105 @@ def respond_portal_proposal_terms(
     return proposal_svc.respond_proposal_terms(
         db, tenant_id, None, proposal_id, payload.decision, payload.note
     )
+
+
+# ─── Day 4 Phase 5: Customer Portal Renewals Due & Endorsements ──────────────
+def list_portal_renewals_due(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    *,
+    days: int = 30,
+    as_of: date | None = None,
+) -> list[dict]:
+    from datetime import timedelta as _td
+    from app.models.insurance import InsPolicy as _InsPolicy
+
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    today = as_of or date.today()
+    horizon = today + _td(days=days)
+    rows = (
+        db.query(_InsPolicy)
+        .filter(
+            _InsPolicy.tenant_id == tenant_id,
+            _InsPolicy.customer_id == customer.id,
+            _InsPolicy.deleted_at.is_(None),
+            _InsPolicy.is_free_look_cancel.is_(False),
+            _InsPolicy.status.in_(["active", "grace_period"]),
+            _InsPolicy.end_date.isnot(None),
+            _InsPolicy.end_date <= horizon,
+        )
+        .order_by(_InsPolicy.end_date.asc())
+        .all()
+    )
+    out = []
+    for p in rows:
+        grace_end = p.grace_period_end_date or (p.end_date + _td(days=30))
+        if grace_end < today:
+            continue
+        out.append(
+            {
+                "policy_id": p.id,
+                "policy_number": p.policy_number,
+                "customer_id": p.customer_id,
+                "plan_id": p.plan_id,
+                "status": p.status,
+                "end_date": p.end_date,
+                "grace_period_end_date": grace_end,
+                "days_to_expiry": (p.end_date - today).days,
+                "in_grace_period": today > p.end_date,
+                "sum_insured": p.sum_insured,
+                "cumulative_bonus_percent": p.cumulative_bonus_percent,
+                "total_premium": p.total_premium,
+            }
+        )
+    return out
+
+
+def list_portal_endorsements(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+) -> list:
+    from app.models.insurance import InsPolicy as _InsPolicy, InsPolicyEndorsement as _End
+
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    return (
+        db.query(_End)
+        .join(_InsPolicy, _InsPolicy.id == _End.policy_id)
+        .filter(
+            _End.tenant_id == tenant_id,
+            _InsPolicy.tenant_id == tenant_id,
+            _InsPolicy.customer_id == customer.id,
+            _End.deleted_at.is_(None),
+        )
+        .order_by(_End.created_at.desc())
+        .all()
+    )
+
+
+def create_portal_endorsement(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    portal_user_id: UUID,
+    policy_id: UUID,
+    payload,
+):
+    from app.models.insurance import InsPolicy as _InsPolicy
+    from app.services.insurance_day4_service import create_endorsement
+
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(_InsPolicy)
+        .filter(
+            _InsPolicy.id == policy_id,
+            _InsPolicy.tenant_id == tenant_id,
+            _InsPolicy.customer_id == customer.id,
+            _InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+    return create_endorsement(db, tenant_id, None, policy.id, payload, portal_user_id=portal_user_id)

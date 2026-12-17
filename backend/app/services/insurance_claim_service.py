@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar
 import math
+import re
 import uuid
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
@@ -136,6 +137,53 @@ def _record_timeline(
     return entry
 
 
+def _has_room_rent_waiver_rider(policy: InsPolicy) -> bool:
+    """Return True if the policy has an active Room Rent Waiver rider snapshot."""
+    riders = getattr(policy, "selected_riders", None) or []
+    for r in riders:
+        if not isinstance(r, dict):
+            continue
+        code = str(r.get("rider_code") or "").strip().lower()
+        name = str(r.get("name") or r.get("rider_name") or "").strip().lower()
+        combined = f"{code} {name}".replace("_", " ").replace("-", " ")
+        if "room rent" in combined and "waiver" in combined:
+            return True
+        if "no room rent" in combined:
+            return True
+    return False
+
+
+def _exclusion_matches(excl_str: str, text: str) -> bool:
+    cleaned = excl_str.strip()
+    if not cleaned or not text:
+        return False
+    pattern = re.escape(cleaned)
+    if re.match(r"^\w", cleaned):
+        pattern = r"\b" + pattern
+    if re.search(r"\w$", cleaned):
+        pattern = pattern + r"\b"
+    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+
+
+def _stored_decimal(raw) -> Decimal | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return Decimal(str(raw))
+    except Exception:
+        return None
+
+
+def _stored_int(raw) -> int | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        val = int(raw)
+        return val if val >= 1 else None
+    except Exception:
+        return None
+
+
 def evaluate_claim_rules(
     policy: InsPolicy,
     member: InsPolicyMember,
@@ -148,10 +196,14 @@ def evaluate_claim_rules(
     discharge_date: date | None,
     room_rent_per_day: Decimal | None,
     claimed_amount: Decimal,
+    icu_rent_per_day: Decimal | None = None,
+    icu_days: int | None = None,
+    is_accident: bool = False,
 ) -> dict:
     """Deterministic health insurance claim rule engine (no AI, exact Decimal math)."""
     claimed = _q2(Decimal(str(claimed_amount)))
     blocking_reasons: list[str] = []
+    initial_wait_waived_for_accident = False
 
     if policy.status != "active" or policy.is_free_look_cancel:
         blocking_reasons.append(f"Policy is not active (status={policy.status}).")
@@ -168,13 +220,16 @@ def evaluate_claim_rules(
         if discharge_date is not None and discharge_date < admission_date:
             blocking_reasons.append("Discharge date cannot be before admission date.")
 
-        # Waiting periods
+        # Waiting periods (accident waives initial waiting period only; PED & specific disease still apply)
         days_since_start = (admission_date - policy.start_date).days
         if days_since_start < int(policy.initial_waiting_days or 0):
-            blocking_reasons.append(
-                f"Initial waiting period of {policy.initial_waiting_days} days not completed "
-                f"({days_since_start} days elapsed)."
-            )
+            if is_accident:
+                initial_wait_waived_for_accident = True
+            else:
+                blocking_reasons.append(
+                    f"Initial waiting period of {policy.initial_waiting_days} days not completed "
+                    f"({days_since_start} days elapsed)."
+                )
 
         if is_ped_related:
             ped_clear_date = _add_months(policy.start_date, int(policy.ped_waiting_months or 0))
@@ -192,16 +247,16 @@ def evaluate_claim_rules(
                     f"ends on {spec_clear_date.isoformat()}."
                 )
 
-    # Exclusions check
-    diag_lower = (diagnosis or "").strip().lower()
-    proc_lower = (procedure_category or "").strip().lower()
+    # Exclusions check (whole-word, case-insensitive)
+    diag_text = (diagnosis or "").strip()
+    proc_text = (procedure_category or "").strip()
+    proc_lower = proc_text.lower()
     matched_exclusions: list[str] = []
     for excl in policy.exclusions or []:
         excl_str = str(excl).strip()
         if not excl_str:
             continue
-        excl_low = excl_str.lower()
-        if excl_low in diag_lower or (proc_lower and excl_low in proc_lower):
+        if _exclusion_matches(excl_str, diag_text) or (proc_text and _exclusion_matches(excl_str, proc_text)):
             matched_exclusions.append(excl_str)
     if matched_exclusions:
         blocking_reasons.append(f"Claim matches policy exclusions: {', '.join(matched_exclusions)}.")
@@ -211,19 +266,34 @@ def evaluate_claim_rules(
     if rem_si <= Decimal("0.00"):
         blocking_reasons.append("Remaining sum insured is exhausted (0.00).")
 
-    # Room rent cap & proportionate deduction
+    # Room rent cap, waiver rider & missing-room-rent warning
+    warnings: list[str] = []
+    room_rent_waiver_applied = _has_room_rent_waiver_rider(policy)
+    room_rent_missing_warning = False
+
     eligible_room_rent: Decimal | None = None
-    if policy.room_rent_cap_percent is not None and Decimal(str(policy.room_rent_cap_percent)) > Decimal("0"):
+    if (
+        not room_rent_waiver_applied
+        and policy.room_rent_cap_percent is not None
+        and Decimal(str(policy.room_rent_cap_percent)) > Decimal("0")
+    ):
         eligible_room_rent = _q2(
             Decimal(str(policy.sum_insured)) * Decimal(str(policy.room_rent_cap_percent)) / Decimal("100")
         )
+        if room_rent_per_day is None:
+            room_rent_missing_warning = True
+            warnings.append(
+                "room_rent_per_day is not entered for a policy with a room rent cap. "
+                "Verify the itemized hospital bill or raise a query before approving."
+            )
 
     room_rent_deduction = Decimal("0.00")
     proportionate_ratio: Decimal | None = None
     after_room_rent = claimed
 
     if (
-        room_rent_per_day is not None
+        not room_rent_waiver_applied
+        and room_rent_per_day is not None
         and eligible_room_rent is not None
         and Decimal(str(room_rent_per_day)) > eligible_room_rent
         and Decimal(str(room_rent_per_day)) > Decimal("0")
@@ -243,17 +313,51 @@ def evaluate_claim_rules(
             room_rent_deduction = min(claimed, excess_total)
             after_room_rent = _q2(claimed - room_rent_deduction)
 
+    # ICU rent cap & missing-ICU warning (daily cap = sum_insured * icu_cap_percent / 100)
+    eligible_icu_rent: Decimal | None = None
+    icu_missing_warning = False
+    icu_deduction = Decimal("0.00")
+    icu_deduction_mode: str | None = None
+    after_icu = after_room_rent
+
+    if policy.icu_cap_percent is not None and Decimal(str(policy.icu_cap_percent)) > Decimal("0"):
+        eligible_icu_rent = _q2(
+            Decimal(str(policy.sum_insured)) * Decimal(str(policy.icu_cap_percent)) / Decimal("100")
+        )
+        if icu_rent_per_day is None:
+            icu_missing_warning = True
+            warnings.append(
+                "icu_rent_per_day is not entered for a policy with an ICU cap. "
+                "Verify the itemized hospital bill or raise a query before approving."
+            )
+        elif Decimal(str(icu_rent_per_day)) > eligible_icu_rent and Decimal(str(icu_rent_per_day)) > Decimal("0"):
+            actual_icu = _q2(Decimal(str(icu_rent_per_day)))
+            if icu_days is not None and int(icu_days) >= 1:
+                excess_icu = _q2((actual_icu - eligible_icu_rent) * Decimal(int(icu_days)))
+                icu_deduction = min(after_room_rent, excess_icu)
+                after_icu = _q2(after_room_rent - icu_deduction)
+                icu_deduction_mode = "excess_per_day"
+            elif policy.proportionate_deduction:
+                after_icu = _q2(after_room_rent * eligible_icu_rent / actual_icu)
+                icu_deduction = _q2(after_room_rent - after_icu)
+                icu_deduction_mode = "proportionate"
+            else:
+                excess_icu = _q2(actual_icu - eligible_icu_rent)
+                icu_deduction = min(after_room_rent, excess_icu)
+                after_icu = _q2(after_room_rent - icu_deduction)
+                icu_deduction_mode = "excess_per_day"
+
     # Procedure sub-limits
     sub_limit_cap: Decimal | None = None
     sub_limit_deduction = Decimal("0.00")
-    after_sub_limit = after_room_rent
+    after_sub_limit = after_icu
     if proc_lower and isinstance(policy.sub_limits, dict):
         for k, v in policy.sub_limits.items():
             if str(k).strip().lower() == proc_lower and v is not None:
                 sub_limit_cap = _q2(Decimal(str(v)))
                 break
-        if sub_limit_cap is not None and after_room_rent > sub_limit_cap:
-            sub_limit_deduction = _q2(after_room_rent - sub_limit_cap)
+        if sub_limit_cap is not None and after_icu > sub_limit_cap:
+            sub_limit_deduction = _q2(after_icu - sub_limit_cap)
             after_sub_limit = sub_limit_cap
 
     # Top-Up Deductible
@@ -293,6 +397,9 @@ def evaluate_claim_rules(
     breakdown = {
         "eligible": eligible,
         "blocking_reasons": blocking_reasons,
+        "warnings": warnings,
+        "room_rent_waiver_applied": room_rent_waiver_applied,
+        "room_rent_missing_warning": room_rent_missing_warning,
         "claimed_amount": str(claimed),
         "eligible_room_rent_per_day": str(eligible_room_rent) if eligible_room_rent is not None else None,
         "actual_room_rent_per_day": str(_q2(Decimal(str(room_rent_per_day)))) if room_rent_per_day is not None else None,
@@ -300,8 +407,17 @@ def evaluate_claim_rules(
             room_rent_deduction > Decimal("0.00") and policy.proportionate_deduction
         ),
         "proportionate_ratio": str(proportionate_ratio) if proportionate_ratio is not None else None,
+        "is_accident": bool(is_accident),
+        "initial_waiting_waived_for_accident": initial_wait_waived_for_accident,
         "room_rent_deduction": str(room_rent_deduction),
         "after_room_rent": str(after_room_rent),
+        "icu_missing_warning": icu_missing_warning,
+        "eligible_icu_rent_per_day": str(eligible_icu_rent) if eligible_icu_rent is not None else None,
+        "actual_icu_rent_per_day": str(_q2(Decimal(str(icu_rent_per_day)))) if icu_rent_per_day is not None else None,
+        "icu_days": int(icu_days) if icu_days is not None else None,
+        "icu_deduction_mode": icu_deduction_mode,
+        "icu_deduction": str(icu_deduction),
+        "after_icu": str(after_icu),
         "sub_limit_cap": str(sub_limit_cap) if sub_limit_cap is not None else None,
         "sub_limit_deduction": str(sub_limit_deduction),
         "after_sub_limit": str(after_sub_limit),
@@ -346,6 +462,9 @@ def preview_claim_rules(
         discharge_date=payload.discharge_date,
         room_rent_per_day=payload.room_rent_per_day,
         claimed_amount=payload.claimed_amount,
+        icu_rent_per_day=payload.icu_rent_per_day,
+        icu_days=payload.icu_days,
+        is_accident=payload.is_accident,
     )
 
 
@@ -431,6 +550,9 @@ def submit_cashless_preauth(
         discharge_date=None,
         room_rent_per_day=payload.room_rent_per_day,
         claimed_amount=preauth_amt,
+        icu_rent_per_day=payload.icu_rent_per_day,
+        icu_days=payload.icu_days,
+        is_accident=payload.is_accident,
     )
     breakdown = dict(eval_res["breakdown"])
     breakdown["stage"] = "preauth_requested"
@@ -581,6 +703,11 @@ def submit_cashless_final_bill(
     final_claimed = _q2(payload.claimed_amount)
     room_rent = payload.room_rent_per_day if payload.room_rent_per_day is not None else claim.room_rent_per_day
 
+    prev_bd = claim.breakdown_json if isinstance(claim.breakdown_json, dict) else {}
+    icu_rent = payload.icu_rent_per_day if payload.icu_rent_per_day is not None else _stored_decimal(prev_bd.get("actual_icu_rent_per_day"))
+    icu_d = payload.icu_days if payload.icu_days is not None else _stored_int(prev_bd.get("icu_days"))
+    is_acc = payload.is_accident if payload.is_accident is not None else bool(prev_bd.get("is_accident", False))
+
     eval_res = evaluate_claim_rules(
         policy,
         member,
@@ -592,6 +719,9 @@ def submit_cashless_final_bill(
         discharge_date=payload.discharge_date,
         room_rent_per_day=room_rent,
         claimed_amount=final_claimed,
+        icu_rent_per_day=icu_rent,
+        icu_days=icu_d,
+        is_accident=is_acc,
     )
     breakdown = dict(eval_res["breakdown"])
     breakdown["stage"] = "final_bill_submitted"
@@ -672,6 +802,9 @@ def submit_reimbursement_claim(
         discharge_date=payload.discharge_date,
         room_rent_per_day=payload.room_rent_per_day,
         claimed_amount=claimed,
+        icu_rent_per_day=payload.icu_rent_per_day,
+        icu_days=payload.icu_days,
+        is_accident=payload.is_accident,
     )
     breakdown = dict(eval_res["breakdown"])
     breakdown["stage"] = "reimbursement_submitted"
@@ -791,6 +924,11 @@ def resubmit_queried_claim(
     if payload.documents:
         claim.documents = list(claim.documents or []) + list(payload.documents)
 
+    prev_bd = claim.breakdown_json if isinstance(claim.breakdown_json, dict) else {}
+    icu_rent = payload.icu_rent_per_day if payload.icu_rent_per_day is not None else _stored_decimal(prev_bd.get("actual_icu_rent_per_day"))
+    icu_d = payload.icu_days if payload.icu_days is not None else _stored_int(prev_bd.get("icu_days"))
+    is_acc = payload.is_accident if payload.is_accident is not None else bool(prev_bd.get("is_accident", False))
+
     eval_res = evaluate_claim_rules(
         policy,
         member,
@@ -802,6 +940,9 @@ def resubmit_queried_claim(
         discharge_date=claim.discharge_date,
         room_rent_per_day=claim.room_rent_per_day,
         claimed_amount=claim.claimed_amount,
+        icu_rent_per_day=icu_rent,
+        icu_days=icu_d,
+        is_accident=is_acc,
     )
     breakdown = dict(eval_res["breakdown"])
     breakdown["stage"] = "resubmitted"
@@ -851,6 +992,7 @@ def adjudicate_claim(
     policy = _get_active_policy(db, tenant_id, claim.policy_id)
     member = _get_policy_member(db, tenant_id, policy.id, claim.policy_member_id)
 
+    prev_bd = claim.breakdown_json if isinstance(claim.breakdown_json, dict) else {}
     eval_res = evaluate_claim_rules(
         policy,
         member,
@@ -862,6 +1004,9 @@ def adjudicate_claim(
         discharge_date=claim.discharge_date,
         room_rent_per_day=claim.room_rent_per_day,
         claimed_amount=claim.claimed_amount,
+        icu_rent_per_day=_stored_decimal(prev_bd.get("actual_icu_rent_per_day")),
+        icu_days=_stored_int(prev_bd.get("icu_days")),
+        is_accident=bool(prev_bd.get("is_accident", False)),
     )
     breakdown = dict(eval_res["breakdown"])
     old_status = claim.status

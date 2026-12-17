@@ -230,6 +230,11 @@ permissions = [
     ("ins_claim.create", "Submit insurance claims"),
     ("ins_claim.update", "Update insurance claims"),
     ("ins_claim.adjudicate", "Adjudicate and settle insurance claims"),
+    ("ins_commission.payout", "Approve and record payouts for commission ledger entries"),
+    ("ins_endorsement.view", "View policy endorsement requests"),
+    ("ins_endorsement.create", "Create policy endorsement requests"),
+    ("ins_endorsement.decide", "Approve or reject policy endorsement requests"),
+    ("ins_analytics.view", "View health insurance KPI analytics summary"),
 ]
 
 

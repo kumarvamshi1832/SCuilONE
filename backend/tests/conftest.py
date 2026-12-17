@@ -352,6 +352,7 @@ def api_client_factory(db_session: Session):
         insurance_proposals as insurance_proposals_route,
         insurance_policies as insurance_policies_route,
         insurance_claims as insurance_claims_route,
+        insurance_day4 as insurance_day4_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
         software_delivery_lifecycle as sw_lifecycle_route,

@@ -3,14 +3,20 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.agency import CompanyAgencyConnection
 from app.models.insurance import (
+    InsAgencyPlanCommission,
+    InsClaim,
+    InsCommissionLedger,
+    InsCustomer,
     InsMember,
     InsMemberCondition,
     InsPlan,
@@ -29,6 +35,7 @@ from app.schemas.insurance_day3 import (
     InsPolicyPaymentCreate,
     InsPolicyPaymentVerifyRequest,
     InsPolicyRefundRequest,
+    InsPolicyRenewRequest,
 )
 from app.services.audit_service import log_audit
 
@@ -74,11 +81,14 @@ def _serialize_policy(db: Session, tenant_id: UUID, policy: InsPolicy) -> dict:
         "plan_id": policy.plan_id,
         "deal_id": policy.deal_id,
         "agency_id": policy.agency_id,
+        "renewal_of_policy_id": policy.renewal_of_policy_id,
+        "cumulative_bonus_percent": policy.cumulative_bonus_percent,
         "sum_insured": policy.sum_insured,
         "remaining_sum_insured": policy.remaining_sum_insured,
         "total_premium": policy.total_premium,
         "loading_percent": policy.loading_percent,
         "exclusions": policy.exclusions or [],
+        "selected_riders": policy.selected_riders or [],
         "deductible_amount": policy.deductible_amount,
         "sub_limits": policy.sub_limits,
         "copay_percent": policy.copay_percent,
@@ -92,6 +102,7 @@ def _serialize_policy(db: Session, tenant_id: UUID, policy: InsPolicy) -> dict:
         "start_date": policy.start_date,
         "end_date": policy.end_date,
         "free_look_end_date": policy.free_look_end_date,
+        "grace_period_end_date": policy.grace_period_end_date,
         "nominee_name": policy.nominee_name,
         "nominee_relation": policy.nominee_relation,
         "nominee_phone": policy.nominee_phone,
@@ -232,6 +243,7 @@ def issue_policy_from_proposal(
         total_premium=proposal.final_payable,
         loading_percent=proposal.loading_percent,
         exclusions=merged_exclusions,
+        selected_riders=list(getattr(proposal, "selected_riders", None) or []),
         deductible_amount=Decimal(str(plan.deductible_amount or 0)),
         sub_limits=plan.sub_limits,
         copay_percent=plan.copay_percent,
@@ -245,6 +257,7 @@ def issue_policy_from_proposal(
         start_date=start_dt,
         end_date=end_dt,
         free_look_end_date=free_look_dt,
+        grace_period_end_date=end_dt + timedelta(days=30),
         nominee_name=payload.nominee_name.strip(),
         nominee_relation=payload.nominee_relation.strip(),
         nominee_phone=payload.nominee_phone.strip() if payload.nominee_phone else None,
@@ -444,6 +457,75 @@ def verify_policy_payment(
         policy.payment_status = "verified"
         if policy.status == "pending_payment":
             policy.status = "active"
+        # Auto-create commission ledger entry for partner agency if active rule exists
+        if policy.agency_id is not None:
+            existing_comm = (
+                db.query(InsCommissionLedger.id)
+                .filter(
+                    InsCommissionLedger.payment_id == payment.id,
+                    InsCommissionLedger.deleted_at.is_(None),
+                )
+                .first()
+            )
+            if not existing_comm:
+                conn = (
+                    db.query(CompanyAgencyConnection)
+                    .filter(
+                        CompanyAgencyConnection.company_tenant_id == tenant_id,
+                        CompanyAgencyConnection.agency_id == policy.agency_id,
+                        CompanyAgencyConnection.status == "Active",
+                    )
+                    .first()
+                )
+                if conn is not None:
+                    payment_date = payment.paid_at.date() if payment.paid_at else date.today()
+                    rule = (
+                        db.query(InsAgencyPlanCommission)
+                        .filter(
+                            InsAgencyPlanCommission.tenant_id == tenant_id,
+                            InsAgencyPlanCommission.company_agency_connection_id == conn.id,
+                            InsAgencyPlanCommission.plan_id == policy.plan_id,
+                            InsAgencyPlanCommission.is_active.is_(True),
+                            InsAgencyPlanCommission.deleted_at.is_(None),
+                            InsAgencyPlanCommission.effective_from <= payment_date,
+                            or_(
+                                InsAgencyPlanCommission.effective_to.is_(None),
+                                InsAgencyPlanCommission.effective_to >= payment_date,
+                            ),
+                        )
+                        .order_by(InsAgencyPlanCommission.effective_from.desc())
+                        .first()
+                    )
+                    if rule is not None:
+                        comm_type = "renewal" if policy.renewal_of_policy_id is not None else "new"
+                        comm_pct = Decimal(
+                            str(rule.renewal_percent if comm_type == "renewal" else rule.first_year_percent)
+                        )
+                        plan_obj = (
+                            db.query(InsPlan)
+                            .filter(InsPlan.id == policy.plan_id, InsPlan.tenant_id == tenant_id)
+                            .first()
+                        )
+                        gst_pct = Decimal(str(plan_obj.gst_percent or 0)) if plan_obj else Decimal("0.00")
+                        gst_divisor = Decimal("1.00") + (gst_pct / Decimal("100.00"))
+                        # Proportional ex-GST share works identically for full and partial payments
+                        prem_amt = _q2(Decimal(str(payment.amount)) / gst_divisor)
+                        comm_amt = _q2(prem_amt * (comm_pct / Decimal("100.00")))
+                        db.add(
+                            InsCommissionLedger(
+                                tenant_id=tenant_id,
+                                policy_id=policy.id,
+                                payment_id=payment.id,
+                                agency_id=policy.agency_id,
+                                agent_user_id=user_id,
+                                commission_rule_id=rule.id,
+                                commission_type=comm_type,
+                                premium_amount=prem_amt,
+                                commission_percent=_q2(comm_pct),
+                                commission_amount=comm_amt,
+                                status="pending",
+                            )
+                        )
     else:
         policy.payment_status = "rejected"
 
@@ -574,3 +656,319 @@ def record_policy_refund(
     db.commit()
     db.refresh(policy)
     return _serialize_policy(db, tenant_id, policy)
+
+
+def _q2(val: Decimal) -> Decimal:
+    return val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def list_renewals_due(
+    db: Session,
+    tenant_id: UUID,
+    *,
+    days: int = 30,
+    as_of: date | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    """List policies expiring within `days` or currently inside their 30-day grace period."""
+    today = as_of or date.today()
+    horizon = today + timedelta(days=days)
+    rows = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.deleted_at.is_(None),
+            InsPolicy.is_free_look_cancel.is_(False),
+            InsPolicy.status.in_(["active", "grace_period"]),
+            InsPolicy.end_date.isnot(None),
+            InsPolicy.end_date <= horizon,
+        )
+        .order_by(InsPolicy.end_date.asc())
+        .all()
+    )
+    due_items = []
+    for p in rows:
+        grace_end = p.grace_period_end_date or (p.end_date + timedelta(days=30))
+        if grace_end < today:
+            continue
+        due_items.append(
+            {
+                "policy_id": p.id,
+                "policy_number": p.policy_number,
+                "customer_id": p.customer_id,
+                "plan_id": p.plan_id,
+                "status": p.status,
+                "end_date": p.end_date,
+                "grace_period_end_date": grace_end,
+                "days_to_expiry": (p.end_date - today).days,
+                "in_grace_period": today > p.end_date,
+                "sum_insured": p.sum_insured,
+                "cumulative_bonus_percent": p.cumulative_bonus_percent,
+                "total_premium": p.total_premium,
+            }
+        )
+    total = len(due_items)
+    start_idx = (page - 1) * page_size
+    page_items = due_items[start_idx : start_idx + page_size]
+    pages = max(1, math.ceil(total / page_size)) if total else 1
+    return {
+        "items": page_items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+    }
+
+
+def renew_policy(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    policy_id: UUID,
+    payload: InsPolicyRenewRequest,
+) -> dict:
+    """Renew a policy within its 30-day grace period with NCB, age-band repricing & waiting-period continuity."""
+    from app.services.insurance_quote_service import price_plan_from_db
+
+    old_policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not old_policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
+
+    if old_policy.status == "cancelled" or old_policy.is_free_look_cancel:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cancelled policies cannot be renewed.",
+        )
+
+    existing_renewal = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.renewal_of_policy_id == old_policy.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if existing_renewal:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This policy has already been renewed.",
+        )
+
+    if not old_policy.end_date or not old_policy.start_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Policy must have valid start and end dates before renewal.",
+        )
+
+    renewal_dt = payload.renewal_date or date.today()
+    grace_end = old_policy.grace_period_end_date or (old_policy.end_date + timedelta(days=30))
+
+    if renewal_dt > grace_end:
+        old_policy.status = "lapsed"
+        old_policy.updated_at = utcnow_naive()
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Policy has lapsed beyond the 30-day grace period; a fresh proposal is required.",
+        )
+
+    # Continuous vs grace-period start date
+    if renewal_dt <= old_policy.end_date + timedelta(days=1):
+        new_start = old_policy.end_date + timedelta(days=1)
+    else:
+        new_start = renewal_dt
+    new_end = _add_years_minus_one_day(new_start, payload.tenure_years)
+    new_grace_end = new_end + timedelta(days=30)
+
+    # Claim-free Cumulative Bonus (NCB)
+    has_claim = (
+        db.query(InsClaim.id)
+        .filter(
+            InsClaim.tenant_id == tenant_id,
+            InsClaim.policy_id == old_policy.id,
+            InsClaim.deleted_at.is_(None),
+            InsClaim.status.in_(["preauth_approved", "approved", "settled"]),
+        )
+        .first()
+        is not None
+    )
+    old_cb = _q2(Decimal(str(old_policy.cumulative_bonus_percent or 0)))
+    max_cb = min(_q2(payload.max_ncb_percent), Decimal("100.00"))
+    if has_claim:
+        new_cb = old_cb
+    else:
+        new_cb = min(max_cb, _q2(old_cb + payload.ncb_increment_percent))
+
+    # Recover base sum insured before prior cumulative bonus
+    if old_cb > Decimal("0.00"):
+        base_si = _q2(Decimal(str(old_policy.sum_insured)) / (Decimal("1.00") + old_cb / Decimal("100.00")))
+    else:
+        base_si = _q2(Decimal(str(old_policy.sum_insured)))
+    new_si = _q2(base_si * (Decimal("1.00") + new_cb / Decimal("100.00")))
+
+    # Waiting-period continuity
+    elapsed_days = max(0, (new_start - old_policy.start_date).days)
+    elapsed_months = elapsed_days // 30
+    new_initial_wait = max(0, int(old_policy.initial_waiting_days or 0) - elapsed_days)
+    new_ped_wait = max(0, int(old_policy.ped_waiting_months or 0) - elapsed_months)
+    new_spec_wait = max(0, int(old_policy.specific_disease_waiting_months or 0) - elapsed_months)
+
+    # Members snapshot
+    old_members = (
+        db.query(InsPolicyMember)
+        .filter(
+            InsPolicyMember.tenant_id == tenant_id,
+            InsPolicyMember.policy_id == old_policy.id,
+            InsPolicyMember.deleted_at.is_(None),
+        )
+        .order_by(InsPolicyMember.created_at.asc())
+        .all()
+    )
+
+    # Age-band premium recalculation (if linked InsMember rows and active rates exist)
+    cust = (
+        db.query(InsCustomer)
+        .filter(InsCustomer.id == old_policy.customer_id, InsCustomer.tenant_id == tenant_id)
+        .first()
+    )
+    city_tier = int(cust.city_tier or 1) if cust and cust.city_tier else 1
+    member_ids = [m.member_id for m in old_members if m.member_id is not None]
+    rider_ids: set[UUID] = set()
+    for r in (old_policy.selected_riders or []):
+        if isinstance(r, dict) and r.get("rider_id"):
+            try:
+                rider_ids.add(UUID(str(r["rider_id"])))
+            except (ValueError, TypeError):
+                pass
+
+    base_payable = _q2(Decimal(str(old_policy.total_premium)))
+    if member_ids:
+        try:
+            quote = price_plan_from_db(
+                db,
+                tenant_id=tenant_id,
+                plan_id=old_policy.plan_id,
+                member_ids=member_ids,
+                city_tier=city_tier,
+                sum_insured=base_si,
+                tenure_years=payload.tenure_years,
+                selected_rider_ids=rider_ids or None,
+                as_of=new_start,
+            )
+            base_payable = _q2(Decimal(str(quote["total_payable"])))
+        except HTTPException:
+            # Keep prior premium if tariff table has no matching row for renewal age band
+            base_payable = _q2(Decimal(str(old_policy.total_premium)))
+
+    loading_pct = _q2(Decimal(str(old_policy.loading_percent or 0)))
+    loading_amt = _q2(base_payable * (loading_pct / Decimal("100.00")))
+    final_payable = _q2(base_payable + loading_amt)
+
+    # Linked renewal proposal (satisfies uq_ins_policies_proposal_active)
+    ren_prop = InsProposal(
+        tenant_id=tenant_id,
+        proposal_number=f"INSP-REN-{new_start.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}",
+        customer_id=old_policy.customer_id,
+        plan_id=old_policy.plan_id,
+        deal_id=old_policy.deal_id,
+        agency_id=old_policy.agency_id,
+        created_by_user_id=user_id,
+        base_payable=base_payable,
+        loading_percent=loading_pct,
+        loading_amount=loading_amt,
+        final_payable=final_payable,
+        form_data={"renewal_of_policy_id": str(old_policy.id), "renewal_date": renewal_dt.isoformat()},
+        medical_declaration={},
+        documents=[],
+        exclusions=list(old_policy.exclusions or []),
+        selected_riders=list(old_policy.selected_riders or []),
+        underwriting_status="approved",
+        customer_acceptance_status="accepted",
+        customer_accepted_at=utcnow_naive(),
+        submitted_at=utcnow_naive(),
+        decided_at=utcnow_naive(),
+    )
+    db.add(ren_prop)
+    db.flush()
+
+    new_policy = InsPolicy(
+        tenant_id=tenant_id,
+        policy_number=_generate_policy_number(new_start),
+        proposal_id=ren_prop.id,
+        customer_id=old_policy.customer_id,
+        plan_id=old_policy.plan_id,
+        deal_id=old_policy.deal_id,
+        agency_id=old_policy.agency_id,
+        renewal_of_policy_id=old_policy.id,
+        cumulative_bonus_percent=new_cb,
+        sum_insured=new_si,
+        remaining_sum_insured=new_si,
+        total_premium=final_payable,
+        loading_percent=loading_pct,
+        exclusions=list(old_policy.exclusions or []),
+        selected_riders=list(old_policy.selected_riders or []),
+        deductible_amount=Decimal(str(old_policy.deductible_amount or 0)),
+        sub_limits=old_policy.sub_limits,
+        copay_percent=old_policy.copay_percent,
+        copay_from_age=old_policy.copay_from_age,
+        room_rent_cap_percent=old_policy.room_rent_cap_percent,
+        icu_cap_percent=old_policy.icu_cap_percent,
+        proportionate_deduction=old_policy.proportionate_deduction,
+        initial_waiting_days=new_initial_wait,
+        ped_waiting_months=new_ped_wait,
+        specific_disease_waiting_months=new_spec_wait,
+        start_date=new_start,
+        end_date=new_end,
+        free_look_end_date=new_start + timedelta(days=15),
+        grace_period_end_date=new_grace_end,
+        nominee_name=(payload.nominee_name.strip() if payload.nominee_name else old_policy.nominee_name),
+        nominee_relation=(payload.nominee_relation.strip() if payload.nominee_relation else old_policy.nominee_relation),
+        nominee_phone=(payload.nominee_phone.strip() if payload.nominee_phone else old_policy.nominee_phone),
+        policy_documents=[],
+        status="pending_payment",
+        payment_status="pending",
+        is_free_look_cancel=False,
+    )
+    db.add(new_policy)
+    db.flush()
+
+    for m in old_members:
+        db.add(
+            InsPolicyMember(
+                tenant_id=tenant_id,
+                policy_id=new_policy.id,
+                member_id=m.member_id,
+                full_name=m.full_name,
+                relation=m.relation,
+                dob=m.dob,
+                gender=m.gender,
+                is_smoker=m.is_smoker,
+                conditions_snapshot=list(m.conditions_snapshot or []),
+            )
+        )
+
+    old_policy.status = "expired" if renewal_dt >= old_policy.end_date else old_policy.status
+    old_policy.updated_at = utcnow_naive()
+
+    log_audit(
+        db,
+        tenant_id,
+        user_id,
+        "RENEW",
+        "ins_policies",
+        new_policy.id,
+        f"Renewed policy {old_policy.policy_number} into {new_policy.policy_number} (NCB {new_cb}%).",
+    )
+    db.commit()
+    db.refresh(new_policy)
+    return _serialize_policy(db, tenant_id, new_policy)

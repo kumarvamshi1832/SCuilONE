@@ -1,3 +1,4 @@
+"""Service layer for Health Insurance Proposals & Underwriting Queue (Day 3 Phase 2)."""
 from __future__ import annotations
 
 import math
@@ -121,6 +122,9 @@ def create_proposal(
         )
 
     base_payable = _q2(suggestion.total_payable)
+    riders_snap = []
+    if isinstance(suggestion.breakdown_json, dict) and isinstance(suggestion.breakdown_json.get("riders"), list):
+        riders_snap = list(suggestion.breakdown_json["riders"])
     prop_number = next_document_number(db, tenant_id, "INSP")
     prop = InsProposal(
         tenant_id=tenant_id,
@@ -140,6 +144,7 @@ def create_proposal(
         medical_declaration=dict(data.medical_declaration or {}),
         documents=list(data.documents or []),
         exclusions=[],
+        selected_riders=riders_snap,
         underwriting_status="draft",
     )
     db.add(prop)
