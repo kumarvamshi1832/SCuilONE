@@ -331,8 +331,10 @@ def get_claim_timeline(
     )
 
 
-def get_claim_for_upload(db: Session, tenant_id: UUID, claim_id: UUID) -> TlDeathClaim:
-    claim = _get_claim(db, tenant_id, claim_id)
+def get_claim_for_upload(
+    db: Session, tenant_id: UUID, claim_id: UUID, *, customer_id: UUID | None = None
+) -> TlDeathClaim:
+    claim = _get_claim(db, tenant_id, claim_id, customer_id=customer_id)
     if claim.status in ("rejected", "settled"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -344,15 +346,16 @@ def get_claim_for_upload(db: Session, tenant_id: UUID, claim_id: UUID) -> TlDeat
 def add_claim_document(
     db: Session,
     tenant_id: UUID,
-    user_id: UUID,
+    user_id: UUID | None,
     claim_id: UUID,
     *,
     doc_type: str,
     file_name: str,
     url: str,
     notes: str | None = None,
+    customer_id: UUID | None = None,
 ) -> TlDeathClaim:
-    claim = get_claim_for_upload(db, tenant_id, claim_id)
+    claim = get_claim_for_upload(db, tenant_id, claim_id, customer_id=customer_id)
     docs = list(claim.documents or [])
     docs.append(
         {

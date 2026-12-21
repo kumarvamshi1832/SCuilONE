@@ -235,6 +235,8 @@ class TlProposal(SoftDeleteMixin, Base):
     customer_acceptance_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending", server_default="pending"
     )
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decline_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
@@ -442,6 +444,246 @@ class TlDeathClaimHistory(SoftDeleteMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )
+
+
+class TlPolicyPayment(SoftDeleteMixin, Base):
+    """Manual payment entry & finance verification for a Term Life policy."""
+
+    __tablename__ = "tl_policy_payments"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_tl_policy_payments_amount"),
+        CheckConstraint(
+            "payment_mode IN ('upi', 'neft', 'rtgs', 'card', 'cash', 'cheque', 'online')",
+            name="ck_tl_policy_payments_mode",
+        ),
+        CheckConstraint(
+            "status IN ('under_verification', 'verified', 'rejected')",
+            name="ck_tl_policy_payments_status",
+        ),
+        Index("ix_tl_policy_payments_tenant_policy", "tenant_id", "policy_id"),
+        Index("ix_tl_policy_payments_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_policies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="INR", server_default="INR")
+    payment_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    transaction_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False)
+    receipt_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="under_verification", server_default="under_verification"
+    )
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    verified_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )
+
+
+class TlRequirement(SoftDeleteMixin, Base):
+    """Walk-in or Portal Term Life coverage requirement."""
+
+    __tablename__ = "tl_requirements"
+    __table_args__ = (
+        CheckConstraint("source IN ('walk_in', 'portal')", name="ck_tl_requirements_source"),
+        CheckConstraint("requested_cover_amount > 0", name="ck_tl_requirements_cover"),
+        CheckConstraint("term_years IS NULL OR term_years >= 1", name="ck_tl_requirements_term"),
+        CheckConstraint("status IN ('new', 'quoted', 'converted', 'closed')", name="ck_tl_requirements_status"),
+        Index(
+            "uq_tl_requirements_tenant_number_active",
+            "tenant_id",
+            "requirement_number",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_tl_requirements_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requirement_number: Mapped[str] = mapped_column(String(60), nullable=False)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_customers.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="walk_in", server_default="walk_in")
+    requested_cover_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    term_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_smoker: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="new", server_default="new")
+    linked_proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_proposals.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )
+
+
+class TlPlanSuggestion(SoftDeleteMixin, Base):
+    """Term Life plan suggestion linked to a TlRequirement."""
+
+    __tablename__ = "tl_plan_suggestions"
+    __table_args__ = (
+        CheckConstraint("quoted_base_premium >= 0", name="ck_tl_plan_suggestions_base"),
+        CheckConstraint("quoted_gst_amount >= 0", name="ck_tl_plan_suggestions_gst"),
+        CheckConstraint("quoted_total_premium >= 0", name="ck_tl_plan_suggestions_total"),
+        CheckConstraint("match_score >= 0 AND match_score <= 100", name="ck_tl_plan_suggestions_score"),
+        CheckConstraint(
+            "status IN ('suggested', 'accepted', 'declined', 'expired')",
+            name="ck_tl_plan_suggestions_status",
+        ),
+        Index("ix_tl_plan_suggestions_tenant_req", "tenant_id", "requirement_id"),
+        Index("ix_tl_plan_suggestions_tenant_cust", "tenant_id", "customer_id"),
+        Index("ix_tl_plan_suggestions_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    requirement_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_requirements.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_plans.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_customers.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    quoted_base_premium: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    quoted_gst_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    quoted_total_premium: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    match_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    match_reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="suggested", server_default="suggested")
+    decline_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    suggested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )
+
+
+class TlPolicyEndorsement(SoftDeleteMixin, Base):
+    """Term Life policy endorsement request (staff or portal)."""
+
+    __tablename__ = "tl_policy_endorsements"
+    __table_args__ = (
+        CheckConstraint("source IN ('staff', 'portal')", name="ck_tl_policy_endorsements_source"),
+        CheckConstraint(
+            "endorsement_type IN ('nominee_update', 'contact_update', 'occupation_change', 'other')",
+            name="ck_tl_policy_endorsements_type",
+        ),
+        CheckConstraint(
+            "status IN ('requested', 'approved', 'rejected')",
+            name="ck_tl_policy_endorsements_status",
+        ),
+        Index(
+            "uq_tl_policy_endorsements_tenant_number_active",
+            "tenant_id",
+            "endorsement_number",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_tl_policy_endorsements_tenant_policy", "tenant_id", "policy_id"),
+        Index("ix_tl_policy_endorsements_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    endorsement_number: Mapped[str] = mapped_column(String(60), nullable=False)
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_policies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_customers.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="staff", server_default="staff")
+    endorsement_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="requested", server_default="requested")
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )
+
+
+class TlCommissionLedger(SoftDeleteMixin, Base):
+    """Term Life agency commission accrual and payout ledger."""
+
+    __tablename__ = "tl_commission_ledger"
+    __table_args__ = (
+        CheckConstraint("commission_rate_percent >= 0 AND commission_rate_percent <= 100", name="ck_tl_comm_ledger_rate"),
+        CheckConstraint("base_ex_gst_amount >= 0", name="ck_tl_comm_ledger_base"),
+        CheckConstraint("commission_amount >= 0", name="ck_tl_comm_ledger_amount"),
+        CheckConstraint("status IN ('pending', 'paid')", name="ck_tl_comm_ledger_status"),
+        Index("ix_tl_comm_ledger_tenant_policy", "tenant_id", "policy_id"),
+        Index("ix_tl_comm_ledger_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    policy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_policies.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    payment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tl_policy_payments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    agency_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agencies.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    commission_rate_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    base_ex_gst_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    commission_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", server_default="pending")
+    payout_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive

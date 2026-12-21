@@ -381,6 +381,7 @@ def respond_proposal_terms(
     proposal_id: UUID,
     decision: str,
     note: str | None = None,
+    decline_reason: str | None = None,
 ) -> InsProposal:
     prop = _get_proposal_or_404(db, tenant_id, proposal_id)
     if prop.underwriting_status != "approved":
@@ -388,9 +389,19 @@ def respond_proposal_terms(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Customer can respond to terms only after underwriting approval (current status: '{prop.underwriting_status}').",
         )
+    effective_reason = (decline_reason or note or "").strip()
+    if decision == "declined" and not effective_reason:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="decline_reason is required when declining proposal terms.",
+        )
     prev = prop.customer_acceptance_status
     prop.customer_acceptance_status = decision
     prop.customer_accepted_at = utcnow_naive()
+    if decision == "declined":
+        prop.decline_reason = effective_reason
+    else:
+        prop.decline_reason = None
     prop.updated_at = utcnow_naive()
     log_audit(
         db,

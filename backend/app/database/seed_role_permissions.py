@@ -91,6 +91,10 @@ role_permissions = {
         "tl_policy.view", "tl_policy.create", "tl_policy.update", "tl_policy.verify_payment",
         "tl_claim.view", "tl_claim.create", "tl_claim.update", "tl_claim.adjudicate", "tl_claim.settle",
         "portal_user.manage_status",
+        "pa_plan.view", "pa_plan.create", "pa_plan.update",
+        "pa_proposal.view", "pa_proposal.create", "pa_proposal.update",
+        "pa_policy.view", "pa_policy.create", "pa_policy.update", "pa_policy.verify_payment",
+        "pa_claim.view", "pa_claim.create", "pa_claim.update", "pa_claim.adjudicate", "pa_claim.settle",
     ],
 
     "Tenant Admin": [
@@ -179,6 +183,10 @@ role_permissions = {
         "tl_policy.view", "tl_policy.create", "tl_policy.update", "tl_policy.verify_payment",
         "tl_claim.view", "tl_claim.create", "tl_claim.update", "tl_claim.adjudicate", "tl_claim.settle",
         "portal_user.manage_status",
+        "pa_plan.view", "pa_plan.create", "pa_plan.update",
+        "pa_proposal.view", "pa_proposal.create", "pa_proposal.update",
+        "pa_policy.view", "pa_policy.create", "pa_policy.update", "pa_policy.verify_payment",
+        "pa_claim.view", "pa_claim.create", "pa_claim.update", "pa_claim.adjudicate", "pa_claim.settle",
     ],
 
     "Manager": [
@@ -384,6 +392,8 @@ role_permissions = {
         "ins_proposal.view", "ins_policy.view", "ins_claim.view",
         "tl_plan.view", "tl_plan.create", "tl_plan.update",
         "tl_proposal.view", "tl_policy.view", "tl_claim.view",
+        "pa_plan.view", "pa_plan.create", "pa_plan.update",
+        "pa_proposal.view", "pa_policy.view", "pa_claim.view",
     ],
 
     "sales_agent": [
@@ -409,6 +419,10 @@ role_permissions = {
         "tl_proposal.view", "tl_proposal.create", "tl_proposal.update",
         "tl_policy.view", "tl_policy.create",
         "tl_claim.view", "tl_claim.create",
+        "pa_plan.view",
+        "pa_proposal.view", "pa_proposal.create", "pa_proposal.update",
+        "pa_policy.view", "pa_policy.create",
+        "pa_claim.view", "pa_claim.create",
     ],
 
     "underwriter": [
@@ -430,6 +444,10 @@ role_permissions = {
         "tl_underwriting.view", "tl_underwriting.decide",
         "tl_policy.view",
         "tl_claim.view", "tl_claim.adjudicate",
+        "pa_plan.view",
+        "pa_proposal.view",
+        "pa_policy.view",
+        "pa_claim.view", "pa_claim.adjudicate",
     ],
 }
 

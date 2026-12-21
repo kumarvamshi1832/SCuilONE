@@ -522,6 +522,7 @@ JOBS = {
     "webhook_deliveries": lambda db, today, dry_run=False: __import__("app.services.webhook_service", fromlist=["deliver_pending_webhooks_job"]).deliver_pending_webhooks_job(db, today=today, dry_run=dry_run),
     "insurance_lifecycle": lambda db, today, dry_run=False: insurance_lifecycle_job(db, today=today, dry_run=dry_run),
     "term_life_lifecycle": lambda db, today, dry_run=False: term_life_lifecycle_job(db, today=today, dry_run=dry_run),
+    "pa_lifecycle": lambda db, today, dry_run=False: pa_lifecycle_job(db, today=today, dry_run=dry_run),
 }
 
 
@@ -2053,6 +2054,171 @@ def term_life_lifecycle_job(
                 None,
                 (
                     f"Term life lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
+                    f"lapsed={counts['lapsed']}, reminders={counts['reminders']}."
+                ),
+            )
+    if not dry_run and (moved_to_grace or lapsed or reminders_sent or tenant_counts):
+        db.commit()
+
+    return {
+        "as_of": effective_today.isoformat(),
+        "moved_to_grace": moved_to_grace,
+        "lapsed": lapsed,
+        "reminders_sent": reminders_sent,
+        "dry_run": dry_run,
+    }
+
+
+def pa_lifecycle_job(
+    db: Session,
+    today: date | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Idempotent Personal Accident (PA) policy lifecycle job:
+    1. active -> grace_period (end_date < today, fills grace_period_end_date = end_date + 30d if missing)
+    2. grace_period -> lapsed (grace_period_end_date < today)
+    3. Idempotent in-app staff notifications + best-effort policyholder email reminders
+    """
+    from app.models.personal_accident import PaPolicy
+    from app.services.pa_email_service import send_pa_policy_reminder
+
+    effective_today = today or utcnow_naive().date()
+    moved_to_grace = 0
+    lapsed = 0
+    reminders_sent = 0
+    tenant_counts: dict[UUID, dict[str, int]] = {}
+    staff_cache: dict[UUID, list[UUID]] = {}
+
+    def _bump(tid: UUID, key: str) -> None:
+        entry = tenant_counts.setdefault(tid, {"moved_to_grace": 0, "lapsed": 0, "reminders": 0})
+        entry[key] += 1
+
+    def _staff_for(tid: UUID) -> list[UUID]:
+        if tid not in staff_cache:
+            staff_cache[tid] = [
+                r[0]
+                for r in db.query(User.id)
+                .filter(User.tenant_id == tid, User.status == "Active")
+                .all()
+            ]
+        return staff_cache[tid]
+
+    active_expired = (
+        db.query(PaPolicy)
+        .filter(
+            PaPolicy.status == "active",
+            PaPolicy.end_date < effective_today,
+            PaPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    grace_moved: list[PaPolicy] = []
+    for pol in active_expired:
+        moved_to_grace += 1
+        _bump(pol.tenant_id, "moved_to_grace")
+        grace_moved.append(pol)
+        if not dry_run:
+            pol.status = "grace_period"
+            if pol.grace_period_end_date is None:
+                pol.grace_period_end_date = pol.end_date + timedelta(days=30)
+            pol.updated_at = utcnow_naive()
+
+    grace_expired = (
+        db.query(PaPolicy)
+        .filter(
+            PaPolicy.status == "grace_period",
+            PaPolicy.grace_period_end_date.is_not(None),
+            PaPolicy.grace_period_end_date < effective_today,
+            PaPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    lapsed_policies: list[PaPolicy] = []
+    for pol in grace_expired:
+        lapsed += 1
+        _bump(pol.tenant_id, "lapsed")
+        lapsed_policies.append(pol)
+        if not dry_run:
+            pol.status = "lapsed"
+            pol.updated_at = utcnow_naive()
+
+    if not dry_run:
+        for pol in grace_moved:
+            if pol.grace_period_end_date is not None and pol.grace_period_end_date < effective_today and pol.status == "grace_period":
+                pol.status = "lapsed"
+                lapsed += 1
+                _bump(pol.tenant_id, "lapsed")
+                lapsed_policies.append(pol)
+
+    candidate_policies = (
+        db.query(PaPolicy)
+        .filter(
+            PaPolicy.status.in_(("active", "grace_period")),
+            PaPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    seen_ids = {p.id for p in candidate_policies}
+    for p in lapsed_policies:
+        if p.id not in seen_ids:
+            candidate_policies.append(p)
+            seen_ids.add(p.id)
+
+    if candidate_policies:
+        existing_notifs = _already_notified(
+            db,
+            "pa_policy_renewal_reminder",
+            [p.id for p in candidate_policies],
+        )
+        for pol in candidate_policies:
+            days_left = (pol.end_date - effective_today).days
+            title = None
+            due_str = pol.end_date.isoformat()
+            if pol.status == "lapsed":
+                title = f"PA Policy {pol.policy_number} Lapsed"
+                due_str = pol.grace_period_end_date.isoformat() if pol.grace_period_end_date else pol.end_date.isoformat()
+            elif pol.status == "grace_period":
+                title = f"PA Policy {pol.policy_number} in Grace Period"
+                due_str = pol.grace_period_end_date.isoformat() if pol.grace_period_end_date else pol.end_date.isoformat()
+            elif 0 <= days_left <= 1:
+                title = f"PA Policy {pol.policy_number} renewal due in 1 day"
+            elif 2 <= days_left <= 7:
+                title = f"PA Policy {pol.policy_number} renewal due in 7 days"
+            elif 8 <= days_left <= 30:
+                title = f"PA Policy {pol.policy_number} renewal due in 30 days"
+
+            if not title or (pol.id, title) in existing_notifs:
+                continue
+
+            recipients = _staff_for(pol.tenant_id)
+            reminders_sent += 1
+            _bump(pol.tenant_id, "reminders")
+            existing_notifs.add((pol.id, title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        pol.tenant_id,
+                        uid,
+                        title,
+                        f"PA Policy {pol.policy_number} status={pol.status} (key date: {due_str}).",
+                        "pa_policy_renewal_reminder",
+                        "pa_policies",
+                        pol.id,
+                    )
+                send_pa_policy_reminder(db, pol.tenant_id, pol, title, due_str)
+
+    if not dry_run:
+        for tid, counts in tenant_counts.items():
+            log_audit(
+                db,
+                tid,
+                None,
+                "SYSTEM_LIFECYCLE",
+                "pa_policies",
+                None,
+                (
+                    f"PA lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
                     f"lapsed={counts['lapsed']}, reminders={counts['reminders']}."
                 ),
             )

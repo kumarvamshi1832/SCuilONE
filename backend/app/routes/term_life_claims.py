@@ -12,6 +12,8 @@ from app.core.permissions import require_permission
 from app.core.rate_limiter import limiter
 from app.database.connection import SessionLocal
 from app.routes.customer_portal import require_portal_user
+from datetime import date
+from decimal import Decimal
 from app.schemas.term_life import (
     TlDeathClaimAdjudicateRequest,
     TlDeathClaimCreate,
@@ -20,7 +22,13 @@ from app.schemas.term_life import (
     TlDeathClaimResponse,
     TlDeathClaimSettleRequest,
     TlPaginatedResponse,
+    TlPolicyPaymentCreate,
+    TlPolicyPaymentResponse,
     TlPolicyResponse,
+    TlProposalCustomerDecisionRequest,
+    TlProposalResponse,
+    TlRequirementCreate,
+    TlRequirementResponse,
 )
 from app.services import insurance_portal_service as ins_portal_svc
 from app.services import term_life_claim_service as svc
@@ -455,3 +463,290 @@ def portal_download_settlement_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
+
+
+# ─── Portal Payment Receipt Upload, Requirements & Proposal Decision ────────
+@portal_router.post(
+    "/policies/{policy_id}/payments/upload",
+    response_model=TlPolicyPaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("20/minute")
+async def portal_upload_policy_payment(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    file: UploadFile = File(...),
+    amount: Decimal = Form(..., gt=Decimal("0")),
+    payment_mode: str = Form(...),
+    transaction_reference: str = Form(..., min_length=2, max_length=120),
+    payment_date: date | None = Form(default=None),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    # Verify ownership before uploading file
+    pol_svc.get_policy(db, tenant_id, policy_id, customer_id=customer.id)
+    _, receipt_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="tl_payments")
+    payload = TlPolicyPaymentCreate(
+        amount=amount,
+        payment_mode=payment_mode,  # type: ignore[arg-type]
+        transaction_reference=transaction_reference,
+        payment_date=payment_date,
+        receipt_url=receipt_url,
+        notes=notes,
+    )
+    return pol_svc.record_policy_payment(db, tenant_id, None, policy_id, payload, customer_id=customer.id)
+
+
+@portal_router.post(
+    "/requirements",
+    response_model=TlRequirementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("20/minute")
+def portal_create_requirement(
+    request: Request,
+    response: Response,
+    payload: TlRequirementCreate,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.create_requirement(
+        db, tenant_id, None, payload, source="portal", customer_id_override=customer.id
+    )
+
+
+@portal_router.get(
+    "/requirements",
+    response_model=TlPaginatedResponse[TlRequirementResponse],
+)
+@limiter.limit("60/minute")
+def portal_list_requirements(
+    request: Request,
+    response: Response,
+    status_filter: str | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.list_requirements(
+        db, tenant_id, customer_id=customer.id, status_filter=status_filter, page=page, page_size=page_size
+    )
+
+
+@portal_router.post(
+    "/proposals/{proposal_id}/decision",
+    response_model=TlProposalResponse,
+)
+@limiter.limit("20/minute")
+def portal_decide_proposal(
+    request: Request,
+    response: Response,
+    proposal_id: UUID,
+    payload: TlProposalCustomerDecisionRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.respond_proposal_terms(
+        db,
+        tenant_id,
+        None,
+        proposal_id,
+        payload.decision,
+        decline_reason=payload.decline_reason,
+        customer_id=customer.id,
+    )
+
+
+from app.schemas.term_life import (  # noqa: E402
+    TlPlanSuggestionDecisionRequest,
+    TlPlanSuggestionResponse,
+)
+
+
+@portal_router.get(
+    "/requirements/{requirement_id}/suggestions",
+    response_model=list[TlPlanSuggestionResponse],
+)
+@limiter.limit("60/minute")
+def portal_list_suggestions(
+    request: Request,
+    response: Response,
+    requirement_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.list_suggestions_for_requirement(db, tenant_id, requirement_id, customer_id=customer.id)
+
+
+@portal_router.post(
+    "/requirements/suggestions/{suggestion_id}/respond",
+    response_model=TlPlanSuggestionResponse,
+)
+@limiter.limit("20/minute")
+def portal_respond_suggestion(
+    request: Request,
+    response: Response,
+    suggestion_id: UUID,
+    payload: TlPlanSuggestionDecisionRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.decide_suggestion(
+        db,
+        tenant_id,
+        None,
+        suggestion_id,
+        payload.decision,
+        decline_reason=payload.decline_reason,
+        customer_id=customer.id,
+    )
+
+
+@portal_router.get("/requirements/{requirement_id}/compare")
+@limiter.limit("30/minute")
+def portal_compare_requirement_suggestions(
+    request: Request,
+    response: Response,
+    requirement_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.compare_requirement_suggestions(db, tenant_id, requirement_id, customer_id=customer.id)
+
+
+# ─── Full Parity Portal Routes: Free-Look, Claim Upload, 80C PDF & Endorsements ───
+from app.schemas.term_life import (  # noqa: E402
+    TlEndorsementCreate,
+    TlEndorsementResponse,
+    TlFreeLookCancelRequest,
+)
+
+
+@portal_router.post(
+    "/policies/{policy_id}/free-look-cancel",
+    response_model=TlPolicyResponse,
+)
+@limiter.limit("10/minute")
+def portal_free_look_cancel_policy(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: TlFreeLookCancelRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.free_look_cancel_policy(
+        db, tenant_id, None, policy_id, payload.reason, cancel_date=payload.cancel_date, customer_id=customer.id
+    )
+
+
+@portal_router.post(
+    "/claims/{claim_id}/documents/upload",
+    response_model=TlDeathClaimResponse,
+)
+@limiter.limit("20/minute")
+async def portal_upload_claim_document(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    file: UploadFile = File(...),
+    doc_type: str = Form(..., min_length=2, max_length=60),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    svc.get_claim_for_upload(db, tenant_id, claim_id, customer_id=customer.id)
+    file_name, file_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="tl_claims")
+    return svc.add_claim_document(
+        db, tenant_id, None, claim_id, doc_type=doc_type, file_name=file_name, url=file_url, notes=notes, customer_id=customer.id
+    )
+
+
+@portal_router.get("/policies/{policy_id}/tax-certificate-pdf")
+@limiter.limit("20/minute")
+def portal_download_tax_certificate_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    pdf_bytes, fname = pol_svc.get_tax_certificate_pdf_bytes(db, tenant_id, policy_id, customer_id=customer.id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@portal_router.post(
+    "/policies/{policy_id}/endorsements",
+    response_model=TlEndorsementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("20/minute")
+def portal_create_endorsement(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: TlEndorsementCreate,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.create_endorsement(
+        db, tenant_id, None, policy_id, payload.endorsement_type, payload.payload, source="portal", customer_id=customer.id
+    )
+
+
+@portal_router.get(
+    "/endorsements",
+    response_model=list[TlEndorsementResponse],
+)
+@limiter.limit("60/minute")
+def portal_list_endorsements(
+    request: Request,
+    response: Response,
+    policy_id: UUID | None = Query(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = ins_portal_svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    return pol_svc.list_endorsements(db, tenant_id, policy_id=policy_id, customer_id=customer.id)

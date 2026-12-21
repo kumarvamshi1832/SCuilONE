@@ -749,3 +749,91 @@ def create_portal_endorsement(
     if not policy:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy not found.")
     return create_endorsement(db, tenant_id, None, policy.id, payload, portal_user_id=portal_user_id)
+
+
+def compare_portal_requirement_suggestions(
+    db: Session,
+    tenant_id: UUID,
+    contact_id: UUID | None,
+    requirement_id: UUID,
+) -> dict:
+    """Side-by-side comparison of suggested Health plans for a customer-owned requirement."""
+    customer = get_portal_ins_customer(db, tenant_id, contact_id)
+    req = (
+        db.query(InsPlanRequirement)
+        .filter(
+            InsPlanRequirement.id == requirement_id,
+            InsPlanRequirement.tenant_id == tenant_id,
+            InsPlanRequirement.customer_id == customer.id,
+        )
+        .first()
+    )
+    if not req:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Insurance plan requirement not found.",
+        )
+
+    suggestions = (
+        db.query(InsPlanSuggestion)
+        .filter(
+            InsPlanSuggestion.tenant_id == tenant_id,
+            InsPlanSuggestion.requirement_id == req.id,
+        )
+        .order_by(InsPlanSuggestion.total_payable.asc(), InsPlanSuggestion.created_at.desc())
+        .all()
+    )
+    if not suggestions:
+        return {"requirement_id": str(req.id), "items": []}
+
+    plan_ids = list({s.plan_id for s in suggestions})
+    plans_by_id = {
+        p.id: p
+        for p in db.query(InsPlan)
+        .filter(InsPlan.tenant_id == tenant_id, InsPlan.id.in_(plan_ids))
+        .all()
+    }
+    cashless_hospital_count = 0
+    if customer.city:
+        cashless_hospital_count = (
+            db.query(InsHospitalNetwork.id)
+            .filter(
+                InsHospitalNetwork.tenant_id == tenant_id,
+                InsHospitalNetwork.is_cashless.is_(True),
+                InsHospitalNetwork.is_active.is_(True),
+                InsHospitalNetwork.city.ilike(customer.city.strip()),
+            )
+            .count()
+        )
+
+    items = []
+    for s in suggestions:
+        p = plans_by_id.get(s.plan_id)
+        if not p:
+            continue
+        items.append(
+            {
+                "suggestion_id": str(s.id),
+                "plan_id": str(p.id),
+                "plan_code": p.plan_code,
+                "plan_name": p.name,
+                "plan_type": p.plan_type,
+                "customer_decision": s.customer_decision,
+                "valid_until": s.valid_until.isoformat() if s.valid_until else None,
+                "estimated_base_premium": str(s.estimated_base_premium),
+                "riders_total": str(s.riders_total),
+                "floater_discount": str(s.floater_discount),
+                "gst_amount": str(s.gst_amount),
+                "total_payable": str(s.total_payable),
+                "room_rent_cap_percent": str(p.room_rent_cap_percent) if p.room_rent_cap_percent is not None else None,
+                "icu_cap_percent": str(p.icu_cap_percent) if p.icu_cap_percent is not None else None,
+                "copay_percent": str(p.copay_percent) if p.copay_percent is not None else None,
+                "deductible_amount": str(p.deductible_amount) if p.deductible_amount is not None else None,
+                "initial_waiting_days": p.initial_waiting_days,
+                "ped_waiting_months": p.ped_waiting_months,
+                "specific_disease_waiting_months": p.specific_disease_waiting_months,
+                "cashless_hospital_count": cashless_hospital_count,
+                "staff_note": s.staff_note,
+            }
+        )
+    return {"requirement_id": str(req.id), "items": items}

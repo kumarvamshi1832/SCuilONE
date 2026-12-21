@@ -239,11 +239,13 @@ class TlProposalUnderwritingDecisionRequest(BaseModel):
     decision: Literal["under_review", "more_info_requested", "approved", "rejected"]
     loading_percent: Decimal = Field(default=Decimal("0.00"), ge=Decimal("0"), le=Decimal("500"))
     loading_reason: str | None = None
+    rejection_reason: str | None = None
     note: str | None = None
 
 
 class TlProposalCustomerDecisionRequest(BaseModel):
     decision: Literal["accepted", "declined"]
+    decline_reason: str | None = None
 
 
 class TlProposalResponse(BaseModel):
@@ -270,6 +272,8 @@ class TlProposalResponse(BaseModel):
     documents: list
     underwriting_status: str
     customer_acceptance_status: str
+    rejection_reason: str | None = None
+    decline_reason: str | None = None
     submitted_at: datetime | None
     decided_at: datetime | None
     created_at: datetime
@@ -321,6 +325,7 @@ class TlPolicyIssueRequest(BaseModel):
 
 class TlPolicyVerifyPaymentRequest(BaseModel):
     decision: Literal["verified", "rejected"] = "verified"
+    rejection_reason: str | None = None
     note: str | None = None
 
 
@@ -466,3 +471,214 @@ class TlPlanCustomerItem(BaseModel):
     annual_premium: Decimal
     start_date: date
     end_date: date
+
+
+# ─── Term Life Policy Payments & Requirements (Parity Upgrade) ──────────────
+class TlPolicyPaymentCreate(BaseModel):
+    amount: Decimal = Field(..., gt=Decimal("0"))
+    currency: str = Field(default="INR", max_length=10)
+    payment_mode: Literal["upi", "neft", "rtgs", "card", "cash", "cheque", "online"]
+    transaction_reference: str = Field(..., min_length=2, max_length=120)
+    payment_date: date | None = None
+    receipt_url: str | None = None
+    notes: str | None = None
+
+
+class TlPolicyPaymentVerifyRequest(BaseModel):
+    decision: Literal["verified", "rejected"]
+    rejection_reason: str | None = None
+    notes: str | None = None
+
+
+class TlPolicyPaymentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    policy_id: UUID
+    amount: Decimal
+    currency: str
+    payment_mode: str
+    transaction_reference: str
+    payment_date: date
+    receipt_url: str | None
+    status: str
+    rejection_reason: str | None
+    recorded_by_user_id: UUID | None
+    verified_by_user_id: UUID | None
+    verified_at: datetime | None
+    notes: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TlRequirementCreate(BaseModel):
+    customer_id: UUID | None = None
+    requested_cover_amount: Decimal = Field(..., gt=Decimal("0"))
+    term_years: int | None = Field(default=None, ge=1, le=80)
+    is_smoker: bool | None = None
+    notes: str | None = None
+
+
+class TlRequirementResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    requirement_number: str
+    customer_id: UUID
+    source: str
+    requested_cover_amount: Decimal
+    term_years: int | None
+    is_smoker: bool | None
+    notes: str | None
+    status: str
+    linked_proposal_id: UUID | None
+    created_by_user_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+# ─── Term Life Matching, Suggestions & Side-by-Side Comparison ──────────────
+class TlMatchCandidateItem(BaseModel):
+    plan_id: UUID
+    plan_code: str
+    plan_name: str
+    match_score: int
+    match_reasons: list[str]
+    quoted_base_premium: Decimal | None = None
+    quoted_gst_amount: Decimal | None = None
+    quoted_total_premium: Decimal | None = None
+    quote_error: str | None = None
+
+
+class TlPlanSuggestRequest(BaseModel):
+    plan_id: UUID
+    valid_days: int = Field(default=30, ge=1, le=90)
+    selected_rider_ids: list[UUID] = Field(default_factory=list)
+
+
+class TlPlanSuggestionDecisionRequest(BaseModel):
+    decision: Literal["accepted", "declined"]
+    decline_reason: str | None = None
+
+
+class TlPlanSuggestionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    requirement_id: UUID
+    plan_id: UUID
+    customer_id: UUID
+    quoted_base_premium: Decimal
+    quoted_gst_amount: Decimal
+    quoted_total_premium: Decimal
+    match_score: int
+    match_reasons: list
+    status: str
+    decline_reason: str | None
+    expires_at: datetime | None
+    suggested_by_user_id: UUID | None
+    decided_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TlPlanCompareRequest(BaseModel):
+    plan_ids: list[UUID] = Field(..., min_length=2, max_length=3)
+    age: int | None = Field(default=None, ge=0, le=120)
+    dob: date | None = None
+    gender: Literal["male", "female", "other"] = "male"
+    is_smoker: bool = False
+    term_years: int = Field(..., ge=1, le=80)
+    sum_assured: Decimal = Field(..., gt=Decimal("0"))
+    as_of: date | None = None
+
+
+class TlPlanCompareItem(BaseModel):
+    plan_id: UUID
+    plan_code: str
+    plan_name: str
+    status: str
+    entry_age_min: int
+    entry_age_max: int
+    term_min_years: int
+    term_max_years: int
+    suicide_clause_months: int
+    contestability_years: int
+    riders_count: int
+    riders: list[dict] = Field(default_factory=list)
+    base_annual_premium: Decimal | None = None
+    riders_total: Decimal | None = None
+    gst_percent: Decimal | None = None
+    gst_amount: Decimal | None = None
+    total_payable: Decimal | None = None
+    error: str | None = None
+
+
+class TlPlanCompareResponse(BaseModel):
+    items: list[TlPlanCompareItem]
+
+
+# ─── Full Parity: Free-Look, Revival, Endorsements & Commission Ledger ──────
+class TlFreeLookCancelRequest(BaseModel):
+    reason: str
+    cancel_date: date | None = None
+
+
+class TlPolicyReviveRequest(BaseModel):
+    revival_date: date
+
+
+class TlEndorsementCreate(BaseModel):
+    endorsement_type: Literal["nominee_update", "contact_update", "occupation_change", "other"]
+    payload: dict = Field(default_factory=dict)
+
+
+class TlEndorsementDecideRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    rejection_reason: str | None = None
+
+
+class TlEndorsementResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    endorsement_number: str
+    policy_id: UUID
+    customer_id: UUID
+    source: str
+    endorsement_type: str
+    payload: dict
+    status: str
+    rejection_reason: str | None
+    requested_by_user_id: UUID | None
+    decided_by_user_id: UUID | None
+    decided_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TlCommissionLedgerResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    policy_id: UUID
+    payment_id: UUID | None
+    agency_id: UUID | None
+    commission_rate_percent: Decimal
+    base_ex_gst_amount: Decimal
+    commission_amount: Decimal
+    status: str
+    payout_reference: str | None
+    paid_at: datetime | None
+    created_by_user_id: UUID | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class TlCommissionPayoutRequest(BaseModel):
+    payout_reference: str = Field(..., min_length=2, max_length=120)

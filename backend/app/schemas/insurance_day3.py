@@ -75,6 +75,7 @@ class InsProposalResponse(BaseModel):
     customer_accepted_at: datetime | None
     more_info_request: str | None
     rejection_reason: str | None
+    decline_reason: str | None = None
     submitted_at: datetime | None
     decided_at: datetime | None
     created_at: datetime
@@ -123,6 +124,7 @@ class InsPolicyPaymentCreate(BaseModel):
 class InsPolicyPaymentVerifyRequest(BaseModel):
     decision: PaymentVerifyDecisionLiteral
     verification_notes: str | None = None
+    rejection_reason: str | None = None
 
 
 class InsPolicyCancelRequest(BaseModel):
@@ -380,6 +382,7 @@ CustomerTermsDecisionLiteral = Literal["accepted", "declined"]
 class ProposalTermsDecisionRequest(BaseModel):
     decision: CustomerTermsDecisionLiteral
     note: str | None = None
+    decline_reason: str | None = None
 
 
 class InsPolicyRefundRequest(BaseModel):

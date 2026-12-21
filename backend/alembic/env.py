@@ -147,6 +147,25 @@ from app.models.term_life import (
     TlPolicyNominee,
     TlDeathClaim,
     TlDeathClaimHistory,
+    TlPolicyPayment,
+    TlRequirement,
+    TlPlanSuggestion,
+    TlPolicyEndorsement,
+    TlCommissionLedger,
+)
+from app.models.personal_accident import (
+    PaPlan,
+    PaPlanRate,
+    PaProposal,
+    PaPolicy,
+    PaPolicyNominee,
+    PaClaim,
+    PaClaimHistory,
+    PaPolicyPayment,
+    PaRequirement,
+    PaPlanSuggestion,
+    PaPolicyEndorsement,
+    PaCommissionLedger,
 )
 from app.models.agency_workflow import (
     AgencyLead,

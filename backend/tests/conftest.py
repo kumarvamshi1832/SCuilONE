@@ -357,6 +357,9 @@ def api_client_factory(db_session: Session):
         term_life_catalog as term_life_catalog_route,
         term_life_policies as term_life_policies_route,
         term_life_claims as term_life_claims_route,
+        pa_catalog as pa_catalog_route,
+        pa_policies as pa_policies_route,
+        pa_claims as pa_claims_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
         software_delivery_lifecycle as sw_lifecycle_route,
@@ -424,6 +427,9 @@ def api_client_factory(db_session: Session):
         term_life_catalog_route,
         term_life_policies_route,
         term_life_claims_route,
+        pa_catalog_route,
+        pa_policies_route,
+        pa_claims_route,
     ):
         if hasattr(mod, "get_db"):
             base_overrides[mod.get_db] = _override_db

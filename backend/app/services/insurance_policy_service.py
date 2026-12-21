@@ -449,10 +449,20 @@ def verify_policy_payment(
             detail=f"Payment is already '{payment.verification_status}'.",
         )
 
+    if payload.decision == "rejected":
+        reject_reason = (payload.rejection_reason or payload.verification_notes or "").strip()
+        if not reject_reason:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="rejection_reason is required when rejecting a payment.",
+            )
+        payment.verification_notes = reject_reason
+    else:
+        payment.verification_notes = payload.verification_notes
+
     payment.verification_status = payload.decision
     payment.verified_by_user_id = user_id
     payment.verified_at = utcnow_naive()
-    payment.verification_notes = payload.verification_notes
 
     if payload.decision == "verified":
         policy.payment_status = "verified"

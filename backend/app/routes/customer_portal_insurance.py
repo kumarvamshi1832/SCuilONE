@@ -173,6 +173,20 @@ def respond_to_suggestion(
     )
 
 
+@router.get("/requirements/{requirement_id}/compare")
+@limiter.limit("30/minute")
+def compare_portal_requirement_suggestions(
+    request: Request,
+    response: Response,
+    requirement_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("leads",))
+    return svc.compare_portal_requirement_suggestions(db, tenant_id, contact_id, requirement_id)
+
+
 # ─── Day 3 Phase 5: Customer Portal Proposals, Policies & Claims ────────────────
 from app.schemas.insurance_day3 import (  # noqa: E402
     ClaimResubmitRequest,

@@ -254,6 +254,22 @@ permissions = [
     ("tl_claim.adjudicate", "Adjudicate term life death claims"),
     ("tl_claim.settle", "Settle approved term life death claims"),
     ("portal_user.manage_status", "Deactivate or reactivate customer portal user status"),
+    # Personal Accident (PA) Insurance
+    ("pa_plan.view", "View personal accident plans and rates"),
+    ("pa_plan.create", "Create personal accident plans and rates"),
+    ("pa_plan.update", "Update, activate, or retire personal accident plans and rates"),
+    ("pa_proposal.view", "View personal accident proposals"),
+    ("pa_proposal.create", "Create personal accident proposals"),
+    ("pa_proposal.update", "Update or submit personal accident proposals"),
+    ("pa_policy.view", "View personal accident policies and nominees"),
+    ("pa_policy.create", "Issue personal accident policies"),
+    ("pa_policy.update", "Update personal accident policies"),
+    ("pa_policy.verify_payment", "Verify manual personal accident policy payments"),
+    ("pa_claim.view", "View personal accident claims"),
+    ("pa_claim.create", "Intimate personal accident claims"),
+    ("pa_claim.update", "Update personal accident claim documents"),
+    ("pa_claim.adjudicate", "Adjudicate personal accident claims"),
+    ("pa_claim.settle", "Settle approved personal accident claims"),
 ]
 
 

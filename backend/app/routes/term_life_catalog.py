@@ -320,6 +320,27 @@ def delete_rider(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+from app.schemas.term_life import TlPlanCompareRequest, TlPlanCompareResponse  # noqa: E402
+from app.services import term_life_policy_service as _tl_pol_svc  # noqa: E402
+
+
+@router.post(
+    "/plans/compare",
+    response_model=TlPlanCompareResponse,
+    dependencies=[Depends(require_permission("tl_plan.view"))],
+)
+@limiter.limit("60/minute")
+def compare_plans(
+    request: Request,
+    response: Response,
+    payload: TlPlanCompareRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    return _tl_pol_svc.compare_tl_plans(db, tenant_id, payload)
+
+
 # ─── Quote ──────────────────────────────────────────────────────────────────
 @router.post(
     "/quote",

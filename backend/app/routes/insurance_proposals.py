@@ -246,4 +246,12 @@ def record_proposal_customer_terms(
     current_user: dict = Depends(require_active_user),
 ):
     tenant_id, user_id = _tenant_user(current_user)
-    return svc.respond_proposal_terms(db, tenant_id, user_id, proposal_id, payload.decision, payload.note)
+    return svc.respond_proposal_terms(
+        db,
+        tenant_id,
+        user_id,
+        proposal_id,
+        payload.decision,
+        payload.note,
+        decline_reason=payload.decline_reason,
+    )
