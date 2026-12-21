@@ -323,3 +323,63 @@ class InsCommissionResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+# ─── Side-by-Side Plan Comparison ──────────────────────────────────────────
+class PlanCompareRequest(BaseModel):
+    plan_ids: list[UUID] = Field(..., min_length=2, max_length=3)
+    member_ids: list[UUID] = Field(..., min_length=1)
+    city_tier: int = Field(..., ge=1, le=3)
+    sum_insured: Decimal = Field(..., gt=Decimal("0"))
+    tenure_years: int = Field(..., ge=1, le=10)
+    selected_rider_ids: list[UUID] | None = None
+    city: str | None = Field(default=None, max_length=100)
+    as_of: date | None = None
+
+
+class PlanCompareItem(BaseModel):
+    plan_id: UUID
+    plan_code: str | None = None
+    plan_name: str | None = None
+    plan_type: str | None = None
+    status: str | None = None
+    estimated_base_premium: Decimal | None = None
+    floater_discount: Decimal | None = None
+    riders_total: Decimal | None = None
+    gst_amount: Decimal | None = None
+    total_payable: Decimal | None = None
+    breakdown_json: dict | None = None
+    room_rent_cap_percent: Decimal | None = None
+    icu_cap_percent: Decimal | None = None
+    copay_percent: Decimal | None = None
+    copay_from_age: int | None = None
+    deductible_amount: Decimal | None = None
+    initial_waiting_days: int | None = None
+    ped_waiting_months: int | None = None
+    specific_disease_waiting_months: int | None = None
+    cashless_hospital_count: int = 0
+    error: str | None = None
+
+
+class PlanCompareResponse(BaseModel):
+    city: str | None = None
+    city_tier: int
+    sum_insured: Decimal
+    tenure_years: int
+    items: list[PlanCompareItem]
+
+
+# ─── Plan Subscribers / Customers List ──────────────────────────────────────
+class PlanCustomerItem(BaseModel):
+    policy_id: UUID
+    policy_number: str
+    policy_status: str
+    payment_status: str
+    customer_id: UUID
+    customer_name: str
+    customer_email: str | None = None
+    agency_id: UUID | None = None
+    sum_insured: Decimal
+    total_premium: Decimal
+    start_date: date
+    end_date: date

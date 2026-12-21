@@ -30,6 +30,9 @@ from app.schemas.insurance_catalog import (
     InsurerProfileResponse,
     InsurerProfileUpsert,
     PaginatedResponse,
+    PlanCompareRequest,
+    PlanCompareResponse,
+    PlanCustomerItem,
 )
 from app.services import insurance_catalog_service as svc
 
@@ -564,3 +567,51 @@ def delete_commission(
     tenant_id, user_id = _tenant_user(current_user)
     svc.delete_commission(db, tenant_id, user_id, commission_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/plans/compare",
+    response_model=PlanCompareResponse,
+    dependencies=[Depends(require_permission("ins_plan.view"))],
+)
+@limiter.limit("60/minute")
+def compare_plans_route(
+    request: Request,
+    response: Response,
+    payload: PlanCompareRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    return svc.compare_plans(db, tenant_id, payload)
+
+
+@router.get(
+    "/plans/{plan_id}/customers",
+    response_model=PaginatedResponse[PlanCustomerItem],
+    dependencies=[Depends(require_permission("ins_policy.view"))],
+)
+@limiter.limit("60/minute")
+def list_plan_customers(
+    request: Request,
+    response: Response,
+    plan_id: UUID,
+    status_filter: str | None = Query(default=None, alias="status"),
+    agency_id: UUID | None = Query(default=None),
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    return svc.list_plan_customers(
+        db,
+        tenant_id,
+        plan_id,
+        status_filter=status_filter,
+        agency_id=agency_id,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )

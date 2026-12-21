@@ -607,3 +607,186 @@ def delete_commission(db: Session, tenant_id: UUID, user_id: UUID, commission_id
     soft_delete_record(comm, user_id)
     log_audit(db, tenant_id, user_id, "DELETE", "ins_agency_plan_commissions", comm.id, "Soft-deleted agency plan commission.")
     db.commit()
+
+
+def compare_plans(db: Session, tenant_id: UUID, payload) -> dict:
+    """Compare 2-3 plans side-by-side using deterministic pricing and active cashless hospital count."""
+    from sqlalchemy import func
+
+    from app.models.insurance import InsCustomer, InsMember
+    from app.services.insurance_quote_service import price_plan_from_db
+
+    city_name = payload.city.strip() if payload.city and payload.city.strip() else None
+    if not city_name and payload.member_ids:
+        first_member = (
+            db.query(InsMember)
+            .filter(
+                InsMember.id == payload.member_ids[0],
+                InsMember.tenant_id == tenant_id,
+                InsMember.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if first_member:
+            cust = (
+                db.query(InsCustomer)
+                .filter(
+                    InsCustomer.id == first_member.customer_id,
+                    InsCustomer.tenant_id == tenant_id,
+                    InsCustomer.deleted_at.is_(None),
+                )
+                .first()
+            )
+            if cust and cust.city and cust.city.strip():
+                city_name = cust.city.strip()
+
+    hosp_q = db.query(InsHospitalNetwork).filter(
+        InsHospitalNetwork.tenant_id == tenant_id,
+        InsHospitalNetwork.is_active.is_(True),
+        InsHospitalNetwork.is_cashless.is_(True),
+        InsHospitalNetwork.deleted_at.is_(None),
+    )
+    if city_name:
+        hosp_q = hosp_q.filter(func.lower(InsHospitalNetwork.city) == city_name.lower())
+    cashless_count = int(hosp_q.count())
+
+    items: list[dict] = []
+    for pid in payload.plan_ids:
+        plan = (
+            db.query(InsPlan)
+            .filter(
+                InsPlan.id == pid,
+                InsPlan.tenant_id == tenant_id,
+                InsPlan.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if not plan:
+            items.append(
+                {
+                    "plan_id": pid,
+                    "cashless_hospital_count": cashless_count,
+                    "error": "Insurance plan not found.",
+                }
+            )
+            continue
+
+        base_item = {
+            "plan_id": plan.id,
+            "plan_code": plan.plan_code,
+            "plan_name": plan.name,
+            "plan_type": plan.plan_type,
+            "status": plan.status,
+            "room_rent_cap_percent": plan.room_rent_cap_percent,
+            "icu_cap_percent": plan.icu_cap_percent,
+            "copay_percent": plan.copay_percent,
+            "copay_from_age": plan.copay_from_age,
+            "deductible_amount": plan.deductible_amount,
+            "initial_waiting_days": plan.initial_waiting_days,
+            "ped_waiting_months": plan.ped_waiting_months,
+            "specific_disease_waiting_months": plan.specific_disease_waiting_months,
+            "cashless_hospital_count": cashless_count,
+        }
+        try:
+            priced = price_plan_from_db(
+                db,
+                tenant_id=tenant_id,
+                plan_id=plan.id,
+                member_ids=payload.member_ids,
+                city_tier=payload.city_tier,
+                sum_insured=payload.sum_insured,
+                tenure_years=payload.tenure_years,
+                selected_rider_ids=payload.selected_rider_ids,
+                as_of=payload.as_of,
+            )
+            base_item.update(
+                {
+                    "estimated_base_premium": priced["estimated_base_premium"],
+                    "floater_discount": priced["floater_discount"],
+                    "riders_total": priced["riders_total"],
+                    "gst_amount": priced["gst_amount"],
+                    "total_payable": priced["total_payable"],
+                    "breakdown_json": priced["breakdown_json"],
+                    "error": None,
+                }
+            )
+        except HTTPException as exc:
+            base_item["error"] = str(exc.detail)
+        items.append(base_item)
+
+    return {
+        "city": city_name,
+        "city_tier": payload.city_tier,
+        "sum_insured": payload.sum_insured,
+        "tenure_years": payload.tenure_years,
+        "items": items,
+    }
+
+
+def list_plan_customers(
+    db: Session,
+    tenant_id: UUID,
+    plan_id: UUID,
+    *,
+    status_filter: str | None = None,
+    agency_id: UUID | None = None,
+    search: str | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict:
+    """Paginated list of customers/policies enrolled in a Health Insurance plan (safe fields only)."""
+    from app.models.insurance import InsCustomer, InsPolicy
+
+    plan = (
+        db.query(InsPlan)
+        .filter(InsPlan.id == plan_id, InsPlan.tenant_id == tenant_id, InsPlan.deleted_at.is_(None))
+        .first()
+    )
+    if not plan:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance plan not found.")
+
+    q = (
+        db.query(InsPolicy, InsCustomer)
+        .join(InsCustomer, InsCustomer.id == InsPolicy.customer_id)
+        .filter(
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.plan_id == plan_id,
+            InsPolicy.deleted_at.is_(None),
+            InsCustomer.tenant_id == tenant_id,
+            InsCustomer.deleted_at.is_(None),
+        )
+    )
+    if status_filter:
+        q = q.filter(InsPolicy.status == status_filter)
+    if agency_id:
+        q = q.filter(InsPolicy.agency_id == agency_id)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        q = q.filter(
+            or_(
+                InsCustomer.full_name.ilike(term),
+                InsPolicy.policy_number.ilike(term),
+            )
+        )
+
+    total = q.count()
+    rows = q.order_by(InsPolicy.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    pages = max(1, math.ceil(total / page_size)) if total else 1
+    items = [
+        {
+            "policy_id": pol.id,
+            "policy_number": pol.policy_number,
+            "policy_status": pol.status,
+            "payment_status": pol.payment_status,
+            "customer_id": cust.id,
+            "customer_name": cust.full_name,
+            "customer_email": cust.email,
+            "agency_id": pol.agency_id,
+            "sum_insured": pol.sum_insured,
+            "total_premium": pol.total_premium,
+            "start_date": pol.start_date,
+            "end_date": pol.end_date,
+        }
+        for pol, cust in rows
+    ]
+    return {"items": items, "total": total, "page": page, "page_size": page_size, "pages": pages}

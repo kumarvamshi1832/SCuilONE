@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_active_user
@@ -26,6 +26,7 @@ from app.schemas.insurance_day3 import (
     ReimbursementClaimCreate,
 )
 from app.services import insurance_claim_service as svc
+from app.services.insurance_upload_service import upload_insurance_document
 
 router = APIRouter(
     prefix="/api/v1/insurance/claims",
@@ -271,3 +272,93 @@ def settle_claim(
 ):
     tenant_id, user_id = _tenant_user(current_user)
     return svc.settle_claim(db, tenant_id, user_id, claim_id, payload)
+
+
+@router.post(
+    "/{claim_id}/documents/upload",
+    response_model=InsClaimResponse,
+    dependencies=[Depends(require_permission("ins_claim.update"))],
+)
+@limiter.limit("30/minute")
+async def upload_claim_document(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    file: UploadFile = File(...),
+    doc_type: str = Form(..., min_length=2, max_length=60),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    svc.get_claim_for_upload(db, tenant_id, claim_id)
+    file_name, file_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="claims")
+    return svc.add_claim_document(
+        db,
+        tenant_id,
+        user_id,
+        claim_id,
+        doc_type=doc_type,
+        file_name=file_name,
+        url=file_url,
+        notes=notes,
+    )
+
+
+@router.get(
+    "/{claim_id}/letter-pdf",
+    dependencies=[Depends(require_permission("ins_claim.view"))],
+)
+@limiter.limit("20/minute")
+def download_claim_letter_pdf(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    pdf_bytes, fname = svc.get_claim_letter_pdf_bytes(db, tenant_id, claim_id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+from typing import Literal as _Literal  # noqa: E402
+from pydantic import BaseModel as _BaseModel  # noqa: E402
+
+
+class _ClaimDocVerifyRequest(_BaseModel):
+    status: _Literal["verified", "rejected"]
+    rejection_reason: str | None = None
+    ocr_summary: dict | None = None
+
+
+@router.post(
+    "/{claim_id}/documents/{doc_id}/verify",
+    response_model=InsClaimResponse,
+    dependencies=[Depends(require_permission("ins_claim.adjudicate"))],
+)
+@limiter.limit("30/minute")
+def verify_claim_document_route(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    doc_id: str,
+    payload: _ClaimDocVerifyRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    return svc.verify_claim_document(
+        db,
+        tenant_id,
+        user_id,
+        claim_id,
+        doc_id,
+        decision=payload.status,
+        rejection_reason=payload.rejection_reason,
+        ocr_summary=payload.ocr_summary,
+    )

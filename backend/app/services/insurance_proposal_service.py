@@ -355,6 +355,22 @@ def decide_underwriting(
     )
     db.commit()
     db.refresh(prop)
+
+    if data.decision == "more_info_requested":
+        from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+        recipient = get_customer_email(db, tenant_id, prop.customer_id)
+        if recipient:
+            send_insurance_email_alert(
+                recipient,
+                f"Additional Information Requested: Proposal {prop.proposal_number}",
+                (
+                    f"Dear Customer,\n\n"
+                    f"Our underwriting team has requested additional information or documents for "
+                    f"your proposal {prop.proposal_number}.\n"
+                    f"Please log in to the Customer Portal to view the request and submit the required details.\n"
+                ),
+            )
     return prop
 
 

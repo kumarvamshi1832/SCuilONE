@@ -11,6 +11,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import utcnow_naive
 from app.models.insurance import (
     InsClaim,
     InsClaimStatusHistory,
@@ -676,6 +677,29 @@ def decide_cashless_preauth(
     )
     db.commit()
     db.refresh(claim)
+
+    if claim.status == "preauth_approved":
+        from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+        policy_obj = (
+            db.query(InsPolicy)
+            .filter(InsPolicy.id == claim.policy_id, InsPolicy.tenant_id == tenant_id)
+            .first()
+        )
+        if policy_obj:
+            recipient = get_customer_email(db, tenant_id, policy_obj.customer_id)
+            if recipient:
+                send_insurance_email_alert(
+                    recipient,
+                    f"Cashless Pre-Authorization Approved: {claim.claim_number}",
+                    (
+                        f"Dear Customer,\n\n"
+                        f"Your cashless pre-authorization for claim {claim.claim_number} "
+                        f"under policy {policy_obj.policy_number} has been approved.\n"
+                        f"Approved Pre-Auth Amount: INR {claim.approved_amount}\n\n"
+                        f"You can download the Pre-Authorization Letter from the Customer Portal.\n"
+                    ),
+                )
     return claim
 
 
@@ -893,6 +917,27 @@ def raise_claim_query(
     )
     db.commit()
     db.refresh(claim)
+
+    from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+    policy_obj = (
+        db.query(InsPolicy)
+        .filter(InsPolicy.id == claim.policy_id, InsPolicy.tenant_id == tenant_id)
+        .first()
+    )
+    if policy_obj:
+        recipient = get_customer_email(db, tenant_id, policy_obj.customer_id)
+        if recipient:
+            send_insurance_email_alert(
+                recipient,
+                f"Action Required on Claim: {claim.claim_number}",
+                (
+                    f"Dear Customer,\n\n"
+                    f"Additional information or supporting documents have been requested for claim "
+                    f"{claim.claim_number} under policy {policy_obj.policy_number}.\n"
+                    f"Please log in to the Customer Portal to view the query and submit your response.\n"
+                ),
+            )
     return claim
 
 
@@ -1071,6 +1116,29 @@ def adjudicate_claim(
     )
     db.commit()
     db.refresh(claim)
+
+    if claim.status == "preauth_approved":
+        from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+        policy_obj = (
+            db.query(InsPolicy)
+            .filter(InsPolicy.id == claim.policy_id, InsPolicy.tenant_id == tenant_id)
+            .first()
+        )
+        if policy_obj:
+            recipient = get_customer_email(db, tenant_id, policy_obj.customer_id)
+            if recipient:
+                send_insurance_email_alert(
+                    recipient,
+                    f"Cashless Pre-Authorization Approved: {claim.claim_number}",
+                    (
+                        f"Dear Customer,\n\n"
+                        f"Your cashless pre-authorization for claim {claim.claim_number} "
+                        f"under policy {policy_obj.policy_number} has been approved.\n"
+                        f"Approved Pre-Auth Amount: INR {claim.approved_amount}\n\n"
+                        f"You can download the Pre-Authorization Letter from the Customer Portal.\n"
+                    ),
+                )
     return claim
 
 
@@ -1144,4 +1212,211 @@ def settle_claim(
     )
     db.commit()
     db.refresh(claim)
+
+    from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+    recipient = get_customer_email(db, tenant_id, policy.customer_id)
+    if recipient:
+        send_insurance_email_alert(
+            recipient,
+            f"Claim Settled: {claim.claim_number}",
+            (
+                f"Dear Customer,\n\n"
+                f"Your claim {claim.claim_number} under policy {policy.policy_number} has been settled.\n"
+                f"Settled Amount: INR {claim.settled_amount}\n"
+                f"Settlement Reference: {claim.settlement_reference or 'N/A'}\n\n"
+                f"You can download the Claim Settlement Letter from the Customer Portal.\n"
+            ),
+        )
     return claim
+
+
+def get_claim_for_upload(
+    db: Session,
+    tenant_id: UUID,
+    claim_id: UUID,
+    *,
+    customer_id: UUID | None = None,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if customer_id is not None:
+        policy = (
+            db.query(InsPolicy)
+            .filter(
+                InsPolicy.id == claim.policy_id,
+                InsPolicy.tenant_id == tenant_id,
+                InsPolicy.customer_id == customer_id,
+            )
+            .first()
+        )
+        if not policy:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance claim not found.")
+    if claim.status in ("rejected", "settled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot attach documents to a '{claim.status}' claim.",
+        )
+    return claim
+
+
+def add_claim_document(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID | None,
+    claim_id: UUID,
+    *,
+    doc_type: str,
+    file_name: str,
+    url: str,
+    notes: str | None = None,
+    customer_id: UUID | None = None,
+) -> InsClaim:
+    claim = get_claim_for_upload(db, tenant_id, claim_id, customer_id=customer_id)
+    docs = list(claim.documents or [])
+    docs.append(
+        {
+            "id": str(uuid.uuid4()),
+            "doc_type": doc_type,
+            "file_name": file_name,
+            "url": url,
+            "notes": notes,
+            "uploaded_at": utcnow_naive().isoformat(),
+            "verification_status": "pending",
+            "verified_by_user_id": None,
+            "verified_at": None,
+            "rejection_reason": None,
+            "ocr_status": "not_run",
+            "ocr_summary": None,
+        }
+    )
+    claim.documents = docs
+    claim.updated_at = utcnow_naive()
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        description=f"Uploaded document ({doc_type}) on claim.",
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def verify_claim_document(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    doc_id: str,
+    *,
+    decision: str,
+    rejection_reason: str | None = None,
+    ocr_summary: dict | None = None,
+) -> InsClaim:
+    claim = _get_claim(db, tenant_id, claim_id)
+    if decision == "rejected" and not (rejection_reason and rejection_reason.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="rejection_reason is required when rejecting a claim document.",
+        )
+
+    docs = [dict(d) if isinstance(d, dict) else d for d in (claim.documents or [])]
+    target_idx = None
+    for idx, d in enumerate(docs):
+        if isinstance(d, dict) and d.get("id") and str(d.get("id")) == str(doc_id):
+            target_idx = idx
+            break
+    if target_idx is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim document not found.")
+
+    doc = dict(docs[target_idx])
+    doc["verification_status"] = decision
+    doc["verified_by_user_id"] = str(user_id)
+    doc["verified_at"] = utcnow_naive().isoformat()
+    doc["rejection_reason"] = rejection_reason.strip() if (decision == "rejected" and rejection_reason) else None
+    if ocr_summary is not None:
+        doc["ocr_summary"] = ocr_summary
+        doc["ocr_status"] = "completed"
+    else:
+        doc.setdefault("ocr_status", "not_run")
+        doc.setdefault("ocr_summary", None)
+    docs[target_idx] = doc
+    claim.documents = docs
+    claim.updated_at = utcnow_naive()
+
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_claims",
+        record_id=str(claim.id),
+        description=f"Document {doc_id} verification status set to '{decision}' on claim {claim.claim_number}.",
+    )
+    db.commit()
+    db.refresh(claim)
+    return claim
+
+
+def get_claim_letter_pdf_bytes(
+    db: Session,
+    tenant_id: UUID,
+    claim_id: UUID,
+    *,
+    customer_id: UUID | None = None,
+) -> tuple[bytes, str]:
+    """Generate Claim Pre-Authorization or Settlement Letter PDF bytes."""
+    from app.models.insurance import InsInsurerProfile
+    from app.services.insurance_pdf_service import generate_claim_letter_pdf
+
+    claim = _get_claim(db, tenant_id, claim_id)
+    policy_q = db.query(InsPolicy).filter(
+        InsPolicy.id == claim.policy_id,
+        InsPolicy.tenant_id == tenant_id,
+    )
+    if customer_id is not None:
+        policy_q = policy_q.filter(InsPolicy.customer_id == customer_id)
+    policy = policy_q.first()
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance claim not found.")
+
+    if claim.status not in ("preauth_approved", "approved", "settled"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Claim letter is available only for preauth_approved, approved, or settled claims (current status: '{claim.status}').",
+        )
+
+    member = (
+        db.query(InsPolicyMember)
+        .filter(
+            InsPolicyMember.id == claim.policy_member_id,
+            InsPolicyMember.tenant_id == tenant_id,
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Covered member not found.")
+
+    hospital = None
+    if claim.hospital_id:
+        hospital = (
+            db.query(InsHospitalNetwork)
+            .filter(
+                InsHospitalNetwork.id == claim.hospital_id,
+                InsHospitalNetwork.tenant_id == tenant_id,
+            )
+            .first()
+        )
+    insurer_profile = (
+        db.query(InsInsurerProfile).filter(InsInsurerProfile.tenant_id == tenant_id).first()
+    )
+
+    safe_num = (claim.claim_number or str(claim.id)).replace(" ", "_")
+    kind_suffix = "preauth_letter" if claim.status == "preauth_approved" else "settlement_letter"
+    return (
+        generate_claim_letter_pdf(claim, policy, member, hospital, insurer_profile),
+        f"{safe_num}_{kind_suffix}.pdf",
+    )

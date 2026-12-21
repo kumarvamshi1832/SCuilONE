@@ -235,6 +235,25 @@ permissions = [
     ("ins_endorsement.create", "Create policy endorsement requests"),
     ("ins_endorsement.decide", "Approve or reject policy endorsement requests"),
     ("ins_analytics.view", "View health insurance KPI analytics summary"),
+    # Term Life / Death Insurance
+    ("tl_plan.view", "View term life plans, rates, and riders"),
+    ("tl_plan.create", "Create term life plans, rates, and riders"),
+    ("tl_plan.update", "Update, activate, or retire term life plans, rates, and riders"),
+    ("tl_proposal.view", "View term life proposals"),
+    ("tl_proposal.create", "Create term life proposals"),
+    ("tl_proposal.update", "Update or submit term life proposals"),
+    ("tl_underwriting.view", "View term life underwriting queue"),
+    ("tl_underwriting.decide", "Decide term life underwriting proposals"),
+    ("tl_policy.view", "View term life policies and nominees"),
+    ("tl_policy.create", "Issue or renew term life policies"),
+    ("tl_policy.update", "Update term life policies and nominees"),
+    ("tl_policy.verify_payment", "Verify manual term life policy payments"),
+    ("tl_claim.view", "View term life death claims"),
+    ("tl_claim.create", "Intimate term life death claims"),
+    ("tl_claim.update", "Update term life death claim documents or queries"),
+    ("tl_claim.adjudicate", "Adjudicate term life death claims"),
+    ("tl_claim.settle", "Settle approved term life death claims"),
+    ("portal_user.manage_status", "Deactivate or reactivate customer portal user status"),
 ]
 
 

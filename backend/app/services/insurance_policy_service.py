@@ -17,6 +17,7 @@ from app.models.insurance import (
     InsClaim,
     InsCommissionLedger,
     InsCustomer,
+    InsInsurerProfile,
     InsMember,
     InsMemberCondition,
     InsPlan,
@@ -540,6 +541,25 @@ def verify_policy_payment(
     )
     db.commit()
     db.refresh(payment)
+
+    if payload.decision == "verified":
+        from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+        recipient = get_customer_email(db, tenant_id, policy.customer_id)
+        if recipient:
+            send_insurance_email_alert(
+                recipient,
+                f"Policy Activated: {policy.policy_number}",
+                (
+                    f"Dear Customer,\n\n"
+                    f"Your premium payment of INR {payment.amount} for policy {policy.policy_number} "
+                    f"has been verified.\n"
+                    f"Policy Status: {policy.status}\n"
+                    f"Coverage Period: {policy.start_date.isoformat()} to {policy.end_date.isoformat()}\n\n"
+                    f"You can download your Policy Schedule, Health E-Card, and Section 80D Tax Certificate "
+                    f"from the Customer Portal.\n"
+                ),
+            )
     return payment
 
 
@@ -972,3 +992,109 @@ def renew_policy(
     db.commit()
     db.refresh(new_policy)
     return _serialize_policy(db, tenant_id, new_policy)
+
+
+def get_policy_pdf_bytes(
+    db: Session,
+    tenant_id: UUID,
+    policy_id: UUID,
+    *,
+    kind: str,
+    customer_id: UUID | None = None,
+) -> tuple[bytes, str]:
+    """Generate Policy Schedule or Health E-Card PDF bytes (returns (bytes, filename))."""
+    from app.services.insurance_pdf_service import generate_health_ecard_pdf, generate_policy_schedule_pdf
+
+    q = db.query(InsPolicy).filter(InsPolicy.id == policy_id, InsPolicy.tenant_id == tenant_id)
+    if customer_id is not None:
+        q = q.filter(InsPolicy.customer_id == customer_id)
+    policy = q.first()
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance policy not found.")
+
+    plan = db.query(InsPlan).filter(InsPlan.id == policy.plan_id, InsPlan.tenant_id == tenant_id).first()
+    customer = (
+        db.query(InsCustomer)
+        .filter(InsCustomer.id == policy.customer_id, InsCustomer.tenant_id == tenant_id)
+        .first()
+    )
+    if not plan or not customer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy plan or customer not found.")
+
+    members = (
+        db.query(InsPolicyMember)
+        .filter(InsPolicyMember.tenant_id == tenant_id, InsPolicyMember.policy_id == policy.id)
+        .order_by(InsPolicyMember.created_at.asc())
+        .all()
+    )
+    insurer_profile = (
+        db.query(InsInsurerProfile).filter(InsInsurerProfile.tenant_id == tenant_id).first()
+    )
+
+    safe_num = (policy.policy_number or str(policy.id)).replace(" ", "_")
+    if kind == "ecard":
+        return generate_health_ecard_pdf(policy, customer, members, insurer_profile), f"{safe_num}_ecard.pdf"
+    return generate_policy_schedule_pdf(policy, plan, customer, members, insurer_profile), f"{safe_num}_schedule.pdf"
+
+
+def get_policy_tax_certificate_pdf_bytes(
+    db: Session,
+    tenant_id: UUID,
+    policy_id: UUID,
+    *,
+    customer_id: UUID | None = None,
+) -> tuple[bytes, str]:
+    """Generate Section 80D Tax Certificate PDF bytes (requires verified payment)."""
+    from app.services.insurance_pdf_service import generate_80d_tax_certificate_pdf
+
+    q = db.query(InsPolicy).filter(InsPolicy.id == policy_id, InsPolicy.tenant_id == tenant_id)
+    if customer_id is not None:
+        q = q.filter(InsPolicy.customer_id == customer_id)
+    policy = q.first()
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance policy not found.")
+
+    verified_payment = (
+        db.query(InsPolicyPayment)
+        .filter(
+            InsPolicyPayment.tenant_id == tenant_id,
+            InsPolicyPayment.policy_id == policy.id,
+            InsPolicyPayment.verification_status == "verified",
+        )
+        .order_by(
+            InsPolicyPayment.verified_at.desc(),
+            InsPolicyPayment.paid_at.desc(),
+            InsPolicyPayment.created_at.desc(),
+        )
+        .first()
+    )
+    if not verified_payment:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Section 80D tax certificate requires a verified premium payment.",
+        )
+
+    plan = db.query(InsPlan).filter(InsPlan.id == policy.plan_id, InsPlan.tenant_id == tenant_id).first()
+    customer = (
+        db.query(InsCustomer)
+        .filter(InsCustomer.id == policy.customer_id, InsCustomer.tenant_id == tenant_id)
+        .first()
+    )
+    if not plan or not customer:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Policy plan or customer not found.")
+
+    members = (
+        db.query(InsPolicyMember)
+        .filter(InsPolicyMember.tenant_id == tenant_id, InsPolicyMember.policy_id == policy.id)
+        .order_by(InsPolicyMember.created_at.asc())
+        .all()
+    )
+    insurer_profile = (
+        db.query(InsInsurerProfile).filter(InsInsurerProfile.tenant_id == tenant_id).first()
+    )
+
+    safe_num = (policy.policy_number or str(policy.id)).replace(" ", "_")
+    return (
+        generate_80d_tax_certificate_pdf(policy, plan, customer, members, verified_payment, insurer_profile),
+        f"{safe_num}_80d_tax_certificate.pdf",
+    )

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.industry_modules import assert_tenant_modules_enabled
@@ -364,6 +364,42 @@ def resubmit_portal_claim(
 
 
 @router.post(
+    "/claims/{claim_id}/documents/upload",
+    response_model=InsClaimResponse,
+)
+@limiter.limit("20/minute")
+async def portal_upload_claim_document(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    file: UploadFile = File(...),
+    doc_type: str = Form(..., min_length=2, max_length=60),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.services.insurance_claim_service import add_claim_document, get_claim_for_upload
+    from app.services.insurance_upload_service import upload_insurance_document
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    get_claim_for_upload(db, tenant_id, claim_id, customer_id=customer.id)
+    file_name, file_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="claims")
+    return add_claim_document(
+        db,
+        tenant_id,
+        None,
+        claim_id,
+        doc_type=doc_type,
+        file_name=file_name,
+        url=file_url,
+        notes=notes,
+        customer_id=customer.id,
+    )
+
+
+@router.post(
     "/proposals/{proposal_id}/respond-terms",
     response_model=InsProposalResponse,
 )
@@ -441,3 +477,185 @@ def create_portal_endorsement(
     tenant_id, portal_user_id, contact_id = _portal_ctx(portal)
     assert_tenant_modules_enabled(db, tenant_id, ("customers",))
     return svc.create_portal_endorsement(db, tenant_id, contact_id, portal_user_id, policy_id, payload)
+
+
+@router.get("/policies/{policy_id}/schedule-pdf")
+@limiter.limit("20/minute")
+def portal_download_policy_schedule_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.services.insurance_policy_service import get_policy_pdf_bytes
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    pdf_bytes, fname = get_policy_pdf_bytes(db, tenant_id, policy_id, kind="schedule", customer_id=customer.id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/policies/{policy_id}/ecard-pdf")
+@limiter.limit("20/minute")
+def portal_download_policy_ecard_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.services.insurance_policy_service import get_policy_pdf_bytes
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    pdf_bytes, fname = get_policy_pdf_bytes(db, tenant_id, policy_id, kind="ecard", customer_id=customer.id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/policies/{policy_id}/tax-certificate-pdf")
+@limiter.limit("20/minute")
+def portal_download_policy_tax_certificate_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.services.insurance_policy_service import get_policy_tax_certificate_pdf_bytes
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    pdf_bytes, fname = get_policy_tax_certificate_pdf_bytes(db, tenant_id, policy_id, customer_id=customer.id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get("/claims/{claim_id}/letter-pdf")
+@limiter.limit("20/minute")
+def portal_download_claim_letter_pdf(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.services.insurance_claim_service import get_claim_letter_pdf_bytes
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    pdf_bytes, fname = get_claim_letter_pdf_bytes(db, tenant_id, claim_id, customer_id=customer.id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+from datetime import datetime as _datetime  # noqa: E402
+from decimal import Decimal as _Decimal  # noqa: E402
+from app.schemas.insurance_day3 import (  # noqa: E402
+    InsPolicyPaymentCreate,
+    InsPolicyPaymentResponse,
+    InsPolicyRenewRequest,
+    InsPolicyResponse,
+)
+
+
+@router.post(
+    "/policies/{policy_id}/renew",
+    response_model=InsPolicyResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("30/minute")
+def portal_renew_policy(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    payload: InsPolicyRenewRequest,
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.models.insurance import InsPolicy
+    from app.services.insurance_policy_service import renew_policy
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance policy not found.")
+    return renew_policy(db, tenant_id, None, policy_id, payload)
+
+
+@router.post(
+    "/policies/{policy_id}/payments/upload",
+    response_model=InsPolicyPaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("30/minute")
+async def portal_upload_policy_payment_proof(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    file: UploadFile = File(...),
+    amount: _Decimal = Form(...),
+    payment_mode: str = Form(..., min_length=2, max_length=30),
+    reference_number: str = Form(..., min_length=2, max_length=100),
+    paid_at: _datetime | None = Form(default=None),
+    db: Session = Depends(get_db),
+    portal: dict = Depends(require_portal_user),
+):
+    from app.models.insurance import InsPolicy
+    from app.services.insurance_policy_service import record_policy_payment
+    from app.services.insurance_upload_service import upload_insurance_document
+
+    tenant_id, _, contact_id = _portal_ctx(portal)
+    assert_tenant_modules_enabled(db, tenant_id, ("customers",))
+    customer = svc.get_portal_ins_customer(db, tenant_id, contact_id)
+    policy = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.id == policy_id,
+            InsPolicy.tenant_id == tenant_id,
+            InsPolicy.customer_id == customer.id,
+            InsPolicy.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Insurance policy not found.")
+
+    _, receipt_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="policy_payments")
+    payload = InsPolicyPaymentCreate(
+        amount=amount,
+        payment_mode=payment_mode,
+        reference_number=reference_number,
+        receipt_url=receipt_url,
+        paid_at=paid_at,
+    )
+    return record_policy_payment(db, tenant_id, None, policy_id, payload)

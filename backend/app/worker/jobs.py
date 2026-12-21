@@ -520,6 +520,8 @@ JOBS = {
     "software_recurring_billing": lambda db, today, dry_run=False: __import__("app.services.recurring_billing_service", fromlist=["software_recurring_billing_job"]).software_recurring_billing_job(db, today=today, dry_run=dry_run),
     "software_meeting_reminders": lambda db, today, dry_run=False: software_meeting_reminders_job(db, today=today, dry_run=dry_run),
     "webhook_deliveries": lambda db, today, dry_run=False: __import__("app.services.webhook_service", fromlist=["deliver_pending_webhooks_job"]).deliver_pending_webhooks_job(db, today=today, dry_run=dry_run),
+    "insurance_lifecycle": lambda db, today, dry_run=False: insurance_lifecycle_job(db, today=today, dry_run=dry_run),
+    "term_life_lifecycle": lambda db, today, dry_run=False: term_life_lifecycle_job(db, today=today, dry_run=dry_run),
 }
 
 
@@ -1661,3 +1663,406 @@ def software_meeting_reminders_job(
     if not dry_run and reminded:
         db.commit()
     return {"reminded": reminded, "dry_run": dry_run, "lead_minutes": lead_minutes}
+
+
+def insurance_lifecycle_job(
+    db: Session,
+    today: date | None = None,
+    *,
+    as_of: date | None = None,
+    now: datetime | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Idempotent Health Insurance automation job:
+    1) Active -> Grace Period when end_date < as_of
+    2) Active/Grace Period -> Lapsed when grace_period_end_date < as_of
+    3) Idempotent renewal-due in-app notifications (30d, 7d, 1d, grace_period)
+    4) Expired pending quote reporting + idempotent staff alert (without violating CHECK constraints)
+    """
+    from app.models.insurance import InsPlanSuggestion, InsPolicy
+
+    effective_today = as_of or today or date.today()
+    eval_now = now or utcnow_naive()
+
+    moved_to_grace = 0
+    lapsed = 0
+    renewal_reminders_sent = 0
+    expired_quotes_found = 0
+    expired_quote_alerts_sent = 0
+
+    def _tenant_insurance_staff_ids(tenant_id: uuid.UUID) -> list[uuid.UUID]:
+        rows = (
+            db.query(User.id)
+            .join(UserRole, UserRole.user_id == User.id)
+            .join(Role, Role.id == UserRole.role_id)
+            .filter(
+                User.tenant_id == tenant_id,
+                User.status == "Active",
+                Role.name.in_(("Tenant Owner", "Tenant Admin", "Manager", "sales_agent")),
+            )
+            .distinct()
+            .all()
+        )
+        return [r[0] for r in rows]
+
+    staff_cache: dict[uuid.UUID, list[uuid.UUID]] = {}
+
+    def _staff_for(tenant_id: uuid.UUID) -> list[uuid.UUID]:
+        if tenant_id not in staff_cache:
+            staff_cache[tenant_id] = _tenant_insurance_staff_ids(tenant_id)
+        return staff_cache[tenant_id]
+
+    tenant_counts: dict[uuid.UUID, dict[str, int]] = {}
+
+    def _bump(tid: uuid.UUID, key: str) -> None:
+        if tid not in tenant_counts:
+            tenant_counts[tid] = {"moved_to_grace": 0, "lapsed": 0, "expired_quotes": 0}
+        tenant_counts[tid][key] += 1
+
+    # 1. Active -> Grace Period
+    active_expired = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.status == "active",
+            InsPolicy.end_date.is_not(None),
+            InsPolicy.end_date < effective_today,
+            InsPolicy.is_free_look_cancel.is_(False),
+        )
+        .all()
+    )
+    for pol in active_expired:
+        if pol.grace_period_end_date is not None and pol.grace_period_end_date < effective_today:
+            # Handled directly in step 2 (lapsed)
+            continue
+        moved_to_grace += 1
+        _bump(pol.tenant_id, "moved_to_grace")
+        if not dry_run:
+            pol.status = "grace_period"
+            if pol.grace_period_end_date is None:
+                pol.grace_period_end_date = pol.end_date + timedelta(days=30)
+            pol.updated_at = eval_now
+
+    # 2. Grace Period / Active -> Lapsed
+    lapsed_candidates = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.status.in_(("active", "grace_period")),
+            InsPolicy.grace_period_end_date.is_not(None),
+            InsPolicy.grace_period_end_date < effective_today,
+            InsPolicy.is_free_look_cancel.is_(False),
+        )
+        .all()
+    )
+    for pol in lapsed_candidates:
+        lapsed += 1
+        _bump(pol.tenant_id, "lapsed")
+        if not dry_run:
+            pol.status = "lapsed"
+            pol.updated_at = eval_now
+
+    # 3. Renewal-Due Reminders (30d / 7d / 1d / grace_period)
+    reminder_candidates = (
+        db.query(InsPolicy)
+        .filter(
+            InsPolicy.status.in_(("active", "grace_period")),
+            InsPolicy.end_date.is_not(None),
+            InsPolicy.is_free_look_cancel.is_(False),
+        )
+        .all()
+    )
+    if reminder_candidates:
+        existing_notifs = _already_notified(
+            db,
+            "ins_policy_renewal_reminder",
+            [p.id for p in reminder_candidates],
+        )
+        for pol in reminder_candidates:
+            days_left = (pol.end_date - effective_today).days
+            title = None
+            msg = None
+            if pol.status == "grace_period":
+                title = f"Policy {pol.policy_number} in Grace Period"
+                msg = f"Policy {pol.policy_number} expired on {pol.end_date.isoformat()} and is in grace period until {pol.grace_period_end_date.isoformat() if pol.grace_period_end_date else 'N/A'}."
+            elif 0 <= days_left <= 1:
+                title = f"Policy {pol.policy_number} renewal due in 1 day"
+                msg = f"Policy {pol.policy_number} expires on {pol.end_date.isoformat()}."
+            elif 2 <= days_left <= 7:
+                title = f"Policy {pol.policy_number} renewal due in 7 days"
+                msg = f"Policy {pol.policy_number} expires on {pol.end_date.isoformat()}."
+            elif 8 <= days_left <= 30:
+                title = f"Policy {pol.policy_number} renewal due in 30 days"
+                msg = f"Policy {pol.policy_number} expires on {pol.end_date.isoformat()}."
+
+            if not title or (pol.id, title) in existing_notifs:
+                continue
+
+            recipients = _staff_for(pol.tenant_id)
+            if not recipients:
+                continue
+            renewal_reminders_sent += 1
+            existing_notifs.add((pol.id, title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        pol.tenant_id,
+                        uid,
+                        title,
+                        msg,
+                        "ins_policy_renewal_reminder",
+                        "ins_policies",
+                        pol.id,
+                    )
+                from app.services.insurance_email_service import get_customer_email, send_insurance_email_alert
+
+                cust_email = get_customer_email(db, pol.tenant_id, pol.customer_id)
+                if cust_email:
+                    send_insurance_email_alert(
+                        cust_email,
+                        title,
+                        (
+                            f"Dear Customer,\n\n"
+                            f"{msg}\n"
+                            f"Please log in to the Customer Portal to renew your policy and upload payment proof.\n"
+                        ),
+                    )
+
+    # 4. Expired Pending Quotes Reporting (without altering CHECK-constrained customer_decision)
+    expired_quotes = (
+        db.query(InsPlanSuggestion)
+        .filter(
+            InsPlanSuggestion.valid_until.is_not(None),
+            InsPlanSuggestion.valid_until < eval_now,
+            InsPlanSuggestion.customer_decision == "pending",
+        )
+        .all()
+    )
+    expired_quotes_found = len(expired_quotes)
+    for sugg in expired_quotes:
+        _bump(sugg.tenant_id, "expired_quotes")
+    if expired_quotes:
+        existing_quote_alerts = _already_notified(
+            db,
+            "ins_quote_expired",
+            [q.id for q in expired_quotes],
+        )
+        for sugg in expired_quotes:
+            q_title = f"Quote {sugg.id} expired"
+            if (sugg.id, q_title) in existing_quote_alerts:
+                continue
+            recipients = _staff_for(sugg.tenant_id)
+            if not recipients:
+                continue
+            expired_quote_alerts_sent += 1
+            existing_quote_alerts.add((sugg.id, q_title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        sugg.tenant_id,
+                        uid,
+                        q_title,
+                        f"Plan suggestion quote expired on {sugg.valid_until.date().isoformat()} while pending customer decision.",
+                        "ins_quote_expired",
+                        "ins_plan_suggestions",
+                        sugg.id,
+                    )
+
+    if not dry_run:
+        for tid, counts in tenant_counts.items():
+            log_audit(
+                db,
+                tid,
+                None,
+                "SYSTEM_LIFECYCLE",
+                "ins_policies",
+                None,
+                (
+                    f"Insurance lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
+                    f"lapsed={counts['lapsed']}, expired_quotes={counts['expired_quotes']}."
+                ),
+            )
+    if not dry_run and (moved_to_grace or lapsed or renewal_reminders_sent or expired_quote_alerts_sent or tenant_counts):
+        db.commit()
+
+    return {
+        "as_of": effective_today.isoformat(),
+        "moved_to_grace": moved_to_grace,
+        "lapsed": lapsed,
+        "renewal_reminders_sent": renewal_reminders_sent,
+        "expired_quotes_found": expired_quotes_found,
+        "expired_quote_alerts_sent": expired_quote_alerts_sent,
+        "dry_run": dry_run,
+    }
+
+
+def term_life_lifecycle_job(
+    db: Session,
+    today: date | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Idempotent Term Life policy lifecycle job:
+    1. active -> grace_period (end_date < today, sets grace_period_end_date = end_date + 30d if missing)
+    2. grace_period -> lapsed (grace_period_end_date < today)
+    3. Idempotent in-app staff notifications + best-effort policyholder email reminders
+    """
+    from app.models.term_life import TlPolicy
+    from app.services.term_life_email_service import send_term_life_policy_reminder
+
+    effective_today = today or utcnow_naive().date()
+    moved_to_grace = 0
+    lapsed = 0
+    reminders_sent = 0
+    tenant_counts: dict[UUID, dict[str, int]] = {}
+    staff_cache: dict[UUID, list[UUID]] = {}
+
+    def _bump(tid: UUID, key: str) -> None:
+        entry = tenant_counts.setdefault(tid, {"moved_to_grace": 0, "lapsed": 0, "reminders": 0})
+        entry[key] += 1
+
+    def _staff_for(tid: UUID) -> list[UUID]:
+        if tid not in staff_cache:
+            staff_cache[tid] = [
+                r[0]
+                for r in db.query(User.id)
+                .filter(User.tenant_id == tid, User.status == "Active")
+                .all()
+            ]
+        return staff_cache[tid]
+
+    # 1. Active -> Grace Period
+    active_expired = (
+        db.query(TlPolicy)
+        .filter(
+            TlPolicy.status == "active",
+            TlPolicy.end_date < effective_today,
+            TlPolicy.is_free_look_cancel.is_(False),
+            TlPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    grace_notified_policies: list[TlPolicy] = []
+    for pol in active_expired:
+        moved_to_grace += 1
+        _bump(pol.tenant_id, "moved_to_grace")
+        grace_notified_policies.append(pol)
+        if not dry_run:
+            pol.status = "grace_period"
+            if pol.grace_period_end_date is None:
+                pol.grace_period_end_date = pol.end_date + timedelta(days=30)
+            pol.updated_at = utcnow_naive()
+
+    # 2. Grace Period -> Lapsed (evaluate against current status or just-moved policies if grace also expired)
+    grace_expired = (
+        db.query(TlPolicy)
+        .filter(
+            TlPolicy.status == "grace_period",
+            TlPolicy.grace_period_end_date.is_not(None),
+            TlPolicy.grace_period_end_date < effective_today,
+            TlPolicy.is_free_look_cancel.is_(False),
+            TlPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    lapsed_policies: list[TlPolicy] = []
+    for pol in grace_expired:
+        lapsed += 1
+        _bump(pol.tenant_id, "lapsed")
+        lapsed_policies.append(pol)
+        if not dry_run:
+            pol.status = "lapsed"
+            pol.updated_at = utcnow_naive()
+
+    # Also handle policies that started active and had both end_date and grace_period_end_date < today
+    if not dry_run:
+        for pol in grace_notified_policies:
+            if pol.grace_period_end_date is not None and pol.grace_period_end_date < effective_today and pol.status == "grace_period":
+                pol.status = "lapsed"
+                lapsed += 1
+                _bump(pol.tenant_id, "lapsed")
+                lapsed_policies.append(pol)
+
+    # 3. Idempotent in-app notifications & best-effort email reminders
+    candidate_policies = (
+        db.query(TlPolicy)
+        .filter(
+            TlPolicy.status.in_(("active", "grace_period")),
+            TlPolicy.is_free_look_cancel.is_(False),
+            TlPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    seen_ids = {p.id for p in candidate_policies}
+    for p in lapsed_policies:
+        if p.id not in seen_ids:
+            candidate_policies.append(p)
+            seen_ids.add(p.id)
+
+    if candidate_policies:
+        existing_notifs = _already_notified(
+            db,
+            "tl_policy_renewal_reminder",
+            [p.id for p in candidate_policies],
+        )
+        for pol in candidate_policies:
+            days_left = (pol.end_date - effective_today).days
+            title = None
+            due_str = pol.end_date.isoformat()
+            if pol.status == "lapsed":
+                title = f"Term Life Policy {pol.policy_number} Lapsed"
+                due_str = pol.grace_period_end_date.isoformat() if pol.grace_period_end_date else pol.end_date.isoformat()
+            elif pol.status == "grace_period":
+                title = f"Term Life Policy {pol.policy_number} in Grace Period"
+                due_str = pol.grace_period_end_date.isoformat() if pol.grace_period_end_date else pol.end_date.isoformat()
+            elif 0 <= days_left <= 1:
+                title = f"Term Life Policy {pol.policy_number} renewal due in 1 day"
+            elif 2 <= days_left <= 7:
+                title = f"Term Life Policy {pol.policy_number} renewal due in 7 days"
+            elif 8 <= days_left <= 30:
+                title = f"Term Life Policy {pol.policy_number} renewal due in 30 days"
+
+            if not title or (pol.id, title) in existing_notifs:
+                continue
+
+            recipients = _staff_for(pol.tenant_id)
+            reminders_sent += 1
+            _bump(pol.tenant_id, "reminders")
+            existing_notifs.add((pol.id, title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        pol.tenant_id,
+                        uid,
+                        title,
+                        f"Policy {pol.policy_number} status={pol.status} (key date: {due_str}).",
+                        "tl_policy_renewal_reminder",
+                        "tl_policies",
+                        pol.id,
+                    )
+                send_term_life_policy_reminder(db, pol.tenant_id, pol, title, due_str)
+
+    if not dry_run:
+        for tid, counts in tenant_counts.items():
+            log_audit(
+                db,
+                tid,
+                None,
+                "SYSTEM_LIFECYCLE",
+                "tl_policies",
+                None,
+                (
+                    f"Term life lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
+                    f"lapsed={counts['lapsed']}, reminders={counts['reminders']}."
+                ),
+            )
+    if not dry_run and (moved_to_grace or lapsed or reminders_sent or tenant_counts):
+        db.commit()
+
+    return {
+        "as_of": effective_today.isoformat(),
+        "moved_to_grace": moved_to_grace,
+        "lapsed": lapsed,
+        "reminders_sent": reminders_sent,
+        "dry_run": dry_run,
+    }

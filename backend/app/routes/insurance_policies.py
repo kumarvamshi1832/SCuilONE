@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_active_user
@@ -26,6 +26,7 @@ from app.schemas.insurance_day3 import (
     InsRenewalDueItem,
 )
 from app.services import insurance_policy_service as svc
+from app.services.insurance_upload_service import upload_insurance_document
 
 router = APIRouter(
     prefix="/api/v1/insurance/policies",
@@ -151,6 +152,34 @@ def add_policy_document(
     return svc.add_policy_document(db, tenant_id, user_id, policy_id, payload)
 
 
+@router.post(
+    "/{policy_id}/documents/upload",
+    response_model=InsPolicyResponse,
+    dependencies=[Depends(require_permission("ins_policy.update"))],
+)
+@limiter.limit("30/minute")
+async def upload_policy_document(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    file: UploadFile = File(...),
+    doc_type: str = Form(..., min_length=2, max_length=60),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    svc.get_policy(db, tenant_id, policy_id)
+    file_name, file_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="policies")
+    return svc.add_policy_document(
+        db,
+        tenant_id,
+        user_id,
+        policy_id,
+        InsPolicyDocumentAdd(doc_type=doc_type, file_name=file_name, url=file_url, notes=notes),
+    )
+
+
 @router.get(
     "/{policy_id}/payments",
     response_model=list[InsPolicyPaymentResponse],
@@ -259,3 +288,66 @@ def renew_policy(
 ):
     tenant_id, user_id = _tenant_user(current_user)
     return svc.renew_policy(db, tenant_id, user_id, policy_id, payload)
+
+
+@router.get(
+    "/{policy_id}/schedule-pdf",
+    dependencies=[Depends(require_permission("ins_policy.view"))],
+)
+@limiter.limit("20/minute")
+def download_policy_schedule_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    pdf_bytes, fname = svc.get_policy_pdf_bytes(db, tenant_id, policy_id, kind="schedule")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get(
+    "/{policy_id}/ecard-pdf",
+    dependencies=[Depends(require_permission("ins_policy.view"))],
+)
+@limiter.limit("20/minute")
+def download_policy_ecard_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    pdf_bytes, fname = svc.get_policy_pdf_bytes(db, tenant_id, policy_id, kind="ecard")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.get(
+    "/{policy_id}/tax-certificate-pdf",
+    dependencies=[Depends(require_permission("ins_policy.view"))],
+)
+@limiter.limit("20/minute")
+def download_policy_tax_certificate_pdf(
+    request: Request,
+    response: Response,
+    policy_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    pdf_bytes, fname = svc.get_policy_tax_certificate_pdf_bytes(db, tenant_id, policy_id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )

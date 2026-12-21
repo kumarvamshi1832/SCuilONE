@@ -621,5 +621,69 @@ def delete_lead_activity(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+from app.schemas.term_life import PortalUserStatusResponse, PortalUserStatusUpdate  # noqa: E402
+
+
+@customers_router.post(
+    "/portal-users/{portal_user_id}/status",
+    response_model=PortalUserStatusResponse,
+    dependencies=[Depends(require_permission("portal_user.manage_status"))],
+)
+@limiter.limit("30/minute")
+def update_portal_user_status(
+    request: Request,
+    response: Response,
+    portal_user_id: UUID,
+    payload: PortalUserStatusUpdate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    from app.models.customer_portal import CustomerPortalSession, CustomerPortalUser
+    from app.services.audit_service import log_audit
+
+    tenant_id, user_id = _tenant_user(current_user)
+    portal_user = (
+        db.query(CustomerPortalUser)
+        .filter(
+            CustomerPortalUser.id == portal_user_id,
+            CustomerPortalUser.tenant_id == tenant_id,
+        )
+        .first()
+    )
+    if not portal_user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer portal user not found.")
+
+    prev_status = portal_user.status
+    portal_user.status = "Active" if payload.is_active else "Inactive"
+    if not payload.is_active:
+        (
+            db.query(CustomerPortalSession)
+            .filter(
+                CustomerPortalSession.portal_user_id == portal_user.id,
+                CustomerPortalSession.tenant_id == tenant_id,
+                CustomerPortalSession.revoked.is_(False),
+            )
+            .update({"revoked": True}, synchronize_session=False)
+        )
+    log_audit(
+        db,
+        tenant_id,
+        user_id,
+        "UPDATE",
+        "customer_portal_users",
+        portal_user.id,
+        f"Changed portal user status {prev_status} -> {portal_user.status} (reason={payload.reason.strip()}).",
+    )
+    db.commit()
+    db.refresh(portal_user)
+    return PortalUserStatusResponse(
+        id=portal_user.id,
+        tenant_id=portal_user.tenant_id,
+        status=portal_user.status,
+        is_active=(portal_user.status == "Active"),
+        reason=payload.reason.strip(),
+    )
+
+
 router.include_router(customers_router)
 router.include_router(leads_router)

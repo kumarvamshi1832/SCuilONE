@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_active_user
@@ -20,6 +20,7 @@ from app.schemas.insurance_day3 import (
     UnderwritingDecisionRequest,
 )
 from app.services import insurance_proposal_service as svc
+from app.services.insurance_upload_service import upload_insurance_document
 
 router = APIRouter(
     prefix="/api/v1/insurance",
@@ -140,6 +141,39 @@ def add_proposal_document(
 ):
     tenant_id, user_id = _tenant_user(current_user)
     return svc.add_proposal_document(db, tenant_id, user_id, proposal_id, payload)
+
+
+@router.post(
+    "/proposals/{proposal_id}/documents/upload",
+    response_model=InsProposalResponse,
+    dependencies=[Depends(require_permission("ins_proposal.update"))],
+)
+@limiter.limit("30/minute")
+async def upload_proposal_document(
+    request: Request,
+    response: Response,
+    proposal_id: UUID,
+    file: UploadFile = File(...),
+    doc_type: str = Form(..., min_length=2, max_length=60),
+    notes: str | None = Form(default=None),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    prop = svc.get_proposal(db, tenant_id, proposal_id)
+    if prop.underwriting_status in ("approved", "rejected"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot attach documents to a '{prop.underwriting_status}' proposal.",
+        )
+    file_name, file_url = await upload_insurance_document(file, tenant_id=tenant_id, folder="proposals")
+    return svc.add_proposal_document(
+        db,
+        tenant_id,
+        user_id,
+        proposal_id,
+        InsProposalDocumentAdd(doc_type=doc_type, file_name=file_name, url=file_url, notes=notes),
+    )
 
 
 @router.post(

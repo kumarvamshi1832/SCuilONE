@@ -138,6 +138,16 @@ from app.models.insurance import (
     InsClaim,
     InsClaimStatusHistory,
 )
+from app.models.term_life import (
+    TlPlan,
+    TlPlanRate,
+    TlPlanRider,
+    TlProposal,
+    TlPolicy,
+    TlPolicyNominee,
+    TlDeathClaim,
+    TlDeathClaimHistory,
+)
 from app.models.agency_workflow import (
     AgencyLead,
     AgencyRequirement,

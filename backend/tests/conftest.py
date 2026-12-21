@@ -341,6 +341,7 @@ def api_client_factory(db_session: Session):
         buyer_requirements as buyer_reqs_route,
         customer_booking_journey as journey_route,
         customer_portal as portal_route,
+        customer_portal_insurance as portal_ins_route,
         customer_portal_lifecycle as lifecycle_route,
         deals as deals_route,
         documents as documents_route,
@@ -353,6 +354,9 @@ def api_client_factory(db_session: Session):
         insurance_policies as insurance_policies_route,
         insurance_claims as insurance_claims_route,
         insurance_day4 as insurance_day4_route,
+        term_life_catalog as term_life_catalog_route,
+        term_life_policies as term_life_policies_route,
+        term_life_claims as term_life_claims_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
         software_delivery_lifecycle as sw_lifecycle_route,
@@ -415,6 +419,11 @@ def api_client_factory(db_session: Session):
         insurance_proposals_route,
         insurance_policies_route,
         insurance_claims_route,
+        insurance_day4_route,
+        portal_ins_route,
+        term_life_catalog_route,
+        term_life_policies_route,
+        term_life_claims_route,
     ):
         if hasattr(mod, "get_db"):
             base_overrides[mod.get_db] = _override_db
