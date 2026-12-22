@@ -28,3 +28,18 @@ from app.models.personal_accident import (  # noqa: F401
     PaPolicyEndorsement,
     PaCommissionLedger,
 )
+
+from app.models.motor import (  # noqa: F401
+    MotorPlan,
+    MotorPlanRate,
+    MotorPlanAddon,
+    MotorRequirement,
+    MotorPlanSuggestion,
+    MotorProposal,
+    MotorPolicy,
+    MotorPolicyPayment,
+    MotorPolicyEndorsement,
+    MotorCommissionLedger,
+    MotorClaim,
+    MotorClaimHistory,
+)

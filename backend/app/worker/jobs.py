@@ -523,6 +523,7 @@ JOBS = {
     "insurance_lifecycle": lambda db, today, dry_run=False: insurance_lifecycle_job(db, today=today, dry_run=dry_run),
     "term_life_lifecycle": lambda db, today, dry_run=False: term_life_lifecycle_job(db, today=today, dry_run=dry_run),
     "pa_lifecycle": lambda db, today, dry_run=False: pa_lifecycle_job(db, today=today, dry_run=dry_run),
+    "motor_lifecycle": lambda db, today, dry_run=False: motor_lifecycle_job(db, today=today, dry_run=dry_run),
 }
 
 
@@ -2219,6 +2220,170 @@ def pa_lifecycle_job(
                 None,
                 (
                     f"PA lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
+                    f"lapsed={counts['lapsed']}, reminders={counts['reminders']}."
+                ),
+            )
+    if not dry_run and (moved_to_grace or lapsed or reminders_sent or tenant_counts):
+        db.commit()
+
+    return {
+        "as_of": effective_today.isoformat(),
+        "moved_to_grace": moved_to_grace,
+        "lapsed": lapsed,
+        "reminders_sent": reminders_sent,
+        "dry_run": dry_run,
+    }
+
+
+
+def motor_lifecycle_job(
+    db: Session,
+    today: date | None = None,
+    dry_run: bool = False,
+) -> dict:
+    """Idempotent Motor policy lifecycle transition & renewal reminder job."""
+    from collections import defaultdict
+    from app.core.timeutils import utcnow_naive
+    from app.models.motor import MotorPolicy
+    from app.services.audit_service import log_audit
+    from app.services.motor_email_service import send_motor_policy_reminder
+
+    effective_today = today or date.today()
+    moved_to_grace = 0
+    lapsed = 0
+    reminders_sent = 0
+    tenant_counts: dict = defaultdict(lambda: {"moved_to_grace": 0, "lapsed": 0, "reminders": 0})
+    staff_cache: dict = {}
+
+    def _bump(tid, key: str) -> None:
+        tenant_counts[tid][key] += 1
+
+    def _staff_for(tid) -> list:
+        if tid not in staff_cache:
+            staff_cache[tid] = [
+                r[0]
+                for r in db.query(User.id)
+                .filter(User.tenant_id == tid, User.status == "Active")
+                .all()
+            ]
+        return staff_cache[tid]
+
+    active_expired = (
+        db.query(MotorPolicy)
+        .filter(
+            MotorPolicy.status == "active",
+            MotorPolicy.end_date < effective_today,
+            MotorPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    grace_moved: list[MotorPolicy] = []
+    for pol in active_expired:
+        moved_to_grace += 1
+        _bump(pol.tenant_id, "moved_to_grace")
+        grace_moved.append(pol)
+        if not dry_run:
+            pol.status = "grace_period"
+            if pol.grace_period_end_date is None:
+                pol.grace_period_end_date = pol.end_date + timedelta(days=30)
+            pol.updated_at = utcnow_naive()
+
+    grace_expired = (
+        db.query(MotorPolicy)
+        .filter(
+            MotorPolicy.status == "grace_period",
+            MotorPolicy.grace_period_end_date.is_not(None),
+            MotorPolicy.grace_period_end_date < effective_today,
+            MotorPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    lapsed_policies: list[MotorPolicy] = []
+    for pol in grace_expired:
+        lapsed += 1
+        _bump(pol.tenant_id, "lapsed")
+        lapsed_policies.append(pol)
+        if not dry_run:
+            pol.status = "lapsed"
+            pol.updated_at = utcnow_naive()
+
+    if not dry_run:
+        for pol in grace_moved:
+            if pol.grace_period_end_date is not None and pol.grace_period_end_date < effective_today and pol.status == "grace_period":
+                pol.status = "lapsed"
+                lapsed += 1
+                _bump(pol.tenant_id, "lapsed")
+                lapsed_policies.append(pol)
+
+    candidate_policies = (
+        db.query(MotorPolicy)
+        .filter(
+            MotorPolicy.status.in_(("active", "grace_period")),
+            MotorPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    seen_ids = {p.id for p in candidate_policies}
+    for p in lapsed_policies:
+        if p.id not in seen_ids:
+            candidate_policies.append(p)
+            seen_ids.add(p.id)
+
+    if candidate_policies:
+        existing_notifs = _already_notified(
+            db,
+            "motor_policy_renewal_reminder",
+            [p.id for p in candidate_policies],
+        )
+        for pol in candidate_policies:
+            days_left = (pol.end_date - effective_today).days
+            title = None
+            key_date = pol.end_date
+            if pol.status == "lapsed":
+                title = f"Motor Policy {pol.policy_number} Lapsed"
+                key_date = pol.grace_period_end_date or pol.end_date
+            elif pol.status == "grace_period":
+                title = f"Motor Policy {pol.policy_number} in Grace Period"
+                key_date = pol.grace_period_end_date or pol.end_date
+            elif 0 <= days_left <= 1:
+                title = f"Motor Policy {pol.policy_number} renewal due in 1 day"
+            elif 2 <= days_left <= 7:
+                title = f"Motor Policy {pol.policy_number} renewal due in 7 days"
+            elif 8 <= days_left <= 30:
+                title = f"Motor Policy {pol.policy_number} renewal due in 30 days"
+
+            if not title or (pol.id, title) in existing_notifs:
+                continue
+
+            recipients = _staff_for(pol.tenant_id)
+            reminders_sent += 1
+            _bump(pol.tenant_id, "reminders")
+            existing_notifs.add((pol.id, title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        pol.tenant_id,
+                        uid,
+                        title,
+                        f"Motor Policy {pol.policy_number} ({pol.registration_number}) status={pol.status} (key date: {key_date.isoformat()}).",
+                        "motor_policy_renewal_reminder",
+                        "motor_policies",
+                        pol.id,
+                    )
+                send_motor_policy_reminder(db, pol.tenant_id, pol, title, key_date)
+
+    if not dry_run:
+        for tid, counts in tenant_counts.items():
+            log_audit(
+                db,
+                tid,
+                None,
+                "SYSTEM_LIFECYCLE",
+                "motor_policies",
+                None,
+                (
+                    f"Motor lifecycle counts: moved_to_grace={counts['moved_to_grace']}, "
                     f"lapsed={counts['lapsed']}, reminders={counts['reminders']}."
                 ),
             )

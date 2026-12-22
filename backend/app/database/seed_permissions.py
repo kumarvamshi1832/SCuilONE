@@ -270,6 +270,22 @@ permissions = [
     ("pa_claim.update", "Update personal accident claim documents"),
     ("pa_claim.adjudicate", "Adjudicate personal accident claims"),
     ("pa_claim.settle", "Settle approved personal accident claims"),
+    # Motor / Vehicle Insurance
+    ("motor_plan.view", "View motor insurance plans, rates, and add-ons"),
+    ("motor_plan.create", "Create motor insurance plans, rates, and add-ons"),
+    ("motor_plan.update", "Update, activate, or retire motor insurance plans and rates"),
+    ("motor_proposal.view", "View motor insurance proposals and requirements"),
+    ("motor_proposal.create", "Create motor insurance proposals and requirements"),
+    ("motor_proposal.update", "Update or submit motor insurance proposals"),
+    ("motor_policy.view", "View motor insurance policies, endorsements, and commissions"),
+    ("motor_policy.create", "Issue or renew motor insurance policies"),
+    ("motor_policy.update", "Update, cancel, or endorse motor insurance policies"),
+    ("motor_policy.verify_payment", "Verify motor policy payments and commission payouts"),
+    ("motor_claim.view", "View motor insurance claims"),
+    ("motor_claim.create", "Intimate motor insurance claims"),
+    ("motor_claim.update", "Update motor insurance claim documents"),
+    ("motor_claim.adjudicate", "Adjudicate motor insurance claims"),
+    ("motor_claim.settle", "Settle approved motor insurance claims"),
 ]
 
 
