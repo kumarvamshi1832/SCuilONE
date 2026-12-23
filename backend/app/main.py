@@ -87,6 +87,13 @@ from app.routes.pa_claims import (
 from app.routes.motor_catalog import router as motor_catalog_router
 from app.routes.motor_policies import router as motor_policies_router
 from app.routes.motor_claims import router as motor_claims_router
+from app.routes.travel_catalog import router as travel_catalog_router
+from app.routes.travel_policies import router as travel_policies_router
+from app.routes.travel_claims import router as travel_claims_router, portal_router as travel_claims_portal_router
+from app.routes.travel_requirements import (
+    portal_router as travel_requirements_portal_router,
+    router as travel_requirements_router,
+)
 from app.routes.motor_requirements import (
     portal_router as motor_requirements_portal_router,
     router as motor_requirements_router,
@@ -296,6 +303,12 @@ app.include_router(pa_claims_portal_router)
 app.include_router(motor_catalog_router)
 app.include_router(motor_policies_router)
 app.include_router(motor_claims_router)
+app.include_router(travel_catalog_router)
+app.include_router(travel_policies_router)
+app.include_router(travel_claims_router)
+app.include_router(travel_claims_portal_router)
+app.include_router(travel_requirements_router)
+app.include_router(travel_requirements_portal_router)
 app.include_router(motor_requirements_router)
 app.include_router(motor_requirements_portal_router)
 # app.include_router(platform_admin_router)

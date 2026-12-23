@@ -243,3 +243,18 @@ from app.models.motor import (  # noqa: F401
     MotorClaim,
     MotorClaimHistory,
 )
+
+from app.models.travel import (  # noqa: F401
+    TrvPlan,
+    TrvPlanRate,
+    TrvPlanAddon,
+    TrvRequirement,
+    TrvPlanSuggestion,
+    TrvProposal,
+    TrvPolicy,
+    TrvPolicyPayment,
+    TrvPolicyEndorsement,
+    TrvCommission,
+    TrvClaim,
+    TrvAuditLog,
+)

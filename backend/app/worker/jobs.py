@@ -524,6 +524,7 @@ JOBS = {
     "term_life_lifecycle": lambda db, today, dry_run=False: term_life_lifecycle_job(db, today=today, dry_run=dry_run),
     "pa_lifecycle": lambda db, today, dry_run=False: pa_lifecycle_job(db, today=today, dry_run=dry_run),
     "motor_lifecycle": lambda db, today, dry_run=False: motor_lifecycle_job(db, today=today, dry_run=dry_run),
+    "travel_lifecycle": lambda db, today, dry_run=False: travel_lifecycle_job(db, today=today, dry_run=dry_run),
 }
 
 
@@ -2394,6 +2395,151 @@ def motor_lifecycle_job(
         "as_of": effective_today.isoformat(),
         "moved_to_grace": moved_to_grace,
         "lapsed": lapsed,
+        "reminders_sent": reminders_sent,
+        "dry_run": dry_run,
+    }
+
+
+def travel_lifecycle_job(db: Session, today: date | None = None, dry_run: bool = False) -> dict:
+    """Expire stale travel suggestions, expire ended trips, and send idempotent reminders."""
+    from collections import defaultdict
+    from app.models.travel import TrvPlanSuggestion, TrvPolicy
+    from app.models.user import User
+    from app.services.audit_service import log_audit
+    from app.services.travel_email_service import send_travel_policy_reminder
+
+    effective_today = today or date.today()
+    now = utcnow_naive()
+    suggestions_expired = 0
+    policies_expired = 0
+    reminders_sent = 0
+    tenant_counts: dict = defaultdict(lambda: {"suggestions_expired": 0, "policies_expired": 0, "reminders": 0})
+    staff_cache: dict = {}
+
+    def _bump(tid, key: str) -> None:
+        tenant_counts[tid][key] += 1
+
+    def _staff_for(tid) -> list:
+        if tid not in staff_cache:
+            staff_cache[tid] = [
+                r[0]
+                for r in db.query(User.id)
+                .filter(User.tenant_id == tid, User.status == "Active")
+                .all()
+            ]
+        return staff_cache[tid]
+
+    stale_suggestions = (
+        db.query(TrvPlanSuggestion)
+        .filter(
+            TrvPlanSuggestion.status == "suggested",
+            TrvPlanSuggestion.expires_at.is_not(None),
+            TrvPlanSuggestion.expires_at < now,
+            TrvPlanSuggestion.deleted_at.is_(None),
+        )
+        .all()
+    )
+    for sug in stale_suggestions:
+        suggestions_expired += 1
+        _bump(sug.tenant_id, "suggestions_expired")
+        if not dry_run:
+            sug.status = "expired"
+            sug.updated_at = now
+
+    ended_policies = (
+        db.query(TrvPolicy)
+        .filter(
+            TrvPolicy.status == "active",
+            TrvPolicy.trip_end_date < effective_today,
+            TrvPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    expired_list: list[TrvPolicy] = []
+    for pol in ended_policies:
+        policies_expired += 1
+        _bump(pol.tenant_id, "policies_expired")
+        expired_list.append(pol)
+        if not dry_run:
+            pol.status = "expired"
+            pol.updated_at = now
+
+    candidate_policies = (
+        db.query(TrvPolicy)
+        .filter(
+            TrvPolicy.status == "active",
+            TrvPolicy.deleted_at.is_(None),
+        )
+        .all()
+    )
+    seen_ids = {p.id for p in candidate_policies}
+    for p in expired_list:
+        if p.id not in seen_ids:
+            candidate_policies.append(p)
+            seen_ids.add(p.id)
+
+    if candidate_policies:
+        existing_notifs = _already_notified(
+            db,
+            "travel_policy_reminder",
+            [p.id for p in candidate_policies],
+        )
+        for pol in candidate_policies:
+            days_to_start = (pol.trip_start_date - effective_today).days
+            title = None
+            key_date = pol.trip_end_date
+            if pol.id in {ep.id for ep in expired_list} or pol.status == "expired":
+                title = f"Travel Policy {pol.policy_number} Expired"
+                key_date = pol.trip_end_date
+            elif 0 <= days_to_start <= 1:
+                title = f"Travel Policy {pol.policy_number} trip starts in 1 day"
+                key_date = pol.trip_start_date
+            elif 2 <= days_to_start <= 7:
+                title = f"Travel Policy {pol.policy_number} trip starts in 7 days"
+                key_date = pol.trip_start_date
+
+            if not title or (pol.id, title) in existing_notifs:
+                continue
+
+            recipients = _staff_for(pol.tenant_id)
+            reminders_sent += 1
+            _bump(pol.tenant_id, "reminders")
+            existing_notifs.add((pol.id, title))
+            if not dry_run:
+                for uid in recipients:
+                    _add_notification(
+                        db,
+                        pol.tenant_id,
+                        uid,
+                        title,
+                        f"Travel Policy {pol.policy_number} ({pol.destination_country}) status={pol.status} (key date: {key_date.isoformat()}).",
+                        "travel_policy_reminder",
+                        "trv_policies",
+                        pol.id,
+                    )
+                send_travel_policy_reminder(db, pol.tenant_id, pol, title, key_date)
+
+    if not dry_run:
+        for tid, counts in tenant_counts.items():
+            log_audit(
+                db,
+                tid,
+                None,
+                "SYSTEM_LIFECYCLE",
+                "trv_policies",
+                None,
+                (
+                    f"Travel lifecycle counts: suggestions_expired={counts['suggestions_expired']}, "
+                    f"policies_expired={counts['policies_expired']}, reminders={counts['reminders']}."
+                ),
+            )
+    if not dry_run and (suggestions_expired or policies_expired or reminders_sent or tenant_counts):
+        db.commit()
+
+    return {
+        "as_of": effective_today.isoformat(),
+        "suggestions_expired": suggestions_expired,
+        "policies_expired": policies_expired,
         "reminders_sent": reminders_sent,
         "dry_run": dry_run,
     }

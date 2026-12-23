@@ -286,6 +286,22 @@ permissions = [
     ("motor_claim.update", "Update motor insurance claim documents"),
     ("motor_claim.adjudicate", "Adjudicate motor insurance claims"),
     ("motor_claim.settle", "Settle approved motor insurance claims"),
+    # Travel Insurance
+    ("travel_plan.view", "View travel insurance plans, rates, and add-ons"),
+    ("travel_plan.create", "Create travel insurance plans, rates, and add-ons"),
+    ("travel_plan.update", "Update, activate, or archive travel insurance plans and rates"),
+    ("travel_proposal.view", "View travel insurance proposals and requirements"),
+    ("travel_proposal.create", "Create travel insurance proposals and requirements"),
+    ("travel_proposal.update", "Update or submit travel insurance proposals"),
+    ("travel_policy.view", "View travel insurance policies, endorsements, and commissions"),
+    ("travel_policy.create", "Issue travel insurance policies"),
+    ("travel_policy.update", "Update, cancel, or endorse travel insurance policies"),
+    ("travel_policy.verify_payment", "Verify travel policy payments and commission payouts"),
+    ("travel_claim.view", "View travel insurance claims"),
+    ("travel_claim.create", "Intimate travel insurance claims"),
+    ("travel_claim.update", "Update travel insurance claim documents"),
+    ("travel_claim.adjudicate", "Adjudicate travel insurance claims"),
+    ("travel_claim.settle", "Settle approved travel insurance claims"),
 ]
 
 

@@ -99,6 +99,10 @@ role_permissions = {
         "motor_proposal.view", "motor_proposal.create", "motor_proposal.update",
         "motor_policy.view", "motor_policy.create", "motor_policy.update", "motor_policy.verify_payment",
         "motor_claim.view", "motor_claim.create", "motor_claim.update", "motor_claim.adjudicate", "motor_claim.settle",
+        "travel_plan.view", "travel_plan.create", "travel_plan.update",
+        "travel_proposal.view", "travel_proposal.create", "travel_proposal.update",
+        "travel_policy.view", "travel_policy.create", "travel_policy.update", "travel_policy.verify_payment",
+        "travel_claim.view", "travel_claim.create", "travel_claim.update", "travel_claim.adjudicate", "travel_claim.settle",
     ],
 
     "Tenant Admin": [
@@ -195,6 +199,10 @@ role_permissions = {
         "motor_proposal.view", "motor_proposal.create", "motor_proposal.update",
         "motor_policy.view", "motor_policy.create", "motor_policy.update", "motor_policy.verify_payment",
         "motor_claim.view", "motor_claim.create", "motor_claim.update", "motor_claim.adjudicate", "motor_claim.settle",
+        "travel_plan.view", "travel_plan.create", "travel_plan.update",
+        "travel_proposal.view", "travel_proposal.create", "travel_proposal.update",
+        "travel_policy.view", "travel_policy.create", "travel_policy.update", "travel_policy.verify_payment",
+        "travel_claim.view", "travel_claim.create", "travel_claim.update", "travel_claim.adjudicate", "travel_claim.settle",
     ],
 
     "Manager": [
@@ -404,6 +412,8 @@ role_permissions = {
         "pa_proposal.view", "pa_policy.view", "pa_claim.view",
         "motor_plan.view", "motor_plan.create", "motor_plan.update",
         "motor_proposal.view", "motor_policy.view", "motor_claim.view",
+        "travel_plan.view", "travel_plan.create", "travel_plan.update",
+        "travel_proposal.view", "travel_policy.view", "travel_claim.view",
     ],
 
     "sales_agent": [
@@ -437,6 +447,10 @@ role_permissions = {
         "motor_proposal.view", "motor_proposal.create", "motor_proposal.update",
         "motor_policy.view", "motor_policy.create",
         "motor_claim.view", "motor_claim.create",
+        "travel_plan.view",
+        "travel_proposal.view", "travel_proposal.create", "travel_proposal.update",
+        "travel_policy.view", "travel_policy.create",
+        "travel_claim.view", "travel_claim.create",
     ],
 
     "underwriter": [
@@ -466,6 +480,10 @@ role_permissions = {
         "motor_proposal.view",
         "motor_policy.view",
         "motor_claim.view", "motor_claim.adjudicate",
+        "travel_plan.view",
+        "travel_proposal.view",
+        "travel_policy.view",
+        "travel_claim.view", "travel_claim.adjudicate",
     ],
 }
 

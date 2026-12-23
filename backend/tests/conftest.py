@@ -363,6 +363,10 @@ def api_client_factory(db_session: Session):
         motor_catalog as motor_catalog_route,
         motor_policies as motor_policies_route,
         motor_claims as motor_claims_route,
+        travel_catalog as travel_catalog_route,
+        travel_policies as travel_policies_route,
+        travel_claims as travel_claims_route,
+        travel_requirements as travel_requirements_route,
         motor_requirements as motor_requirements_route,
         lead_scoring as lead_scoring_route,
         notifications as notifications_route,
@@ -437,6 +441,10 @@ def api_client_factory(db_session: Session):
         motor_catalog_route,
         motor_policies_route,
         motor_claims_route,
+        travel_catalog_route,
+        travel_policies_route,
+        travel_claims_route,
+        travel_requirements_route,
         motor_requirements_route,
     ):
         if hasattr(mod, "get_db"):
