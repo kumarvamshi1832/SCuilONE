@@ -362,3 +362,110 @@ def verify_claim_document_route(
         rejection_reason=payload.rejection_reason,
         ocr_summary=payload.ocr_summary,
     )
+
+
+# ─── Cashless Pre-Auth Enhancements ─────────────────────────────────────────
+from datetime import datetime as _dt  # noqa: E402
+from decimal import Decimal as _Decimal  # noqa: E402
+from typing import Literal as _Literal  # noqa: E402
+from pydantic import BaseModel as _BaseModel, ConfigDict as _ConfigDict, Field as _Field  # noqa: E402
+
+
+class _PreauthEnhancementCreate(_BaseModel):
+    additional_requested_amount: _Decimal = _Field(..., gt=_Decimal("0"))
+    medical_justification: str = _Field(..., min_length=1, max_length=4000)
+
+
+class _PreauthEnhancementDecision(_BaseModel):
+    decision: _Literal["approved", "partially_approved", "rejected"]
+    approved_additional_amount: _Decimal | None = _Field(default=None, ge=_Decimal("0"))
+    decision_reason: str | None = None
+
+
+class _PreauthEnhancementResponse(_BaseModel):
+    model_config = _ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    claim_id: UUID
+    previous_approved_amount: _Decimal
+    additional_requested_amount: _Decimal
+    medical_justification: str
+    status: str
+    approved_additional_amount: _Decimal | None
+    decision_reason: str | None
+    decided_by_user_id: UUID | None
+    decided_at: _dt | None
+    created_at: _dt
+    updated_at: _dt
+
+
+@router.post(
+    "/{claim_id}/enhancements",
+    response_model=_PreauthEnhancementResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("ins_claim.create"))],
+)
+@limiter.limit("30/minute")
+def submit_preauth_enhancement_route(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    payload: _PreauthEnhancementCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    return svc.submit_preauth_enhancement(
+        db,
+        tenant_id,
+        user_id,
+        claim_id,
+        additional_requested_amount=payload.additional_requested_amount,
+        medical_justification=payload.medical_justification,
+    )
+
+
+@router.get(
+    "/{claim_id}/enhancements",
+    response_model=list[_PreauthEnhancementResponse],
+    dependencies=[Depends(require_permission("ins_claim.view"))],
+)
+@limiter.limit("60/minute")
+def list_preauth_enhancements_route(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, _ = _tenant_user(current_user)
+    return svc.list_preauth_enhancements(db, tenant_id, claim_id)
+
+
+@router.post(
+    "/{claim_id}/enhancements/{enhancement_id}/decision",
+    response_model=_PreauthEnhancementResponse,
+    dependencies=[Depends(require_permission("ins_claim.adjudicate"))],
+)
+@limiter.limit("30/minute")
+def decide_preauth_enhancement_route(
+    request: Request,
+    response: Response,
+    claim_id: UUID,
+    enhancement_id: UUID,
+    payload: _PreauthEnhancementDecision,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_active_user),
+):
+    tenant_id, user_id = _tenant_user(current_user)
+    return svc.decide_preauth_enhancement(
+        db,
+        tenant_id,
+        user_id,
+        claim_id,
+        enhancement_id,
+        decision=payload.decision,
+        approved_additional_amount=payload.approved_additional_amount,
+        decision_reason=payload.decision_reason,
+    )

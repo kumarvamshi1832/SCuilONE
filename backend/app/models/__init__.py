@@ -58,3 +58,5 @@ from app.models.travel import (  # noqa: F401
     TrvClaim,
     TrvAuditLog,
 )
+
+from app.models.insurance_grievance import InsGrievance  # noqa: F401

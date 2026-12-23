@@ -1065,3 +1065,45 @@ class InsPolicyEndorsement(SoftDeleteMixin, Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class InsPreauthEnhancement(SoftDeleteMixin, Base):
+    """Additional pre-auth amount request on an approved Health cashless claim."""
+
+    __tablename__ = "ins_preauth_enhancements"
+    __table_args__ = (
+        CheckConstraint("previous_approved_amount >= 0", name="ck_ins_preauth_enh_prev_amt"),
+        CheckConstraint("additional_requested_amount > 0", name="ck_ins_preauth_enh_req_amt"),
+        CheckConstraint(
+            "approved_additional_amount IS NULL OR approved_additional_amount >= 0",
+            name="ck_ins_preauth_enh_appr_amt",
+        ),
+        CheckConstraint(
+            "status IN ('submitted', 'approved', 'partially_approved', 'rejected')",
+            name="ck_ins_preauth_enh_status",
+        ),
+        Index("ix_ins_preauth_enh_tenant_claim", "tenant_id", "claim_id"),
+        Index("ix_ins_preauth_enh_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ins_claims.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    previous_approved_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    additional_requested_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    medical_justification: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="submitted", server_default="submitted")
+    approved_additional_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow_naive)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow_naive, onupdate=utcnow_naive
+    )

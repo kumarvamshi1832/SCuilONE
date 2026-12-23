@@ -472,13 +472,30 @@ def record_policy_payment(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Policy payment is already verified.",
         )
+    tx_ref = (payload.transaction_reference or "").strip()
+    if tx_ref:
+        dup = (
+            db.query(PaPolicyPayment.id)
+            .filter(
+                PaPolicyPayment.tenant_id == tenant_id,
+                PaPolicyPayment.transaction_reference == tx_ref,
+                PaPolicyPayment.status.in_(("under_verification", "verified")),
+                PaPolicyPayment.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Duplicate transaction_reference '{tx_ref}' already exists for this tenant.",
+            )
     pmt = PaPolicyPayment(
         tenant_id=tenant_id,
         policy_id=pol.id,
         amount=_q2(payload.amount),
         currency=(payload.currency or "INR").upper(),
         payment_mode=payload.payment_mode,
-        transaction_reference=payload.transaction_reference.strip(),
+        transaction_reference=tx_ref,
         payment_date=payload.payment_date or date.today(),
         receipt_url=payload.receipt_url,
         status="under_verification",

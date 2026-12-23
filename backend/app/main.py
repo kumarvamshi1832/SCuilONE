@@ -90,6 +90,9 @@ from app.routes.motor_claims import router as motor_claims_router
 from app.routes.travel_catalog import router as travel_catalog_router
 from app.routes.travel_policies import router as travel_policies_router
 from app.routes.travel_claims import router as travel_claims_router, portal_router as travel_claims_portal_router
+from app.routes.insurance_customer360 import router as insurance_customer360_router
+from app.routes.insurance_grievance import router as insurance_grievance_router, portal_router as insurance_grievance_portal_router
+from app.routes.insurance_reports import router as insurance_reports_router
 from app.routes.travel_requirements import (
     portal_router as travel_requirements_portal_router,
     router as travel_requirements_router,
@@ -307,6 +310,10 @@ app.include_router(travel_catalog_router)
 app.include_router(travel_policies_router)
 app.include_router(travel_claims_router)
 app.include_router(travel_claims_portal_router)
+app.include_router(insurance_customer360_router)
+app.include_router(insurance_grievance_router)
+app.include_router(insurance_grievance_portal_router)
+app.include_router(insurance_reports_router)
 app.include_router(travel_requirements_router)
 app.include_router(travel_requirements_portal_router)
 app.include_router(motor_requirements_router)

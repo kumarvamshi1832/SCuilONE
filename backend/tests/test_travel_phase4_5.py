@@ -471,6 +471,68 @@ def test_travel_phase4_5_claims_analytics_and_lifecycle(db_session, api_client_f
     r = p2.get(f"/api/v1/customer-portal/travel/claims/{med_id}")
     assert r.status_code == 404
 
+    # Remaining sum-insured cap: med settled 1200.00 out of 50000.00 -> 48800.00 remaining
+    r_cap = staff.post(
+        "/api/v1/travel/claims",
+        json={
+            "policy_id": str(pol.id),
+            "claim_type": "medical",
+            "incident_date": w["trip_start"].isoformat(),
+            "incident_country": "France",
+            "reporter_name": "Alice",
+            "reporter_relation": "self",
+            "claimed_amount": "60000.00",
+        },
+    )
+    assert r_cap.status_code == 201, r_cap.text
+    cap_clm = r_cap.json()
+    assert Decimal(cap_clm["deductible_applied"]) == Decimal("100.00")
+    assert Decimal(cap_clm["approved_amount"]) == Decimal("48800.00")
+    r_adj_cap = staff.post(
+        f"/api/v1/travel/claims/{cap_clm['id']}/adjudicate",
+        json={"decision": "approved", "approved_amount": "50000.00"},
+    )
+    assert r_adj_cap.status_code == 200, r_adj_cap.text
+    assert Decimal(r_adj_cap.json()["approved_amount"]) == Decimal("48800.00")
+
+    # Duplicate transaction_reference guard on Travel policy payment -> 409 Conflict
+    from app.models.travel import TrvPolicyPayment
+    pend_pol_id = str(uuid.uuid4())
+    from app.models.travel import TrvPolicy, TrvProposal
+    t_id = uuid.UUID(w["admin_ctx"]["tenant_id"])
+    tr_dup_prop = TrvProposal(
+        id=uuid.uuid4(), tenant_id=t_id, proposal_number=f"TRPROP-D-{uuid.uuid4().hex[:5]}",
+        customer_id=pol.customer_id, plan_id=pol.plan_id, trip_type="single_trip", region="schengen",
+        destination_country="France", trip_start_date=w["trip_start"], trip_end_date=w["trip_end"],
+        trip_days=10, travelers=[{"full_name": "Alice", "age": 30, "passport_number_masked": "****4567"}],
+        base_premium=Decimal("1000.00"), addons_total=Decimal("0.00"), gst_amount=Decimal("180.00"),
+        final_premium=Decimal("1180.00"), underwriting_status="approved", customer_acceptance_status="accepted",
+    )
+    db_session.add(tr_dup_prop)
+    db_session.flush()
+    tr_dup_pol = TrvPolicy(
+        id=uuid.UUID(pend_pol_id), tenant_id=t_id, policy_number=f"TRPOL-D-{uuid.uuid4().hex[:5]}",
+        proposal_id=tr_dup_prop.id, customer_id=pol.customer_id, plan_id=pol.plan_id, trip_type="single_trip",
+        region="schengen", destination_country="France", trip_start_date=w["trip_start"], trip_end_date=w["trip_end"],
+        trip_days=10, currency="EUR", sum_insured_amount=Decimal("50000.00"), deductible_amount=Decimal("100.00"),
+        travelers=[{"full_name": "Alice", "age": 30, "passport_number_masked": "****4567"}],
+        total_premium=Decimal("1180.00"), status="pending_payment", payment_status="pending",
+    )
+    db_session.add(tr_dup_pol)
+    db_session.add(
+        TrvPolicyPayment(
+            id=uuid.uuid4(), tenant_id=t_id, policy_id=pol.id, amount=Decimal("1180.00"),
+            currency="EUR", payment_mode="upi", transaction_reference="TRV-DUP-REF",
+            payment_date=date.today(), status="verified",
+        )
+    )
+    db_session.commit()
+    dup_trv = staff.post(
+        f"/api/v1/travel/policies/{pend_pol_id}/payments",
+        json={"amount": "1180.00", "currency": "EUR", "payment_mode": "upi", "transaction_reference": "TRV-DUP-REF"},
+    )
+    assert dup_trv.status_code == 409, dup_trv.text
+
     # Email alerts fired
     assert len(sent_emails) >= 4
     assert all("****" not in body or "****4567" in body for _, _, body in sent_emails)
@@ -483,6 +545,7 @@ def test_travel_phase4_5_claims_analytics_and_lifecycle(db_session, api_client_f
     assert kpi["pending_proposals"] == 1
     assert kpi["claims_by_status"]["settled"] == 1
     assert kpi["claims_by_status"]["intimated"] == 1
+    assert kpi["claims_by_status"]["approved"] == 1
     assert Decimal(kpi["settled_claims_total"]) == Decimal("1200.00")
     assert Decimal(kpi["total_premium_active"]) == Decimal("2478.00")
     assert Decimal(kpi["commissions_accrued"]) == Decimal("100.00")

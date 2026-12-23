@@ -302,6 +302,11 @@ permissions = [
     ("travel_claim.update", "Update travel insurance claim documents"),
     ("travel_claim.adjudicate", "Adjudicate travel insurance claims"),
     ("travel_claim.settle", "Settle approved travel insurance claims"),
+    # Cross-vertical Insurance Grievances & Appeals
+    ("ins_grievance.view", "View insurance grievances and customer appeals"),
+    ("ins_grievance.create", "Create insurance grievances and customer appeals"),
+    ("ins_grievance.update", "Assign, review, escalate, or update insurance grievances"),
+    ("ins_grievance.resolve", "Resolve, reject, or close insurance grievances"),
 ]
 
 

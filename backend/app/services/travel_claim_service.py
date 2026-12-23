@@ -81,11 +81,33 @@ def _trv_audit(
     log_audit(db, tenant_id, actor_user_id, action, entity_type, entity_id, note)
 
 
+def _remaining_sum_insured(
+    db: Session,
+    tenant_id: UUID,
+    policy: TrvPolicy,
+    *,
+    exclude_claim_id: UUID | None = None,
+) -> Decimal:
+    q = db.query(func.coalesce(func.sum(TrvClaim.approved_amount), 0)).filter(
+        TrvClaim.tenant_id == tenant_id,
+        TrvClaim.policy_id == policy.id,
+        TrvClaim.status.in_(("approved", "settled")),
+        TrvClaim.deleted_at.is_(None),
+    )
+    if exclude_claim_id is not None:
+        q = q.filter(TrvClaim.id != exclude_claim_id)
+    used = _q2(Decimal(str(q.scalar() or 0)))
+    si = _q2(Decimal(str(policy.sum_insured_amount)))
+    return max(Decimal("0.00"), _q2(si - used))
+
+
 def evaluate_travel_claim_rules(
     policy: TrvPolicy,
     claim_type: str,
     incident_date: date,
     claimed_amount: Decimal,
+    *,
+    remaining_sum_insured: Decimal | None = None,
 ) -> dict:
     """Pure deterministic Travel claim validation and payout calculation."""
     if policy.status != "active":
@@ -101,9 +123,13 @@ def evaluate_travel_claim_rules(
 
     claimed = _q2(Decimal(str(claimed_amount)))
     ded = _q2(Decimal(str(policy.deductible_amount or 0)))
-    si = _q2(Decimal(str(policy.sum_insured_amount)))
+    cap = (
+        max(Decimal("0.00"), _q2(Decimal(str(remaining_sum_insured))))
+        if remaining_sum_insured is not None
+        else _q2(Decimal(str(policy.sum_insured_amount)))
+    )
     net = max(Decimal("0.00"), _q2(claimed - ded))
-    approved = min(net, si)
+    approved = min(net, cap)
 
     return {
         "deductible_applied": ded,
@@ -162,11 +188,13 @@ def intimate_claim(
     customer_id: UUID | None = None,
 ) -> TrvClaim:
     pol = _get_policy_or_404(db, tenant_id, payload.policy_id, customer_id=customer_id)
+    remaining_si = _remaining_sum_insured(db, tenant_id, pol)
     eval_res = evaluate_travel_claim_rules(
         pol,
         payload.claim_type,
         payload.incident_date,
         payload.claimed_amount,
+        remaining_sum_insured=remaining_si,
     )
     claim = TrvClaim(
         tenant_id=tenant_id,
@@ -379,8 +407,8 @@ def adjudicate_claim(
         claim.query_message = payload.query_message.strip()
 
     if payload.approved_amount is not None:
-        si = _q2(Decimal(str(pol.sum_insured_amount)))
-        claim.approved_amount = min(_q2(payload.approved_amount), si)
+        remaining_si = _remaining_sum_insured(db, tenant_id, pol, exclude_claim_id=claim.id)
+        claim.approved_amount = min(_q2(payload.approved_amount), remaining_si)
 
     claim.updated_at = utcnow_naive()
     _trv_audit(

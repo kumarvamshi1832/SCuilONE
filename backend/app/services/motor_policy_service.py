@@ -585,15 +585,41 @@ def verify_policy_payment(
     pol = get_policy(db, tenant_id, policy_id)
     if pol.status == "cancelled":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot verify payment on a cancelled policy.")
+    now = utcnow_naive()
+    pending_payments = (
+        db.query(MotorPolicyPayment)
+        .filter(
+            MotorPolicyPayment.tenant_id == tenant_id,
+            MotorPolicyPayment.policy_id == pol.id,
+            MotorPolicyPayment.status == "under_verification",
+            MotorPolicyPayment.deleted_at.is_(None),
+        )
+        .order_by(MotorPolicyPayment.created_at.desc())
+        .all()
+    )
     if payload.decision == "verified":
         pol.payment_status = "verified"
         if pol.status in ("pending_payment", "grace_period"):
             pol.status = "active"
+        for pmt in pending_payments:
+            pmt.status = "verified"
+            pmt.rejection_reason = None
+            pmt.verified_by_user_id = user_id
+            pmt.verified_at = now
+            pmt.updated_at = now
+            _accrue_motor_commission(db, tenant_id, user_id, pol, pmt)
     else:
-        if not (payload.rejection_reason or "").strip():
+        rej = (payload.rejection_reason or "").strip()
+        if not rej:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="rejection_reason is required when rejecting a payment.")
         pol.payment_status = "rejected"
-    pol.updated_at = utcnow_naive()
+        for pmt in pending_payments:
+            pmt.status = "rejected"
+            pmt.rejection_reason = rej
+            pmt.verified_by_user_id = user_id
+            pmt.verified_at = now
+            pmt.updated_at = now
+    pol.updated_at = now
     log_audit(db, tenant_id, user_id, "UPDATE", "motor_policies", pol.id, f"Payment {payload.decision} on motor policy {pol.policy_number}.")
     db.commit()
     db.refresh(pol)
@@ -624,13 +650,30 @@ def record_policy_payment(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot record payment on a cancelled policy.")
     if pol.payment_status == "verified":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Policy payment is already verified.")
+    tx_ref = (payload.transaction_reference or "").strip()
+    if tx_ref:
+        dup = (
+            db.query(MotorPolicyPayment.id)
+            .filter(
+                MotorPolicyPayment.tenant_id == tenant_id,
+                MotorPolicyPayment.transaction_reference == tx_ref,
+                MotorPolicyPayment.status.in_(("under_verification", "verified")),
+                MotorPolicyPayment.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Duplicate transaction_reference '{tx_ref}' already exists for this tenant.",
+            )
     pmt = MotorPolicyPayment(
         tenant_id=tenant_id,
         policy_id=pol.id,
         amount=_q2(payload.amount),
         currency=(payload.currency or "INR").upper(),
         payment_mode=payload.payment_mode,
-        transaction_reference=payload.transaction_reference.strip(),
+        transaction_reference=tx_ref,
         payment_date=payload.payment_date or date.today(),
         receipt_url=payload.receipt_url,
         status="under_verification",

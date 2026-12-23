@@ -103,6 +103,7 @@ role_permissions = {
         "travel_proposal.view", "travel_proposal.create", "travel_proposal.update",
         "travel_policy.view", "travel_policy.create", "travel_policy.update", "travel_policy.verify_payment",
         "travel_claim.view", "travel_claim.create", "travel_claim.update", "travel_claim.adjudicate", "travel_claim.settle",
+        "ins_grievance.view", "ins_grievance.create", "ins_grievance.update", "ins_grievance.resolve",
     ],
 
     "Tenant Admin": [
@@ -203,6 +204,7 @@ role_permissions = {
         "travel_proposal.view", "travel_proposal.create", "travel_proposal.update",
         "travel_policy.view", "travel_policy.create", "travel_policy.update", "travel_policy.verify_payment",
         "travel_claim.view", "travel_claim.create", "travel_claim.update", "travel_claim.adjudicate", "travel_claim.settle",
+        "ins_grievance.view", "ins_grievance.create", "ins_grievance.update", "ins_grievance.resolve",
     ],
 
     "Manager": [

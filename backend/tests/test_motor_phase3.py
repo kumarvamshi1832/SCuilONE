@@ -223,8 +223,38 @@ def test_motor_phase3_end_to_end_and_isolation(db_session, api_client_factory, m
     db_session.commit()
     ren = p1.post(f"/api/v1/customer-portal/motor/policies/{pol['id']}/renew", json={})
     assert ren.status_code == 201, ren.text
-    assert ren.json()["ncb_percent"] == 20
-    assert ren.json()["renewal_of_policy_id"] == pol["id"]
+    ren_pol = ren.json()
+    assert ren_pol["ncb_percent"] == 20
+    assert ren_pol["renewal_of_policy_id"] == pol["id"]
+
+    # Duplicate transaction_reference across tenant -> 409 Conflict
+    dup_pmt = p1.post(
+        f"/api/v1/customer-portal/motor/policies/{ren_pol['id']}/payments/upload",
+        data={"amount": str(ren_pol["annual_premium"]), "payment_mode": "upi", "transaction_reference": "UTR-MT-01"},
+        files={"file": ("dup.pdf", b"%PDF-1.4", "application/pdf")},
+    )
+    assert dup_pmt.status_code == 409, dup_pmt.text
+
+    # Policy-level verify-payment atomically updates MotorPolicyPayment row to verified
+    ren_pmt = p1.post(
+        f"/api/v1/customer-portal/motor/policies/{ren_pol['id']}/payments/upload",
+        data={"amount": str(ren_pol["annual_premium"]), "payment_mode": "upi", "transaction_reference": "UTR-MT-02"},
+        files={"file": ("ren_receipt.pdf", b"%PDF-1.4", "application/pdf")},
+    )
+    assert ren_pmt.status_code == 201, ren_pmt.text
+    ren_pmt_id = ren_pmt.json()["id"]
+    vp_res = staff1.post(
+        f"/api/v1/motor/policies/{ren_pol['id']}/verify-payment",
+        json={"decision": "verified"},
+    )
+    assert vp_res.status_code == 200, vp_res.text
+    assert vp_res.json()["status"] == "active"
+    assert vp_res.json()["payment_status"] == "verified"
+    ren_pmts = staff1.get(f"/api/v1/motor/policies/{ren_pol['id']}/payments").json()
+    matched = [p for p in ren_pmts if p["id"] == ren_pmt_id][0]
+    assert matched["status"] == "verified"
+    assert matched["verified_by_user_id"] is not None
+    assert matched["verified_at"] is not None
 
     # 7. Renewals-due route & cross-tenant 404
     assert staff1.get("/api/v1/motor/policies/renewals-due?days=400")  # query validation checked below

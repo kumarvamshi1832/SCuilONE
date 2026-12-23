@@ -1420,3 +1420,205 @@ def get_claim_letter_pdf_bytes(
         generate_claim_letter_pdf(claim, policy, member, hospital, insurer_profile),
         f"{safe_num}_{kind_suffix}.pdf",
     )
+
+
+# ─── Cashless Pre-Auth Enhancements ─────────────────────────────────────────
+def submit_preauth_enhancement(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    *,
+    additional_requested_amount: Decimal,
+    medical_justification: str,
+):
+    from app.models.insurance import InsPreauthEnhancement
+
+    claim = _get_claim(db, tenant_id, claim_id)
+    if claim.claim_type != "cashless":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pre-auth enhancement applies only to cashless claims.",
+        )
+    if claim.status != "preauth_approved":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Pre-auth enhancement requires 'preauth_approved' status (current: '{claim.status}').",
+        )
+    add_req = _q2(Decimal(str(additional_requested_amount)))
+    if add_req <= Decimal("0.00"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="additional_requested_amount must be greater than 0.",
+        )
+    justif = (medical_justification or "").strip()
+    if not justif:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="medical_justification is required.",
+        )
+
+    prev_approved = _q2(Decimal(str(claim.approved_amount or 0)))
+    enh = InsPreauthEnhancement(
+        tenant_id=tenant_id,
+        claim_id=claim.id,
+        previous_approved_amount=prev_approved,
+        additional_requested_amount=add_req,
+        medical_justification=justif,
+        status="submitted",
+    )
+    db.add(enh)
+    db.flush()
+    _record_timeline(
+        db,
+        tenant_id,
+        claim.id,
+        claim.status,
+        claim.status,
+        user_id,
+        f"Pre-auth enhancement requested for {add_req} (previous approved: {prev_approved}).",
+    )
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="CREATE",
+        module="ins_preauth_enhancements",
+        record_id=str(enh.id),
+        before_data=None,
+        after_data={
+            "claim_id": str(claim.id),
+            "previous_approved_amount": str(prev_approved),
+            "additional_requested_amount": str(add_req),
+            "status": "submitted",
+        },
+    )
+    db.commit()
+    db.refresh(enh)
+    return enh
+
+
+def list_preauth_enhancements(db: Session, tenant_id: UUID, claim_id: UUID) -> list:
+    from app.models.insurance import InsPreauthEnhancement
+
+    _get_claim(db, tenant_id, claim_id)
+    return (
+        db.query(InsPreauthEnhancement)
+        .filter(
+            InsPreauthEnhancement.tenant_id == tenant_id,
+            InsPreauthEnhancement.claim_id == claim_id,
+            InsPreauthEnhancement.deleted_at.is_(None),
+        )
+        .order_by(InsPreauthEnhancement.created_at.desc())
+        .all()
+    )
+
+
+def decide_preauth_enhancement(
+    db: Session,
+    tenant_id: UUID,
+    user_id: UUID,
+    claim_id: UUID,
+    enhancement_id: UUID,
+    *,
+    decision: str,
+    approved_additional_amount: Decimal | None = None,
+    decision_reason: str | None = None,
+):
+    from app.models.insurance import InsPreauthEnhancement
+
+    claim = _get_claim(db, tenant_id, claim_id)
+    enh = (
+        db.query(InsPreauthEnhancement)
+        .filter(
+            InsPreauthEnhancement.id == enhancement_id,
+            InsPreauthEnhancement.claim_id == claim.id,
+            InsPreauthEnhancement.tenant_id == tenant_id,
+            InsPreauthEnhancement.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not enh:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pre-auth enhancement not found.")
+    if enh.status != "submitted":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Enhancement is already decided ('{enh.status}').",
+        )
+    if decision not in ("approved", "partially_approved", "rejected"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="decision must be 'approved', 'partially_approved', or 'rejected'.",
+        )
+
+    now = utcnow_naive()
+    reason_clean = (decision_reason or "").strip() or None
+    prev_approved = _q2(Decimal(str(claim.approved_amount or 0)))
+
+    if decision == "rejected":
+        if not reason_clean:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="decision_reason is required when rejecting an enhancement.",
+            )
+        enh.status = "rejected"
+        enh.approved_additional_amount = Decimal("0.00")
+        enh.decision_reason = reason_clean
+        note = f"Pre-auth enhancement rejected: {reason_clean}"
+    else:
+        policy = _get_active_policy(db, tenant_id, claim.policy_id)
+        req_amt = _q2(Decimal(str(enh.additional_requested_amount)))
+        if decision == "approved":
+            add_appr = _q2(Decimal(str(approved_additional_amount))) if approved_additional_amount is not None else req_amt
+        else:
+            if approved_additional_amount is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="approved_additional_amount is required for partially_approved.",
+                )
+            add_appr = _q2(Decimal(str(approved_additional_amount)))
+        if add_appr <= Decimal("0.00") or add_appr > req_amt:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"approved_additional_amount must be > 0 and <= {req_amt}.",
+            )
+        rem_si = _q2(Decimal(str(policy.remaining_sum_insured)))
+        if _q2(prev_approved + add_appr) > rem_si:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Enhanced pre-auth total ({_q2(prev_approved + add_appr)}) "
+                    f"exceeds remaining sum insured ({rem_si})."
+                ),
+            )
+        enh.status = decision
+        enh.approved_additional_amount = add_appr
+        enh.decision_reason = reason_clean
+        claim.approved_amount = _q2(prev_approved + add_appr)
+        breakdown = dict(claim.breakdown_json or {})
+        breakdown["last_enhancement_approved"] = str(add_appr)
+        claim.breakdown_json = breakdown
+        note = f"Pre-auth enhancement {decision}: +{add_appr} (new total: {claim.approved_amount})."
+
+    enh.decided_by_user_id = user_id
+    enh.decided_at = now
+    enh.updated_at = now
+    claim.updated_at = now
+    _record_timeline(db, tenant_id, claim.id, claim.status, claim.status, user_id, note)
+    log_audit(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="UPDATE",
+        module="ins_preauth_enhancements",
+        record_id=str(enh.id),
+        before_data={"status": "submitted", "claim_approved_amount": str(prev_approved)},
+        after_data={
+            "status": enh.status,
+            "approved_additional_amount": str(enh.approved_additional_amount),
+            "claim_approved_amount": str(claim.approved_amount),
+        },
+    )
+    db.commit()
+    db.refresh(enh)
+    return enh
